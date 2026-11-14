@@ -45,7 +45,8 @@ class LlamaCppConnector:
             "cache_prompt": True,  # réutilise le KV cache des Blocs 1 à 4 (Prefix Cache)
             "stream": False,
         }
-        if profile.slot is not None:  # slot None => répartition dynamique par llama-server
+        # slot None (profil) ou dynamic_slot (Multi-Roll) => id_slot omis : répartition par llama-server
+        if profile.slot is not None and not request.dynamic_slot:
             body["id_slot"] = profile.slot
         if profile.gbnf_grammar:
             body["grammar"] = self.load_grammar(profile.gbnf_grammar)

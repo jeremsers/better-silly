@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from backend.config import ConfigManager, RoutingMatrixConfig
 from backend.database import Database
-from backend.models.dag import Session, SessionBootstrap, SessionCreate
+from backend.models.dag import Session, SessionBootstrap, SessionCreate, SessionTree
 
 router = APIRouter(tags=["sessions"])
 
@@ -32,6 +32,16 @@ def create_session(payload: SessionCreate, request: Request) -> SessionBootstrap
 @router.get("/sessions/{session_id}", response_model=Session)
 def get_session(session_id: str, request: Request) -> Session:
     return _db(request).get_session(session_id)
+
+
+@router.get("/sessions/{session_id}/tree", response_model=SessionTree)
+def get_session_tree(session_id: str, request: Request) -> SessionTree:
+    """Projection légère du DAG (DAG-01) : 80 caractères d'extrait, aucun JSON d'état ou X-Ray."""
+    db = _db(request)
+    nodes = db.get_tree(session_id)
+    root = next((n.node_id for n in nodes if n.parent_id is None), None)
+    return SessionTree(session_id=session_id, root_node_id=root, node_count=len(nodes),
+                       has_pending=any(n.actions_locked for n in nodes), nodes=nodes)
 
 
 @router.get("/nodes/{node_id}/ancestors")

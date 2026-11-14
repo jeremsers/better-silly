@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, NoReturn
@@ -28,10 +28,15 @@ from backend.models.dag import (
     SessionBootstrap,
     SessionCreate,
     SidecarStatus,
+    TreeNode,
     build_initial_state,
+    make_excerpt,
 )
 
 SCHEMA_VERSION = 1
+
+# Caractères lus pour construire l'extrait de 80 caractères (marge pour la normalisation des espaces).
+EXCERPT_SOURCE_CHARS = 240
 
 _NOW_MS = "(strftime('%Y-%m-%d %H:%M:%f', 'now'))"
 
@@ -191,6 +196,10 @@ class ParentNodeNotFoundError(NotFoundError):
     code = "PARENT_NODE_NOT_FOUND"
 
 
+class MetaPinNotFoundError(NotFoundError):
+    code = "META_PIN_NOT_FOUND"
+
+
 class InvalidStateTransitionError(DatabaseError):
     code = "INVALID_STATE_TRANSITION"
 
@@ -204,13 +213,16 @@ def _dumps(value: Any) -> str:
 
 
 class Database:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, trace: Callable[[str], None] | None = None):
         self.path = Path(path)
+        self.trace = trace  # observabilité : reçoit chaque requête SQL exécutée
 
     # ------------------------------------------------------------------ infra
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, isolation_level=None, timeout=5.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
+        if self.trace is not None:
+            conn.set_trace_callback(self.trace)
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA busy_timeout = 5000")
         return conn
@@ -385,14 +397,65 @@ class Database:
             return [self._get_session(conn, row[0]) for row in rows]
 
     def list_active_meta_pins(self, session_id: str) -> list[MetaPin]:
+        """Méta-pins injectés dans le Bloc 3 (toutes branches de la session confondues)."""
+        return [pin for pin in self.list_meta_pins(session_id) if pin.is_active_in_prompt]
+
+    # -------------------------------------------------------------- meta_pins
+    def list_meta_pins(self, session_id: str) -> list[MetaPin]:
         with self.connection() as conn:
+            rows = conn.execute("SELECT * FROM meta_pins WHERE session_id = ? ORDER BY rowid", (session_id,)).fetchall()
+        return [_row_to_meta_pin(r) for r in rows]
+
+    def create_meta_pin(self, source_node_id: str, extracted_fact: str, active: bool = True) -> MetaPin:
+        pin_id = new_id()
+        with self.transaction() as conn:
+            node = self._get_node(conn, source_node_id)  # 404 si le nœud source n'existe pas
+            conn.execute(
+                "INSERT INTO meta_pins (id, session_id, source_node_id, extracted_fact, is_active_in_prompt)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (pin_id, node.session_id, source_node_id, extracted_fact, int(active)),
+            )
+            return self._get_meta_pin(conn, pin_id)
+
+    def update_meta_pin(self, pin_id: str, *, extracted_fact: str | None = None, active: bool | None = None) -> MetaPin:
+        with self.transaction() as conn:
+            self._get_meta_pin(conn, pin_id)
+            if extracted_fact is not None:
+                conn.execute("UPDATE meta_pins SET extracted_fact = ? WHERE id = ?", (extracted_fact, pin_id))
+            if active is not None:
+                conn.execute("UPDATE meta_pins SET is_active_in_prompt = ? WHERE id = ?", (int(active), pin_id))
+            return self._get_meta_pin(conn, pin_id)
+
+    def delete_meta_pin(self, pin_id: str) -> None:
+        with self.transaction() as conn:
+            self._get_meta_pin(conn, pin_id)
+            conn.execute("DELETE FROM meta_pins WHERE id = ?", (pin_id,))
+
+    @staticmethod
+    def _get_meta_pin(conn: sqlite3.Connection, pin_id: str) -> MetaPin:
+        row = conn.execute("SELECT * FROM meta_pins WHERE id = ?", (pin_id,)).fetchone()
+        if row is None:
+            raise MetaPinNotFoundError(f"meta pin not found: {pin_id}")
+        return _row_to_meta_pin(row)
+
+    def get_tree(self, session_id: str) -> list[TreeNode]:
+        """Projection légère du DAG (DAG-01) : ni xray_metadata_json ni node_states ne sont lus."""
+        with self.connection() as conn:
+            self._get_session(conn, session_id)  # 404 si la session n'existe pas
             rows = conn.execute(
-                "SELECT * FROM meta_pins WHERE session_id = ? AND is_active_in_prompt = 1 ORDER BY rowid",
-                (session_id,),
+                "SELECT node_id, parent_id, node_type, branch_label, sidecar_status, created_at,"
+                " substr(CASE WHEN assistant_output <> '' THEN assistant_output"
+                "             ELSE COALESCE(user_raw_input, '') END, 1, ?) AS excerpt_source"
+                " FROM nodes WHERE session_id = ? ORDER BY created_at, rowid",
+                (EXCERPT_SOURCE_CHARS, session_id),
             ).fetchall()
         return [
-            MetaPin(id=r["id"], session_id=r["session_id"], source_node_id=r["source_node_id"],
-                    extracted_fact=r["extracted_fact"], is_active_in_prompt=bool(r["is_active_in_prompt"]))
+            TreeNode(
+                node_id=r["node_id"], parent_id=r["parent_id"], node_type=r["node_type"],
+                branch_label=r["branch_label"], sidecar_status=r["sidecar_status"], created_at=r["created_at"],
+                excerpt=make_excerpt(r["excerpt_source"]),
+                actions_locked=r["sidecar_status"] == SidecarStatus.PENDING,
+            )
             for r in rows
         ]
 
@@ -504,3 +567,8 @@ def _row_to_entity(row: sqlite3.Row) -> Entity:
         initial_agendas=json.loads(row["initial_agendas_json"]),
         sprite_manifest=json.loads(row["sprite_manifest_json"]) if row["sprite_manifest_json"] else None,
     )
+
+
+def _row_to_meta_pin(row: sqlite3.Row) -> MetaPin:
+    return MetaPin(id=row["id"], session_id=row["session_id"], source_node_id=row["source_node_id"],
+                   extracted_fact=row["extracted_fact"], is_active_in_prompt=bool(row["is_active_in_prompt"]))

@@ -1,49 +1,9 @@
 import { useEffect, useRef } from "react";
-import type { DagNode, TurnEvent } from "../../api/types";
+import type { TurnEvent } from "../../api/types";
 import { useSession, type LiveTurn } from "../../store/sessionStore";
-import { playerText } from "../../utils/nodes";
 import { InputBar } from "./InputBar";
-
-function PlayerBubble({ text }: { text: string }) {
-  return (
-    <p className="ml-auto max-w-[85%] rounded-lg bg-accent-soft px-3 py-2 text-sm whitespace-pre-wrap">{text}</p>
-  );
-}
-
-function Narration({ text }: { text: string }) {
-  return <div className="font-serif text-[15px] leading-relaxed whitespace-pre-wrap">{text}</div>;
-}
-
-function Message({ node, active, onSelect }: { node: DagNode; active: boolean; onSelect: () => void }) {
-  let body;
-  if (node.parent_id === null) {
-    body = <p className="text-center text-xs uppercase tracking-wide text-muted">Début de la session</p>;
-  } else if (node.node_type === "state_override") {
-    body = <p className="text-center text-xs text-muted">⚙ Ajustement manuel du World State</p>;
-  } else {
-    const player = playerText(node);
-    body = (
-      <div className="space-y-2">
-        {node.node_type === "npc_initiative" ? (
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Initiative PNJ</p>
-        ) : (
-          player && <PlayerBubble text={player} />
-        )}
-        <Narration text={node.assistant_output} />
-      </div>
-    );
-  }
-  return (
-    <article
-      data-testid={`feed-node-${node.node_id}`}
-      aria-current={active ? "true" : undefined}
-      onClick={onSelect}
-      className={`cursor-pointer rounded-lg border px-4 py-3 ${active ? "border-accent" : "border-transparent hover:border-line"}`}
-    >
-      {body}
-    </article>
-  );
-}
+import { MessageBubble, PlayerBubble } from "./MessageBubble";
+import { MultiRollSelector } from "./MultiRollSelector";
 
 function LiveEvent({ event }: { event: TurnEvent }) {
   const data = event.data as Record<string, string | number | undefined>;
@@ -96,7 +56,6 @@ export function FeedPanel() {
   const activeNodeId = useSession((s) => s.activeNodeId);
   const lineage = useSession((s) => s.lineage);
   const live = useSession((s) => s.live);
-  const selectNode = useSession((s) => s.selectNode);
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -109,14 +68,10 @@ export function FeedPanel() {
         <div className="mx-auto max-w-2xl space-y-3 px-4 py-6">
           {lineage.length === 0 && <p className="text-center text-sm text-muted">Aucun nœud sélectionné.</p>}
           {lineage.map((node) => (
-            <Message
-              key={node.node_id}
-              node={node}
-              active={node.node_id === activeNodeId}
-              onSelect={() => void selectNode(node.node_id)}
-            />
+            <MessageBubble key={node.node_id} node={node} active={node.node_id === activeNodeId} />
           ))}
           {live && <LiveTurnView live={live} />}
+          <MultiRollSelector />
           <div ref={bottom} />
         </div>
       </div>

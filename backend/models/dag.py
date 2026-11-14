@@ -136,6 +136,36 @@ class NodeState(BaseModel):
     committed_at: datetime
 
 
+EXCERPT_CHARS = 80
+
+
+def make_excerpt(text: str | None, limit: int = EXCERPT_CHARS) -> str:
+    """Extrait d'au plus `limit` caractères, espaces normalisés, « … » si tronqué."""
+    flat = " ".join((text or "").split())
+    return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
+
+
+class TreeNode(BaseModel):
+    """Projection légère d'un nœud pour la vue DAG (DAG-01)."""
+
+    node_id: str
+    parent_id: str | None
+    node_type: NodeType
+    branch_label: str | None
+    sidecar_status: SidecarStatus
+    created_at: datetime
+    excerpt: str
+    actions_locked: bool  # Fork / Multi-Roll interdits tant que sidecar_status == 'pending'
+
+
+class SessionTree(BaseModel):
+    session_id: str
+    root_node_id: str | None
+    node_count: int
+    has_pending: bool
+    nodes: list[TreeNode]
+
+
 class MetaPin(BaseModel):
     id: str
     session_id: str

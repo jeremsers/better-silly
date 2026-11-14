@@ -90,3 +90,64 @@ export interface TurnEvent {
   event: TurnEventName;
   data: JsonObject;
 }
+
+/** Projection légère d'un nœud (GET /sessions/{id}/tree — DAG-01). */
+export interface TreeNode {
+  node_id: string;
+  parent_id: string | null;
+  node_type: NodeType;
+  branch_label: string | null;
+  sidecar_status: SidecarStatus;
+  created_at: string;
+  excerpt: string;
+  actions_locked: boolean;
+}
+
+export interface SessionTree {
+  session_id: string;
+  root_node_id: string | null;
+  node_count: number;
+  has_pending: boolean;
+  nodes: TreeNode[];
+}
+
+/** Réponse de POST /turns/multi-roll (DAG-03). */
+export interface RollCandidate {
+  node: DagNode;
+  index: number;
+  temperature: number;
+  critic: { status: string; verdict?: { pass: boolean; violations: string[] } } | null;
+}
+
+export interface MultiRollResult {
+  group_id: string;
+  m: number;
+  dispatch: { id_slot: null; temperatures: number[] };
+  nodes: RollCandidate[];
+  failures: { index: number; temperature: number; error: { code?: string; message?: string } | null }[];
+}
+
+/** Méta-extraction trans-branches (DAG-04). */
+export interface MetaPin {
+  id: string;
+  session_id: string;
+  source_node_id: string;
+  extracted_fact: string;
+  is_active_in_prompt: boolean;
+}
+
+export interface DiffChange {
+  path: (string | number)[];
+  op: "added" | "removed" | "changed";
+  before: unknown;
+  after: unknown;
+}
+
+export interface NodeDiff {
+  node_a: string;
+  node_b: string;
+  common_ancestor_id: string | null;
+  world_state: DiffChange[];
+  npc_agendas: DiffChange[];
+  summary: { added: number; removed: number; changed: number };
+}

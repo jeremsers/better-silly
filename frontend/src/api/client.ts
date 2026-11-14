@@ -1,4 +1,15 @@
-import type { DagNode, JsonObject, NodeDetail, Session, SessionBootstrap, TurnEvent } from "./types";
+import type {
+  DagNode,
+  JsonObject,
+  MetaPin,
+  MultiRollResult,
+  NodeDetail,
+  NodeDiff,
+  Session,
+  SessionBootstrap,
+  SessionTree,
+  TurnEvent,
+} from "./types";
 
 const BASE = "/api";
 
@@ -41,9 +52,24 @@ export const api = {
   listSessions: () => request<Session[]>("/sessions"),
   createSession: (title: string, entities: JsonObject[] = []) =>
     request<SessionBootstrap>("/sessions", { method: "POST", body: JSON.stringify({ title, entities }) }),
+  getTree: (sessionId: string) => request<SessionTree>(`/sessions/${sessionId}/tree`),
   getNode: (nodeId: string) => request<NodeDetail>(`/nodes/${nodeId}`),
   getLineage: (nodeId: string) => request<DagNode[]>(`/nodes/${nodeId}/lineage`),
   getChildren: (nodeId: string) => request<DagNode[]>(`/nodes/${nodeId}/children`),
+  forkNode: (nodeId: string, branchLabel: string) =>
+    request<NodeDetail>(`/nodes/${nodeId}/fork`, { method: "POST", body: JSON.stringify({ branch_label: branchLabel }) }),
+  editSibling: (nodeId: string, edits: { user_input?: string; assistant_output?: string }) =>
+    request<NodeDetail>(`/nodes/${nodeId}/edit-sibling`, { method: "POST", body: JSON.stringify(edits) }),
+  multiRoll: (payload: { parent_node_id: string; user_input: string | null; m?: number }) =>
+    request<MultiRollResult>("/turns/multi-roll", { method: "POST", body: JSON.stringify(payload) }),
+  diffNodes: (nodeA: string, nodeB: string) =>
+    request<NodeDiff>(`/nodes/diff?node_a=${encodeURIComponent(nodeA)}&node_b=${encodeURIComponent(nodeB)}`),
+  listMetaPins: (sessionId: string) => request<MetaPin[]>(`/sessions/${sessionId}/meta-pins`),
+  createMetaPin: (sourceNodeId: string, fact: string) =>
+    request<MetaPin>("/meta-pins", { method: "POST", body: JSON.stringify({ source_node_id: sourceNodeId, extracted_fact: fact }) }),
+  updateMetaPin: (pinId: string, patch: { is_active_in_prompt?: boolean; extracted_fact?: string }) =>
+    request<MetaPin>(`/meta-pins/${pinId}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteMetaPin: (pinId: string) => request<null>(`/meta-pins/${pinId}`, { method: "DELETE" }),
   stateOverride: (nodeId: string, entitiesOverrides: JsonObject) =>
     request<NodeDetail>(`/nodes/${nodeId}/state-override`, {
       method: "POST",

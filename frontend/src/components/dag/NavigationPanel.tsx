@@ -1,32 +1,27 @@
-import { useState } from "react";
-import type { DagNode } from "../../api/types";
+import { useMemo, useState } from "react";
+import type { DagNode, TreeNode } from "../../api/types";
 import { useSession } from "../../store/sessionStore";
-import { nodeLabel, nodeSummary } from "../../utils/nodes";
+import { excerpt, nodeLabel, nodeSummary } from "../../utils/nodes";
+import { DagTreeView } from "./DagTreeView";
 
-// M1 : navigation par lignée + suites directes. La vue arborescente complète arrive avec DAG-01 (M2).
+function toTreeNode(node: DagNode): TreeNode {
+  return {
+    node_id: node.node_id,
+    parent_id: node.parent_id,
+    node_type: node.node_type,
+    branch_label: node.branch_label,
+    sidecar_status: node.sidecar_status,
+    created_at: node.created_at,
+    excerpt: excerpt(node.assistant_output || node.user_raw_input || ""),
+    actions_locked: node.sidecar_status === "pending",
+  };
+}
 
-function NodeItem({ node, active, onSelect }: { node: DagNode; active: boolean; onSelect: () => void }) {
-  return (
-    <li>
-      <button
-        type="button"
-        data-testid={`nav-node-${node.node_id}`}
-        aria-current={active ? "true" : undefined}
-        onClick={onSelect}
-        className={`w-full rounded-md border px-3 py-2 text-left transition-colors ${
-          active ? "border-accent bg-accent-soft" : "border-transparent hover:border-line hover:bg-panel"
-        }`}
-      >
-        <span className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted">
-          {nodeLabel(node)}
-          {node.sidecar_status !== "committed" && (
-            <span className="rounded bg-danger-soft px-1 text-danger normal-case">{node.sidecar_status}</span>
-          )}
-        </span>
-        <span className="mt-0.5 block text-sm leading-snug">{nodeSummary(node)}</span>
-      </button>
-    </li>
-  );
+/** Arbre affiché = projection `/tree` ∪ nœuds déjà chargés (lignée, suites) : jamais vide pendant un chargement. */
+function mergeNodes(tree: TreeNode[], lineage: DagNode[], children: DagNode[]): TreeNode[] {
+  const merged = new Map(tree.map((n) => [n.node_id, n]));
+  for (const node of [...lineage, ...children]) merged.set(node.node_id, toTreeNode(node));
+  return [...merged.values()];
 }
 
 export function NavigationPanel() {
@@ -35,10 +30,16 @@ export function NavigationPanel() {
   const activeNodeId = useSession((s) => s.activeNodeId);
   const lineage = useSession((s) => s.lineage);
   const children = useSession((s) => s.children);
+  const tree = useSession((s) => s.tree);
   const openSession = useSession((s) => s.openSession);
   const createSession = useSession((s) => s.createSession);
   const selectNode = useSession((s) => s.selectNode);
   const [title, setTitle] = useState("");
+
+  const nodes = useMemo(() => mergeNodes(tree, lineage, children), [tree, lineage, children]);
+  const lineageIds = useMemo(() => new Set(lineage.map((n) => n.node_id)), [lineage]);
+  const active = lineage.at(-1);
+  const locked = active?.sidecar_status === "pending";
 
   return (
     <div data-testid="nav-panel" data-active-node={activeNodeId ?? ""} className="flex min-h-0 flex-1 flex-col">
@@ -84,37 +85,26 @@ export function NavigationPanel() {
         </form>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-        <section>
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Lignée active</h2>
-          {lineage.length === 0 ? (
-            <p className="text-sm text-muted">Ouvrez ou créez une session.</p>
-          ) : (
-            <ol className="space-y-1">
-              {lineage.map((node) => (
-                <NodeItem
-                  key={node.node_id}
-                  node={node}
-                  active={node.node_id === activeNodeId}
-                  onSelect={() => void selectNode(node.node_id)}
-                />
-              ))}
-            </ol>
+      {nodes.length === 0 ? (
+        <p className="p-3 text-sm text-muted">Ouvrez ou créez une session.</p>
+      ) : (
+        <DagTreeView nodes={nodes} activeNodeId={activeNodeId} lineageIds={lineageIds} onSelect={(id) => void selectNode(id)} />
+      )}
+
+      {active && (
+        <section data-testid="active-node-card" className="shrink-0 space-y-2 border-t border-line p-3">
+          <p className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted">
+            {nodeLabel(active)}
+            {active.branch_label && <span className="rounded bg-accent-soft px-1 normal-case text-accent">{active.branch_label}</span>}
+          </p>
+          <p className="text-sm leading-snug">{nodeSummary(active)}</p>
+          {locked && (
+            <p data-testid="actions-lock" role="status" className="rounded bg-danger-soft px-2 py-1 text-xs text-danger">
+              🔒 Sidecar en cours d'écriture : Fork et Multi-Roll verrouillés.
+            </p>
           )}
         </section>
-        {children.length > 0 && (
-          <section>
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-              Suites existantes ({children.length})
-            </h2>
-            <ul className="space-y-1">
-              {children.map((node) => (
-                <NodeItem key={node.node_id} node={node} active={false} onSelect={() => void selectNode(node.node_id)} />
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
+      )}
     </div>
   );
 }

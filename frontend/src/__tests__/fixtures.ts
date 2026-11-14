@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { api } from "../api/client";
-import type { DagNode, NodeDetail, NodeState, WorldState } from "../api/types";
+import type { DagNode, NodeDetail, NodeState, Session, TreeNode, WorldState } from "../api/types";
 
 export const ENTITY = "e-julien";
 
@@ -48,6 +48,19 @@ export function lineageOf(id: string): DagNode[] {
   return chain;
 }
 
+export function treeNodeOf(node: DagNode): TreeNode {
+  return {
+    node_id: node.node_id, parent_id: node.parent_id, node_type: node.node_type, branch_label: node.branch_label,
+    sidecar_status: node.sidecar_status, created_at: node.created_at,
+    excerpt: (node.assistant_output || node.user_raw_input || "").slice(0, 80),
+    actions_locked: node.sidecar_status === "pending",
+  };
+}
+
+export const SESSION: Session = {
+  id: "s1", title: "La Clé Ruinée", root_node_id: "root", created_at: "2026-11-14T20:00:00", routing_config: {},
+};
+
 /** États persistés par le faux backend (par défaut : état initial). */
 export const STATES: Record<string, NodeState> = {};
 
@@ -64,6 +77,12 @@ export function mockBackend(delays: Record<string, number> = {}) {
       .spyOn(api, "getChildren")
       .mockImplementation(async (id) => (await wait(id), Object.values(NODES).filter((n) => n.parent_id === id))),
     getNode: vi.spyOn(api, "getNode").mockImplementation(async (id) => (await wait(id), detailOf(id))),
+    listMetaPins: vi.spyOn(api, "listMetaPins").mockResolvedValue([]),
+    getTree: vi.spyOn(api, "getTree").mockImplementation(async (sessionId) => {
+      const nodes = Object.values(NODES).map(treeNodeOf);
+      return { session_id: sessionId, root_node_id: "root", node_count: nodes.length,
+               has_pending: nodes.some((n) => n.actions_locked), nodes };
+    }),
     listSessions: vi.spyOn(api, "listSessions").mockResolvedValue([]),
   };
 }

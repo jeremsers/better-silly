@@ -608,10 +608,10 @@ des balises scéniques.
 
 | ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
 |---|---|---|---|
-| DAG-01 | Visualisation & Navigation DAG | Projection légère `GET /sessions/{id}/tree` (`node_id`, `parent_id`, `node_type`, `sidecar_status`, extrait 80 car.) et blocage de Fork/Multi-Roll si `sidecar_status == 'pending'`. | [ ] À faire |
-| DAG-02 | Mécanique de Fork & Édition Inline | Bifurcation et édition inline générant un nœud frère. Interdiction d'édition en nœud frère sur le nœud racine (`parent_id == None`, levée de HTTP 400). | [ ] À faire |
-| DAG-03 | Multi-Roll Parallèle | `POST /turns/multi-roll` (si `sidecar_status != 'pending'`) : omission de `id_slot` (`slot: null`) pour répartition dynamique sur Slots 0 et 1 (M=2 par défaut en local, M=3+ en Cloud). | [ ] À faire |
-| DAG-04 | State Diff & Méta-Extraction | Comparateur visuel de diff JSON entre deux nœuds divergents + mécanisme d'épinglage de faits (`meta_pins`) à réinjecter dans le prompt actif. | [ ] À faire |
+| DAG-01 | Visualisation & Navigation DAG | Projection légère `GET /sessions/{id}/tree` (`node_id`, `parent_id`, `node_type`, `sidecar_status`, extrait 80 car.) et blocage de Fork/Multi-Roll si `sidecar_status == 'pending'`. | [x] Terminé |
+| DAG-02 | Mécanique de Fork & Édition Inline | Bifurcation et édition inline générant un nœud frère. Interdiction d'édition en nœud frère sur le nœud racine (`parent_id == None`, levée de HTTP 400). | [x] Terminé |
+| DAG-03 | Multi-Roll Parallèle | `POST /turns/multi-roll` (si `sidecar_status != 'pending'`) : omission de `id_slot` (`slot: null`) pour répartition dynamique sur Slots 0 et 1 (M=2 par défaut en local, M=3+ en Cloud). | [x] Terminé |
+| DAG-04 | State Diff & Méta-Extraction | Comparateur visuel de diff JSON entre deux nœuds divergents + mécanisme d'épinglage de faits (`meta_pins`) à réinjecter dans le prompt actif. | [x] Terminé |
 
 ### 8.4 Jalon M3 — Agents de Contrôle, Sublimateur & Agendas Cachés (v0.4.0-beta)
 
@@ -851,6 +851,7 @@ des balises scéniques.
 > **Amendement acté (Gate Review M1, 2026-11-14).** Le texte d'origine indiquait « bloc 4 », en contradiction avec la
 > §3.3 et ORCH-01. Le Bloc 3 est retenu comme référence unique : les méta-pins actifs sont donc sanctuarisés et ne sont
 > jamais évincés par la gestion du budget de tokens.
+
 - **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
   - Gestion des objets JSON profondément imbriqués sans plantage lors du calcul de diff. Les `meta_pins` désactivés par
     l'utilisateur sont ignorés lors de l'assemblage du prompt.

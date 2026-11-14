@@ -22,6 +22,8 @@ class ModuleRequest(BaseModel):
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)  # surcharge du profil
     max_tokens: int | None = Field(default=None, gt=0)
     stop: list[str] | None = None
+    # Multi-Roll (DAG-03) : omet id_slot pour laisser llama-server répartir les requêtes sur ses slots.
+    dynamic_slot: bool = False
 
 
 class CriticVerdict(BaseModel):

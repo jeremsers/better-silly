@@ -1,6 +1,6 @@
 import { createStore, useStore } from "zustand";
 import { api as defaultApi } from "../api/client";
-import type { DagNode, JsonObject, NodeDetail, Session, TurnEvent } from "../api/types";
+import type { DagNode, JsonObject, MetaPin, MultiRollResult, NodeDetail, Session, TreeNode, TurnEvent } from "../api/types";
 
 export type Api = typeof defaultApi;
 
@@ -14,6 +14,14 @@ export interface LiveTurn {
   error: string | null;
 }
 
+export interface MultiRollState {
+  parentNodeId: string;
+  pending: boolean; // génération des M variantes en cours
+  result: MultiRollResult | null;
+  index: number; // candidat affiché dans le carrousel
+  error: string | null;
+}
+
 export interface SessionState {
   sessions: Session[];
   sessionId: string | null;
@@ -22,16 +30,30 @@ export interface SessionState {
   lineage: DagNode[]; // racine → nœud actif
   children: DagNode[];
   detail: NodeDetail | null; // nœud actif + état (X-Ray)
+  tree: TreeNode[]; // projection légère de tout le DAG de la session (DAG-01)
   loading: boolean;
   error: string | null;
   live: LiveTurn | null;
+  multiRoll: MultiRollState | null;
+  metaPins: MetaPin[]; // méta-pins de la session (actifs et inactifs) — DAG-04
 
   loadSessions(): Promise<void>;
   openSession(session: Session): Promise<void>;
   createSession(title: string): Promise<void>;
-  selectNode(nodeId: string): Promise<void>;
-  submitTurn(userInput: string | null): Promise<void>;
+  selectNode(nodeId: string, options?: { refreshTree?: boolean }): Promise<void>;
+  /** Tour depuis le nœud actif, ou depuis `parentNodeId` (rejouer une saisie éditée). */
+  submitTurn(userInput: string | null, parentNodeId?: string): Promise<void>;
+  forkNode(nodeId: string, branchLabel: string): Promise<void>;
+  editSibling(nodeId: string, edits: { user_input?: string; assistant_output?: string }): Promise<void>;
   saveStateOverride(entitiesOverrides: JsonObject): Promise<void>;
+  startMultiRoll(userInput: string | null, m?: number): Promise<void>;
+  showRoll(index: number): void;
+  chooseRoll(nodeId: string): Promise<void>;
+  dismissMultiRoll(): void;
+  loadMetaPins(): Promise<void>;
+  pinFact(sourceNodeId: string, fact: string): Promise<void>;
+  setPinActive(pinId: string, active: boolean): Promise<void>;
+  removePin(pinId: string): Promise<void>;
 }
 
 const initialData = {
@@ -41,15 +63,19 @@ const initialData = {
   lineage: [],
   children: [],
   detail: null,
+  tree: [],
   loading: false,
   error: null,
   live: null,
+  multiRoll: null,
+  metaPins: [],
 } satisfies Partial<SessionState>;
 
 function describe(error: unknown): string {
   if (error && typeof error === "object" && "body" in error) {
     const body = (error as { body: unknown }).body as { detail?: unknown; error?: { message?: string } } | null;
-    const detail = body?.error?.message ?? body?.detail;
+    const structured = body?.detail as { message?: string } | undefined;
+    const detail = body?.error?.message ?? (typeof structured === "object" ? structured?.message : undefined) ?? body?.detail;
     if (detail) return typeof detail === "string" ? detail : JSON.stringify(detail);
   }
   return error instanceof Error ? error.message : String(error);
@@ -66,8 +92,11 @@ export function createSessionStore(api: Api = defaultApi) {
     },
 
     async openSession(session) {
-      set({ sessionId: session.id, live: null });
-      if (session.root_node_id) await get().selectNode(session.root_node_id);
+      set({ sessionId: session.id, live: null, tree: [], metaPins: [] });
+      await Promise.all([
+        session.root_node_id ? get().selectNode(session.root_node_id, { refreshTree: true }) : null,
+        get().loadMetaPins(),
+      ]);
     },
 
     async createSession(title) {
@@ -76,25 +105,26 @@ export function createSessionStore(api: Api = defaultApi) {
       await get().openSession(boot.session);
     },
 
-    async selectNode(nodeId) {
+    async selectNode(nodeId, options = {}) {
       const token = ++selection;
+      const sessionId = get().sessionId;
       set({ loading: true, error: null });
       try {
-        const [lineage, children, detail] = await Promise.all([
+        const [lineage, children, detail, tree] = await Promise.all([
           api.getLineage(nodeId),
           api.getChildren(nodeId),
           api.getNode(nodeId),
+          options.refreshTree && sessionId ? api.getTree(sessionId).then((t) => t.nodes) : null,
         ]);
         if (token !== selection) return;
         // Mise à jour atomique : DAG, fil et X-Ray basculent dans le même rendu.
-        set({ activeNodeId: nodeId, lineage, children, detail, loading: false });
+        set({ activeNodeId: nodeId, lineage, children, detail, loading: false, ...(tree ? { tree } : {}) });
       } catch (error) {
         if (token === selection) set({ loading: false, error: describe(error) });
       }
     },
 
-    async submitTurn(userInput) {
-      const parentNodeId = get().activeNodeId;
+    async submitTurn(userInput, parentNodeId = get().activeNodeId ?? undefined) {
       if (!parentNodeId || get().live) return;
       set({
         live: { parentNodeId, userInput, attempt: 0, events: [], criticPending: true, notice: null, error: null },
@@ -137,16 +167,76 @@ export function createSessionStore(api: Api = defaultApi) {
         update({ error: describe(error), criticPending: false });
       }
       if (committed) {
-        await get().selectNode(committed);
+        await get().selectNode(committed, { refreshTree: true });
         set({ live: null });
       }
+    },
+
+    async forkNode(nodeId, branchLabel) {
+      const created = await api.forkNode(nodeId, branchLabel);
+      await get().selectNode(created.node.node_id, { refreshTree: true });
+    },
+
+    async editSibling(nodeId, edits) {
+      const created = await api.editSibling(nodeId, edits);
+      await get().selectNode(created.node.node_id, { refreshTree: true });
+    },
+
+    async startMultiRoll(userInput, m) {
+      const parentNodeId = get().activeNodeId;
+      if (!parentNodeId || get().live || get().multiRoll?.pending) return;
+      set({ multiRoll: { parentNodeId, pending: true, result: null, index: 0, error: null } });
+      try {
+        const result = await api.multiRoll({ parent_node_id: parentNodeId, user_input: userInput, ...(m ? { m } : {}) });
+        const sessionId = get().sessionId;
+        const tree = sessionId ? (await api.getTree(sessionId)).nodes : null;
+        set({ multiRoll: { parentNodeId, pending: false, result, index: 0, error: null }, ...(tree ? { tree } : {}) });
+      } catch (error) {
+        set({ multiRoll: { parentNodeId, pending: false, result: null, index: 0, error: describe(error) } });
+      }
+    },
+
+    showRoll(index) {
+      const current = get().multiRoll;
+      if (!current?.result) return;
+      const count = current.result.nodes.length;
+      set({ multiRoll: { ...current, index: (index + count) % count } });
+    },
+
+    async chooseRoll(nodeId) {
+      await get().selectNode(nodeId, { refreshTree: true });
+      set({ multiRoll: null });
+    },
+
+    dismissMultiRoll() {
+      set({ multiRoll: null });
+    },
+
+    async loadMetaPins() {
+      const sessionId = get().sessionId;
+      if (sessionId) set({ metaPins: await api.listMetaPins(sessionId) });
+    },
+
+    async pinFact(sourceNodeId, fact) {
+      const pin = await api.createMetaPin(sourceNodeId, fact);
+      set({ metaPins: [...get().metaPins, pin] });
+    },
+
+    async setPinActive(pinId, active) {
+      const pin = await api.updateMetaPin(pinId, { is_active_in_prompt: active });
+      set({ metaPins: get().metaPins.map((p) => (p.id === pinId ? pin : p)) });
+    },
+
+    async removePin(pinId) {
+      await api.deleteMetaPin(pinId);
+      set({ metaPins: get().metaPins.filter((p) => p.id !== pinId) });
     },
 
     async saveStateOverride(entitiesOverrides) {
       const nodeId = get().activeNodeId;
       if (!nodeId) return;
       const created = await api.stateOverride(nodeId, entitiesOverrides);
-      await get().selectNode(created.node.node_id);
+      await get().selectNode(created.node.node_id, { refreshTree: true });
     },
   }));
 }
