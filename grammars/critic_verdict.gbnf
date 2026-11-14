@@ -1,0 +1,11 @@
+# Verdict du Critic (contrat 2, §7.4) — version préliminaire M1, finalisée en MOD-D1.
+# {"pass": bool, "violations": [str], "fix_directive": str | null}
+
+root       ::= "{" ws "\"pass\"" ws ":" ws boolean ws "," ws "\"violations\"" ws ":" ws strarray ws "," ws "\"fix_directive\"" ws ":" ws nullstr ws "}"
+boolean    ::= "true" | "false"
+strarray   ::= "[" ws ( string ( ws "," ws string )* )? ws "]"
+nullstr    ::= string | "null"
+string     ::= "\"" char* "\""
+char       ::= [^"\\\x7F\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" hex hex hex hex )
+hex        ::= [0-9a-fA-F]
+ws         ::= [ \t\n]?

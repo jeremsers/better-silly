@@ -23,6 +23,7 @@ def config_env(tmp_path: Path) -> Path:
                 f"DATABASE_PATH={(tmp_path / 'orchestrator.sqlite').as_posix()}",
                 f"LANCEDB_PATH={(tmp_path / 'lancedb').as_posix()}",
                 f"GRAMMARS_DIR={(tmp_path / 'grammars').as_posix()}",
+                f"BGE_M3_MODEL_DIR={(tmp_path / 'no-model').as_posix()}",  # RAG désactivé sauf test dédié
                 "LLAMA_SERVER_URL=http://llama.test:8080",
                 "HTTP_TIMEOUT_S=2",
                 "OPENROUTER_API_KEY=sk-test-openrouter",

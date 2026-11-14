@@ -6,12 +6,13 @@ injectée en toute fin de prompt (Dynamic-Tail).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import aclosing
 
 import httpx
 
 from backend.config import CloudApiProfile, Settings
-from backend.connectors.base import CompletionResult, ConnectorError, post_json
+from backend.connectors.base import CompletionResult, ConnectorError, StreamChunk, post_json, stream_sse_json
 from backend.models.contracts import ModuleRequest
 
 PROVIDER_BASE_URLS = {
@@ -36,6 +37,9 @@ JSON_DIRECTIVE = (
 
 _DIRECTIVES = {"jsonl": JSONL_DIRECTIVE, "json": JSON_DIRECTIVE}
 
+# Providers acceptant `stream_options.include_usage` (métriques de tokens en fin de stream).
+_USAGE_IN_STREAM = {"openai", "openrouter"}
+
 
 class CloudOpenAIConnector:
     def __init__(self, client: httpx.AsyncClient, settings: Callable[[], Settings]):
@@ -52,9 +56,8 @@ class CloudOpenAIConnector:
         messages.append({"role": "user", "content": prompt})
         return messages
 
-    async def complete(self, profile: CloudApiProfile, request: ModuleRequest) -> CompletionResult:
-        settings = self._settings()
-        api_key = settings.api_key_for(profile.provider)
+    def _prepare(self, profile: CloudApiProfile, request: ModuleRequest) -> tuple[str, dict, dict[str, str]]:
+        api_key = self._settings().api_key_for(profile.provider)
         if not api_key:
             raise ConnectorError("MISSING_API_KEY", f"no API key configured for provider '{profile.provider}'")
         body: dict = {
@@ -68,10 +71,32 @@ class CloudOpenAIConnector:
         if request.stop:
             body["stop"] = request.stop
         base_url = (profile.base_url or PROVIDER_BASE_URLS[profile.provider]).rstrip("/")
-        data = await post_json(
-            self._client, f"{base_url}/chat/completions", body, settings.http_timeout_s,
-            headers={"Authorization": f"Bearer {api_key}"},
-        )
+        return f"{base_url}/chat/completions", body, {"Authorization": f"Bearer {api_key}"}
+
+    async def stream(self, profile: CloudApiProfile, request: ModuleRequest) -> AsyncIterator[StreamChunk]:
+        url, body, headers = self._prepare(profile, request)
+        body["stream"] = True
+        if profile.provider in _USAGE_IN_STREAM:
+            body["stream_options"] = {"include_usage": True}
+        final = StreamChunk(done=True)
+        source = stream_sse_json(self._client, url, body, self._settings().http_timeout_s, headers)
+        async with aclosing(source) as events:  # fermeture => requête HTTP annulée
+            async for data in events:
+                for choice in data.get("choices") or []:
+                    delta = (choice.get("delta") or {}).get("content")
+                    if delta:
+                        yield StreamChunk(text=delta)
+                    if choice.get("finish_reason"):
+                        final.finish_reason = choice["finish_reason"]
+                usage = data.get("usage") or {}
+                if usage:
+                    final.tokens_prompt = int(usage.get("prompt_tokens") or 0)
+                    final.tokens_completion = int(usage.get("completion_tokens") or 0)
+        yield final
+
+    async def complete(self, profile: CloudApiProfile, request: ModuleRequest) -> CompletionResult:
+        url, body, headers = self._prepare(profile, request)
+        data = await post_json(self._client, url, body, self._settings().http_timeout_s, headers=headers)
         try:
             choice = data["choices"][0]
             text = choice["message"]["content"] or ""

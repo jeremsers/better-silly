@@ -200,12 +200,24 @@ REAL_BGE_M3_DIR = Path(os.environ.get("BGE_M3_MODEL_DIR", "models/bge-m3-onnx"))
 
 @pytest.mark.skipif(not (REAL_BGE_M3_DIR / "model.onnx").is_file(),
                     reason="vrai modèle bge-m3 ONNX absent (BGE_M3_MODEL_DIR) — test opt-in")
-def test_real_bge_m3_cpu_embedding() -> None:
+def test_real_bge_m3_cpu_embedding(tmp_path: Path) -> None:
     embedder = OnnxEmbedder(REAL_BGE_M3_DIR)
     assert embedder.providers == ["CPUExecutionProvider"]
     vectors = embedder.embed(["Julien trahit le joueur.", "Julien betrays the player.", "Il pleut sur le port."])
     assert vectors.shape == (3, EMBEDDING_DIM)
+    np.testing.assert_allclose(np.linalg.norm(vectors, axis=1), 1.0, rtol=1e-5)
     assert vectors[0] @ vectors[1] > vectors[0] @ vectors[2]  # proximité sémantique multilingue
+
+    # Recherche RAG réelle sur LanceDB avec le vrai modèle : le fait sémantiquement proche sort en tête.
+    store = MemoryStore(tmp_path / "lancedb", embedder)
+    store.add_memory("s", "n1", "Le capitaine Valer a confisqué la clé rouillée du joueur.", 0.8)
+    store.add_memory("s", "n2", "Une pluie fine tombe sur les quais du port.", 0.2)
+    hits = store.search_memories("s", ["n1", "n2"], "Qui a pris la clé ?", top_k=2)
+    assert hits[0].node_id == "n1"
+
+    gpu_pids = _gpu_context_pids()
+    if gpu_pids is not None:
+        assert os.getpid() not in gpu_pids, "bge-m3 inference opened a GPU context (VRAM used)"
 
 
 def test_rag_filter_escapes_quotes(toy_bge_dir: Path, tmp_path: Path) -> None:

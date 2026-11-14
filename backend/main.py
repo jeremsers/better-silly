@@ -13,12 +13,15 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from backend import __version__
-from backend.api import sessions
+from backend.api import nodes, sessions, turns
 from backend.config import ConfigError, ConfigManager, Settings
 from backend.connectors.cloud_openai import CloudOpenAIConnector
 from backend.connectors.llama_cpp import LlamaCppConnector
 from backend.database import Database, DatabaseError, InvalidStateTransitionError, NotFoundError
 from backend.memory.memory_store import MemoryStore, OnnxEmbedder
+from backend.orchestrator.prompt_builder import PromptBudgetError, PromptBuilder
+from backend.orchestrator.tokens import LlamaServerTokenCounter
+from backend.orchestrator.turn_pipeline import TurnLocks, TurnPipeline
 from backend.router.provider_router import ProviderRouter
 
 logger = logging.getLogger("orchestrator")
@@ -44,7 +47,10 @@ def _init_memory(settings: Settings) -> MemoryStore | None:
     return MemoryStore(settings.lancedb_path, OnnxEmbedder(model_dir))
 
 
-def create_app(config_manager: ConfigManager | None = None, env_file: Path | str | None = ".env") -> FastAPI:
+def create_app(config_manager: ConfigManager | None = None, env_file: Path | str | None = ".env",
+               transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
+    """`transport` permet d'injecter un transport HTTP simulé (tests) pour llama-server et le Cloud."""
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         manager = config_manager or ConfigManager(env_file=env_file)
@@ -52,10 +58,14 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
         app.state.config = manager
         app.state.db = Database(manager.settings.database_path).initialize()
         app.state.memory = _init_memory(manager.settings)
-        http_client = httpx.AsyncClient()
+        http_client = httpx.AsyncClient(transport=transport)
         settings = lambda: manager.settings  # noqa: E731 — résolu à chaque appel (hot-reload)
-        app.state.router = ProviderRouter(
-            manager, LlamaCppConnector(http_client, settings), CloudOpenAIConnector(http_client, settings)
+        llama = LlamaCppConnector(http_client, settings)
+        app.state.router = ProviderRouter(manager, llama, CloudOpenAIConnector(http_client, settings))
+        app.state.token_counter = LlamaServerTokenCounter(llama)
+        app.state.prompt_builder = PromptBuilder(app.state.db, app.state.token_counter, settings, app.state.memory)
+        app.state.turn_pipeline = TurnPipeline(
+            app.state.db, app.state.router, app.state.prompt_builder, manager, TurnLocks()
         )
         watcher = asyncio.create_task(_watch_config(manager))
         try:
@@ -67,7 +77,12 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
             await http_client.aclose()
 
     app = FastAPI(title="Narrative Orchestrator", version=__version__, lifespan=lifespan)
-    app.include_router(sessions.router)
+    for api in (sessions, nodes, turns):
+        app.include_router(api.router)
+
+    @app.exception_handler(PromptBudgetError)
+    async def prompt_budget_handler(request: Request, exc: PromptBudgetError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"error": {"code": "PROMPT_BUDGET_EXCEEDED", "message": str(exc)}})
 
     @app.exception_handler(DatabaseError)
     async def database_error_handler(request: Request, exc: DatabaseError) -> JSONResponse:

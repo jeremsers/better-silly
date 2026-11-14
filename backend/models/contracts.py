@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,6 +22,35 @@ class ModuleRequest(BaseModel):
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)  # surcharge du profil
     max_tokens: int | None = Field(default=None, gt=0)
     stop: list[str] | None = None
+
+
+class CriticVerdict(BaseModel):
+    """Contrat 2 (§7.4)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    passed: bool = Field(alias="pass")
+    violations: list[str] = Field(default_factory=list)
+    fix_directive: str | None = None
+
+    def to_contract(self) -> dict[str, Any]:
+        return self.model_dump(by_alias=True)
+
+
+def extract_json_object(text: str) -> dict[str, Any]:
+    """Premier objet JSON du texte, en ignorant fences Markdown et texte autour (sorties Cloud sans GBNF)."""
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start != -1:
+        try:
+            value, _ = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            start = text.find("{", start + 1)
+            continue
+        if isinstance(value, dict):
+            return value
+        start = text.find("{", start + 1)
+    raise ValueError("no JSON object found in text")
 
 
 class AttemptLog(BaseModel):

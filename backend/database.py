@@ -15,10 +15,11 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from backend.models.dag import (
     Entity,
+    MetaPin,
     Node,
     NodeCreate,
     NodeState,
@@ -310,27 +311,32 @@ class Database:
         node_id = new_id()
         try:
             with self.transaction() as conn:
-                conn.execute(
-                    "INSERT INTO nodes (node_id, session_id, parent_id, node_type, sidecar_status, branch_label,"
-                    " user_raw_input, user_sublimated_text, assistant_output, xray_metadata_json)"
-                    " VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
-                    (
-                        node_id, payload.session_id, payload.parent_id, payload.node_type, payload.branch_label,
-                        payload.user_raw_input, payload.user_sublimated_text, payload.assistant_output,
-                        _dumps(payload.xray_metadata),
-                    ),
-                )
+                self._insert_node(conn, node_id, payload)
                 return self._get_node(conn, node_id)
         except sqlite3.IntegrityError as exc:
-            if "FOREIGN KEY" in str(exc):
-                with self.connection() as conn:
-                    parent_exists = conn.execute(
-                        "SELECT 1 FROM nodes WHERE node_id = ?", (payload.parent_id,)
-                    ).fetchone()
-                if not parent_exists:
-                    raise ParentNodeNotFoundError(f"parent node not found: {payload.parent_id}") from exc
-                raise SessionNotFoundError(f"session not found: {payload.session_id}") from exc
-            raise
+            self._raise_insert_error(exc, payload)
+
+    @staticmethod
+    def _insert_node(conn: sqlite3.Connection, node_id: str, payload: NodeCreate) -> None:
+        conn.execute(
+            "INSERT INTO nodes (node_id, session_id, parent_id, node_type, sidecar_status, branch_label,"
+            " user_raw_input, user_sublimated_text, assistant_output, xray_metadata_json)"
+            " VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
+            (
+                node_id, payload.session_id, payload.parent_id, payload.node_type, payload.branch_label,
+                payload.user_raw_input, payload.user_sublimated_text, payload.assistant_output,
+                _dumps(payload.xray_metadata),
+            ),
+        )
+
+    def _raise_insert_error(self, exc: sqlite3.IntegrityError, payload: NodeCreate) -> NoReturn:
+        if "FOREIGN KEY" in str(exc):
+            with self.connection() as conn:
+                parent_exists = conn.execute("SELECT 1 FROM nodes WHERE node_id = ?", (payload.parent_id,)).fetchone()
+            if not parent_exists:
+                raise ParentNodeNotFoundError(f"parent node not found: {payload.parent_id}") from exc
+            raise SessionNotFoundError(f"session not found: {payload.session_id}") from exc
+        raise exc
 
     def get_node(self, node_id: str) -> Node:
         with self.connection() as conn:
@@ -343,6 +349,52 @@ class Database:
         if not ids:
             raise NodeNotFoundError(f"node not found: {node_id}")
         return ids
+
+    def create_node_with_state(
+        self, payload: NodeCreate, world_state: dict[str, Any], npc_agendas: dict[str, Any]
+    ) -> tuple[Node, NodeState]:
+        """Nœud + node_states + `committed` en une transaction (state_override, report d'état sans Sidecar)."""
+        node_id = new_id()
+        try:
+            with self.transaction() as conn:
+                self._insert_node(conn, node_id, payload)
+                self._insert_node_state(conn, node_id, world_state, npc_agendas)
+                conn.execute("UPDATE nodes SET sidecar_status = 'committed' WHERE node_id = ?", (node_id,))
+                node, state = self._get_node(conn, node_id), self._get_node_state(conn, node_id)
+        except sqlite3.IntegrityError as exc:
+            self._raise_insert_error(exc, payload)
+        assert state is not None
+        return node, state
+
+    def get_lineage(self, node_id: str) -> list[Node]:
+        """Nœuds de la racine au nœud (inclus), dans l'ordre de la CTE ancestrale."""
+        ids = self.get_ancestor_ids(node_id)
+        with self.connection() as conn:
+            return [self._get_node(conn, i) for i in ids]
+
+    def get_children(self, node_id: str) -> list[Node]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT node_id FROM nodes WHERE parent_id = ? ORDER BY created_at, rowid", (node_id,)
+            ).fetchall()
+            return [self._get_node(conn, row[0]) for row in rows]
+
+    def list_sessions(self) -> list[Session]:
+        with self.connection() as conn:
+            rows = conn.execute("SELECT id FROM sessions ORDER BY created_at DESC, rowid DESC").fetchall()
+            return [self._get_session(conn, row[0]) for row in rows]
+
+    def list_active_meta_pins(self, session_id: str) -> list[MetaPin]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM meta_pins WHERE session_id = ? AND is_active_in_prompt = 1 ORDER BY rowid",
+                (session_id,),
+            ).fetchall()
+        return [
+            MetaPin(id=r["id"], session_id=r["session_id"], source_node_id=r["source_node_id"],
+                    extracted_fact=r["extracted_fact"], is_active_in_prompt=bool(r["is_active_in_prompt"]))
+            for r in rows
+        ]
 
     def has_pending_sidecar(self, session_id: str) -> bool:
         with self.connection() as conn:

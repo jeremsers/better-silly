@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import aclosing
 from pathlib import Path
 
 import httpx
 
 from backend.config import LocalLlamaServerProfile, Settings
-from backend.connectors.base import CompletionResult, ConnectorError, post_json
+from backend.connectors.base import CompletionResult, ConnectorError, StreamChunk, post_json, stream_sse_json
 from backend.models.contracts import ModuleRequest
 
 _ROOT_RULE = re.compile(r"^\s*root\s*::=", re.MULTILINE)
@@ -63,16 +64,45 @@ class LlamaCppConnector:
         )
         if not isinstance(data.get("content"), str):
             raise ConnectorError("BAD_RESPONSE", "llama-server response has no 'content' field")
-        if data.get("stopped_limit"):
-            finish = "length"
-        elif data.get("stopped_eos") or data.get("stopped_word"):
-            finish = "stop"
-        else:
-            finish = None
         return CompletionResult(
             text=data["content"],
             tokens_prompt=int(data.get("tokens_evaluated") or 0),
             tokens_completion=int(data.get("tokens_predicted") or 0),
-            finish_reason=finish,
+            finish_reason=_finish_reason(data),
             raw={"id_slot": data.get("id_slot"), "timings": data.get("timings")},
         )
+
+    async def stream(self, profile: LocalLlamaServerProfile, request: ModuleRequest) -> AsyncIterator[StreamChunk]:
+        settings = self._settings()
+        body = self.build_body(profile, request) | {"stream": True}
+        url = f"{settings.llama_server_url.rstrip('/')}/completion"
+        # aclosing : fermer ce générateur ferme la requête HTTP, donc stoppe la génération du slot.
+        async with aclosing(stream_sse_json(self._client, url, body, settings.http_timeout_s)) as events:
+            async for data in events:
+                if data.get("content"):
+                    yield StreamChunk(text=data["content"])
+                if data.get("stop"):
+                    yield StreamChunk(
+                        done=True,
+                        tokens_prompt=int(data.get("tokens_evaluated") or 0),
+                        tokens_completion=int(data.get("tokens_predicted") or 0),
+                        finish_reason=_finish_reason(data),
+                    )
+                    return
+
+    async def tokenize(self, text: str) -> int:
+        """Décompte exact via `POST /tokenize` du modèle chargé (sans tokens spéciaux)."""
+        settings = self._settings()
+        data = await post_json(
+            self._client, f"{settings.llama_server_url.rstrip('/')}/tokenize",
+            {"content": text, "add_special": False}, settings.http_timeout_s,
+        )
+        return len(data.get("tokens") or [])
+
+
+def _finish_reason(data: dict) -> str | None:
+    if data.get("stopped_limit"):
+        return "length"
+    if data.get("stopped_eos") or data.get("stopped_word"):
+        return "stop"
+    return None

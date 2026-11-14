@@ -1,6 +1,6 @@
 [project]
 name = "narrative-orchestrator"
-version = "0.1.0a0"
+version = "0.2.0a0"
 description = "Moteur d'Orchestration Narratif & Expérimental (spec v1.6.1 — Clean Baseline)"
 requires-python = ">=3.11"
 

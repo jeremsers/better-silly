@@ -136,6 +136,14 @@ class NodeState(BaseModel):
     committed_at: datetime
 
 
+class MetaPin(BaseModel):
+    id: str
+    session_id: str
+    source_node_id: str
+    extracted_fact: str
+    is_active_in_prompt: bool
+
+
 class SessionBootstrap(BaseModel):
     session: Session
     entities: list[Entity]

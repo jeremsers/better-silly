@@ -599,10 +599,10 @@ des balises scéniques.
 
 | ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
 |---|---|---|---|
-| ORCH-01 | Assembleur de Contexte Déterministe | `PromptBuilder` : assemblage optimisé Prefix Cache (Socle commun en tête, directives dynamic-tail en fin) et gestion du budget tokens. | [ ] À faire |
-| ORCH-02 | Endpoint Exécution Tour Narratif | `POST /turns/execute` : streaming optimiste SSE intercalant un `LineBufferedJsonlParser`, émettant des événements SSE typés, avec badge Critic et gestion des initiatives PNJ. | [ ] À faire |
-| UI-01 | Layout Principal Frontend 3 Colonnes | Squelette React + TypeScript + Tailwind intégrant la structure 3 colonnes (Navigation gauche, Fil central, Inspecteur droit). | [ ] À faire |
-| UI-02 | Inspecteur X-Ray v1 (Prompt & State) | Affichage du prompt avec coloration syntaxique des blocs, décompte des tokens, et `StateEditor` créant des nœuds enfant `'state_override'` avec `assistant_output=""`. | [ ] À faire |
+| ORCH-01 | Assembleur de Contexte Déterministe | `PromptBuilder` : assemblage optimisé Prefix Cache (Socle commun en tête, directives dynamic-tail en fin) et gestion du budget tokens. | [x] Terminé |
+| ORCH-02 | Endpoint Exécution Tour Narratif | `POST /turns/execute` : streaming optimiste SSE intercalant un `LineBufferedJsonlParser`, émettant des événements SSE typés, avec badge Critic et gestion des initiatives PNJ. | [x] Terminé |
+| UI-01 | Layout Principal Frontend 3 Colonnes | Squelette React + TypeScript + Tailwind intégrant la structure 3 colonnes (Navigation gauche, Fil central, Inspecteur droit). | [x] Terminé |
+| UI-02 | Inspecteur X-Ray v1 (Prompt & State) | Affichage du prompt avec coloration syntaxique des blocs, décompte des tokens, et `StateEditor` créant des nœuds enfant `'state_override'` avec `assistant_output=""`. | [x] Terminé |
 
 ### 8.3 Jalon M2 — Save Scumming Natif & Navigation DAG (v0.3.0-beta)
 
@@ -845,8 +845,12 @@ des balises scéniques.
   - Fichiers : `backend/api/dag_tools.py` (endpoints `GET /nodes/diff`, `POST /meta-pins`),
     `frontend/src/components/xray/BranchDiffModal.tsx`.
   - Calcul du diff JSON visuel entre deux nœuds quelconques du DAG. Fonction d'épinglage (méta-extraction) stockant des
-    extraits dans la table `meta_pins` et permettant leur injection trans-branche explicite dans le bloc 4 du
-    `PromptBuilder`.
+    extraits dans la table `meta_pins` et permettant leur injection trans-branche explicite dans le Bloc 3
+    (*RAG Ancestral & Meta-Pins*, sanctuarisé) du `PromptBuilder`, conformément à la §3.3 et à ORCH-01.
+
+> **Amendement acté (Gate Review M1, 2026-11-14).** Le texte d'origine indiquait « bloc 4 », en contradiction avec la
+> §3.3 et ORCH-01. Le Bloc 3 est retenu comme référence unique : les méta-pins actifs sont donc sanctuarisés et ne sont
+> jamais évincés par la gestion du budget de tokens.
 - **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
   - Gestion des objets JSON profondément imbriqués sans plantage lors du calcul de diff. Les `meta_pins` désactivés par
     l'utilisateur sont ignorés lors de l'assemblage du prompt.

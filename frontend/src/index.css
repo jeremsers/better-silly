@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --color-canvas: #f7f6f3;
+  --color-panel: #ffffff;
+  --color-ink: #1f2328;
+  --color-muted: #6a6f76;
+  --color-line: #e3e1dc;
+  --color-accent: #8a5a2b;
+  --color-accent-soft: #f3e9dc;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-ok: #2e7d4f;
+
+  /* Coloration des 7 blocs du prompt (X-Ray) */
+  --color-block-1: #6b4fa1;
+  --color-block-2: #1f6f8b;
+  --color-block-3: #2e7d4f;
+  --color-block-4: #8a6d1f;
+  --color-block-5: #b4541f;
+  --color-block-6: #b42318;
+  --color-block-7: #3d5a99;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-canvas: #16181b;
+    --color-panel: #1d2024;
+    --color-ink: #e6e3dd;
+    --color-muted: #9aa0a6;
+    --color-line: #2e3238;
+    --color-accent: #d6a86c;
+    --color-accent-soft: #2f2618;
+    --color-danger: #f97066;
+    --color-danger-soft: #3a1d1b;
+    --color-ok: #6fcf97;
+    --color-block-1: #a78bdb;
+    --color-block-2: #5fb3d0;
+    --color-block-3: #6fcf97;
+    --color-block-4: #d6b65a;
+    --color-block-5: #f0915a;
+    --color-block-6: #f97066;
+    --color-block-7: #8aa4e0;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}

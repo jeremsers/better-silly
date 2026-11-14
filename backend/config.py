@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     bge_m3_model_dir: Path = Path("models/bge-m3-onnx")
     llama_server_url: str = "http://127.0.0.1:8080"
     http_timeout_s: float = Field(default=60.0, gt=0.0)
+    # Budget de contexte (--ctx-size 24576 / --parallel 2 = 12 288 tokens par slot)
+    context_tokens_per_slot: int = Field(default=12_288, gt=0)
+    generation_reserve_tokens: int = Field(default=1_024, gt=0)  # sortie du Narrateur
+    tail_reserve_tokens: int = Field(default=1_536, gt=0)  # Blocs 5-7, candidate_output compris
+    history_max_turns: int = Field(default=24, gt=0)
+    rag_top_k: int = Field(default=5, ge=0)
+    critic_max_retries: int = Field(default=2, ge=0)
     openai_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from backend import __version__
 from backend.config import (
     CloudApiProfile,
     ConfigError,
@@ -65,7 +66,7 @@ def test_config_load_valid(config_env: Path) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.1.0-alpha"
+    assert body["version"] == __version__
     assert body["config_version"] == manager.version
     assert "module_c_narrator" in body["modules"]
 
