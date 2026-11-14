@@ -1,0 +1,12 @@
+# Runtime — Moteur d'Orchestration Narratif (v1.6.1)
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30
+pydantic>=2.8,<3.0
+pydantic-settings>=2.4
+httpx>=0.27
+numpy>=1.26,<3.0
+pyarrow>=16.0
+lancedb>=0.13
+onnxruntime>=1.18          # CPU-only build: bge-m3 / Kokoro / Piper (0 Mo VRAM)
+tokenizers>=0.19
+nvidia-ml-py>=12.535       # pynvml (télémétrie VRAM)

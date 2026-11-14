@@ -1,0 +1,32 @@
+# Secrets & environnement local
+.env
+.env.local
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Données d'exécution (SQLite, LanceDB) & modèles
+/data/
+/models/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+lancedb_data/
+*.lance
+
+# Frontend
+node_modules/
+dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# Divers
+*.log
+.DS_Store
+Thumbs.db

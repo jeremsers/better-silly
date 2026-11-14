@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8.2
+pytest-asyncio>=0.23
+pytest-cov>=5.0
+onnx>=1.16                 # Construction de modèles ONNX jouets pour les tests

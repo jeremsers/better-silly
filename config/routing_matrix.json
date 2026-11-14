@@ -1,0 +1,28 @@
+{
+  "modules": {
+    "module_a_forge": {
+      "primary": { "type": "sota_manual_export", "provider": "openai_web_ui" },
+      "fallback": { "type": "local_llama_server", "slot": 0, "gbnf_grammar": "entity_forge.gbnf" }
+    },
+    "module_b_sublimator": {
+      "primary": { "type": "local_llama_server", "slot": 0, "temperature": 0.7 },
+      "fallback": null
+    },
+    "module_c_narrator": {
+      "primary": { "type": "local_llama_server", "slot": 0, "temperature": 0.85 },
+      "fallback": { "type": "cloud_api", "provider": "openrouter", "model": "anthropic/claude-3-5-sonnet" }
+    },
+    "module_d_critic": {
+      "primary": { "type": "local_llama_server", "slot": 0, "temperature": 0.1, "gbnf_grammar": "critic_verdict.gbnf" },
+      "fallback": null
+    },
+    "module_e_world_updater": {
+      "primary": { "type": "local_llama_server", "slot": 1, "temperature": 0.0, "gbnf_grammar": "json_merge_patch.gbnf" },
+      "fallback": null
+    },
+    "module_f_tts": {
+      "primary": { "type": "local_cpu_onnx", "engine": "kokoro-82m" },
+      "fallback": { "type": "local_cpu_onnx", "engine": "piper" }
+    }
+  }
+}
