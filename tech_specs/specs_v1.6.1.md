@@ -612,6 +612,12 @@ RFC 7396.
 >   `importance` (0.0 → 1.0, saillance du souvenir). `state_merge_patch` n'admet aucun tableau
 >   (`grammars/json_merge_patch.gbnf`) et ne peut pas écrire `entities_overrides` (réservé aux éditions X-Ray).
 
+> **Amendement acté (Gate Review M5, 2026-11-16) — Contrat 3, scène.** `scene_changed` n'est `true` que lorsque
+> l'action **quitte le lieu courant** (ou que le décor change radicalement) ; un rebondissement dans le même lieu ne
+> change pas la scène. `new_scene_cue` est alors un **libellé court de décor réutilisable** — lieu puis moment, 2 à 6
+> mots, sans verbe ni action (ex. « Boutique de Julien, nuit ») — limité à **48 caractères** par
+> `grammars/json_merge_patch.gbnf` ; sinon `null`. Ce libellé est la clé de l'index des décors du Stage (égalité exacte).
+
 > **Amendement acté (Gate Review M4, 2026-11-15) — Endpoints multimodaux.**
 >
 > | Endpoint | Rôle | Réponses notables |
@@ -1121,7 +1127,7 @@ des balises scéniques.
 - **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
   - Passage du test : `test_hot_toggle_all_modules_off_runs_cleanly`.
 
-> **Note d'implémentation (M5, à acter en Gate M5).**
+> **Amendement acté (Gate Review M5, 2026-11-16).**
 > - **API** : `GET /config/modules` renvoie, par module, `enabled`, `mode` (`local` | `cloud` | `manual`),
 >   `available_modes`, profils `primary` / `fallback` effectifs, `overridden`, état du disjoncteur, ainsi que
 >   `pure_mode` et `config_version`. `PATCH /config/modules` accepte
@@ -1156,7 +1162,7 @@ des balises scéniques.
 - **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
   - Passage du test : `test_campaign_export_and_reimport_roundtrip`.
 
-> **Note d'implémentation (M5, à acter en Gate M5).**
+> **Amendement acté (Gate Review M5, 2026-11-16).**
 > - **Archive** (`better-silly-campaign`, `format_version 1`) : `manifest.json` (version de l'application,
 >   `schema_version` = `PRAGMA user_version`, session, décomptes, `embedding: {model: bge-m3, dim: 1024}`, SHA-256 et
 >   taille de chaque fichier), `session.sqlite` (base isolée : même DDL, triggers et user_version, mode `DELETE`),
@@ -1190,6 +1196,13 @@ des balises scéniques.
 - **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
   - Assertions obligatoires : VRAM max <= 14.5 Go sur tout le run, 0 erreur SQLite/LanceDB, 100 % des nœuds
     parfaitement restaurables.
+
+> **Amendement acté (Gate Review M5, 2026-11-16) — Métrique VRAM.** L'assertion VRAM porte sur le **moteur** :
+> **VRAM dédiée max du processus `llama-server` / `ComfyUI` <= 14,5 Gio** et **mémoire partagée du moteur
+> <= 0,5 Gio** (zéro débordement), mesurées en continu par les compteurs Windows « GPU Process Memory » (PDH) en
+> complément de pynvml. La VRAM globale de la carte (NVML, bureau Windows compris) est relevée à titre informatif.
+> Le débit de génération (>= 40 tok/s) sert de témoin indépendant du débordement. Banc :
+> `E2E_REAL=1 pytest tests/e2e/test_full_session_benchmark.py` (données isolées `data/e2e/`).
 
 ### 9.7 Jalon M6 — Post-MVP & Extensions Immersives (Backlog Futur v1.1+)
 
