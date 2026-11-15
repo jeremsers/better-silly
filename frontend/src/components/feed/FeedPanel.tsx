@@ -38,6 +38,11 @@ function LiveTurnView({ live }: { live: LiveTurn }) {
       {live.events.map((event, i) => (
         <LiveEvent key={`${live.attempt}-${i}`} event={event} />
       ))}
+      {live.tts !== "pending" && (
+        <p data-testid="tts-status" className="text-xs text-muted">
+          {live.tts === "released" ? "🔊 Synthèse vocale autorisée (version validée)" : "🔇 Synthèse vocale retenue : rejet du Critic"}
+        </p>
+      )}
       {live.criticPending && !live.error && (
         <p className="inline-block animate-pulse rounded bg-panel px-2 py-0.5 text-xs text-muted">
           Audit Critic en cours…

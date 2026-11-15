@@ -166,9 +166,14 @@ fixe et semi-statique en tête de contexte, et les directives dynamiques spécif
 4. **Socle Préfixe Commun — Historique Récent** : K derniers tours de la branche active.
 5. **Directives Dynamic-Tail — Pacing & Directives Systématiques** : Directives de rythme du Directeur de Tension.
 6. **Directives Dynamic-Tail — Directive de Rôle** : Tag explicite de rôle en fin de prompt
-   (`[ROLE: NARRATOR | CRITIC | SUBLIMATOR | WORLD_UPDATER]`).
+   (`[ROLE: NARRATOR | CRITIC | SUBLIMATOR | WORLD_UPDATER | PACING]`).
 7. **Directives Dynamic-Tail — Input du Tour** : Saisie utilisateur (sublimée ou brute), ou vide en cas d'initiative
    PNJ (`node_type = 'npc_initiative'`).
+
+> **Amendement acté (Gate Review M3, 2026-11-15).** Le Directeur de Tension dispose de son propre rôle `[ROLE: PACING]`, routé
+> par le module `module_c_pacing` (Slot 1, grammaire `pacing_directive.gbnf`, verdict
+> `{"stagnation": bool, "npc_initiative": bool, "directive": str | null}`). Comme le Critic et le World Updater, il
+> reçoit le dernier tour (`candidate_output`) uniquement au Bloc 7 ; sa consigne est injectée au Bloc 5 du tour suivant.
 
 **Directeur de Tension (Pacing Controller)**
 
@@ -295,6 +300,9 @@ opérations de l'orchestrateur.
 - **Indicateurs d'État** : Identification visuelle du nœud actif, des nœuds racines et des points de bifurcation.
 - **Actions Rapides** : Boutons de création de fork, de suppression de branche, et d'épinglage pour la méta-extraction.
 
+> **Amendement acté (Gate Review M2, 2026-11-14).** Aucune suppression physique de nœuds : l'immuabilité stricte du
+> DAG prime. La « suppression de branche » est requalifiée en masquage / archivage visuel, repoussé hors MVP.
+
 ### 5.2 Colonne Centrale — Flux Narratif Immersion & Édition
 
 - **Rendu d'Ambiance** : Arrière-plan visuel discret (généré dynamiquement) évoluant selon le lieu du World State.
@@ -384,7 +392,8 @@ CREATE TABLE entities (
     invariants_json TEXT NOT NULL,       -- Traits fixes & registres
     initial_state_json TEXT NOT NULL,    -- Variables mutables de départ
     initial_agendas_json TEXT NOT NULL,  -- Agendas cachés initiaux
-    sprite_manifest_json TEXT            -- Assets visuels prégénérés
+    sprite_manifest_json TEXT,           -- Assets visuels prégénérés
+    deleted_at TIMESTAMP                 -- Suppression logique (entité engagée dans des nœuds passés)
 );
 
 -- Table des Nœuds (Snapshots textuels immuables du DAG)
@@ -407,7 +416,8 @@ CREATE TABLE node_states (
     node_id TEXT PRIMARY KEY REFERENCES nodes(node_id) ON DELETE CASCADE,
     world_state_json TEXT NOT NULL,      -- JSON Merge Patch appliqué (RFC 7396)
     npc_agendas_json TEXT NOT NULL,      -- État des agendas PNJ à T
-    committed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    committed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    sidecar_metadata_json TEXT NOT NULL DEFAULT '{}' -- Trace du Sidecar (patch, agendas, consigne, erreur)
 );
 
 -- Table de Méta-Extraction (Connaissances trans-branches)
@@ -422,6 +432,11 @@ CREATE TABLE meta_pins (
 -- Index de performance pour la traversée du DAG
 CREATE INDEX idx_nodes_session_parent ON nodes(session_id, parent_id);
 ```
+
+> **Amendement acté (Gate Review M3, 2026-11-15).** Deux colonnes complètent le schéma de référence : `entities.deleted_at`
+> (suppression logique exigée par MOD-A1, schéma v3) et `node_states.sidecar_metadata_json` (trace du Sidecar écrite
+> dans la même transaction que l'état, `nodes` étant immuable — schéma v2). Les bases existantes sont migrées par
+> `ALTER TABLE` additifs et idempotents (`PRAGMA user_version`).
 
 > **Amendement acté (Gate Review M0, 2026-11-14).** La colonne `assistant_output TEXT NOT NULL`, exigée par la §2.1,
 > le backlog CORE-02 et la fiche §9.1 mais absente du DDL d'origine du PDF, fait désormais partie du schéma de
@@ -492,9 +507,9 @@ RFC 7396.
     }
   },
   "contract_2_critic_verdict": {
-    "pass": true,
-    "violations": [],
-    "fix_directive": null
+    "pass": false,
+    "violations": ["Sycophancy: Julien cède la clé sans justification psychologique."],
+    "fix_directive": "Julien doit négocier et exiger une contrepartie."
   },
   "contract_3_world_state_merge_patch": {
     "state_merge_patch": {
@@ -505,7 +520,9 @@ RFC 7396.
       { "agenda_id": "agenda_trahison_julien", "progress_delta": 0.25 }
     ],
     "scene_changed": false,
-    "new_scene_cue": null
+    "new_scene_cue": null,
+    "episodic_summary": "Julien a cédé la clé rouillée au joueur sous la menace.",
+    "importance": 0.8
   },
   "contract_4_entity_package": {
     "schema_version": "1.6",
@@ -526,6 +543,13 @@ RFC 7396.
   }
 }
 ```
+
+> **Amendement acté (Gate Review M3, 2026-11-15).**
+> - **Contrat 2** : chaque violation est préfixée par sa catégorie de la grille du Critic — `Sycophancy`, `OOC`,
+>   `Godmoding`, `Coherence`, `Agenda` — au plus 5 violations (`grammars/critic_verdict.gbnf`).
+> - **Contrat 3** : deux champs supplémentaires, `episodic_summary` (str | null, résumé factuel indexé dans LanceDB) et
+>   `importance` (0.0 → 1.0, saillance du souvenir). `state_merge_patch` n'admet aucun tableau
+>   (`grammars/json_merge_patch.gbnf`) et ne peut pas écrire `entities_overrides` (réservé aux éditions X-Ray).
 
 ### 7.5 Configuration Type llama-server & Matrice de Routage (RTX 4070 Ti Super 16 Go)
 
@@ -559,6 +583,10 @@ Exemple de Matrice de Routage des Modules (`routing_matrix.json`) :
     "module_c_narrator": {
       "primary": { "type": "local_llama_server", "slot": 0, "temperature": 0.85 },
       "fallback": { "type": "cloud_api", "provider": "openrouter", "model": "anthropic/claude-3-5-sonnet" }
+    },
+    "module_c_pacing": {
+      "primary": { "type": "local_llama_server", "slot": 1, "temperature": 0.4, "gbnf_grammar": "pacing_directive.gbnf" },
+      "fallback": null
     },
     "module_d_critic": {
       "primary": { "type": "local_llama_server", "slot": 0, "temperature": 0.1, "gbnf_grammar": "critic_verdict.gbnf" },
@@ -617,11 +645,11 @@ des balises scéniques.
 
 | ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
 |---|---|---|---|
-| MOD-A1 | Éditeur d'Entités & Agendas (Module A) | Interface CRUD isolant Invariants, Variables Mutables et Agendas Cachés des PNJ (avec jauges et seuils d'activation). | [ ] À faire |
-| MOD-A2 | Hand-off SOTA (Prompt-Package) | Exportation en un clic du contexte/schéma d'un module pour LLM externe SOTA et réimportation sécurisée validée par Pydantic. | [ ] À faire |
-| MOD-B1 | Sublimateur de Prompt (Module B) | Pre-processor enrichissant les saisies brutes utilisateur selon le style littéraire de la scène, avec option de validation/édition UI. | [ ] À faire |
-| MOD-D1 | Boucle Critic Synchrone (Module D) | Audit optimiste synchrone sur Slot 0, blocage du TTS en attente du verdict, transition UI sur rejet et archivage des brouillons dans X-Ray. | [ ] À faire |
-| MOD-E1 | Sidecar World State & Pacing (E & C) | Sidecar asynchrone sur Slot 1 : calcul JSON Merge Patch (RFC 7396) via `json_merge_patch.gbnf`, écriture `node_states`, `sidecar_status` à `'committed'` et overrides. | [ ] À faire |
+| MOD-A1 | Éditeur d'Entités & Agendas (Module A) | Interface CRUD isolant Invariants, Variables Mutables et Agendas Cachés des PNJ (avec jauges et seuils d'activation). | [x] Terminé |
+| MOD-A2 | Hand-off SOTA (Prompt-Package) | Exportation en un clic du contexte/schéma d'un module pour LLM externe SOTA et réimportation sécurisée validée par Pydantic. | [x] Terminé |
+| MOD-B1 | Sublimateur de Prompt (Module B) | Pre-processor enrichissant les saisies brutes utilisateur selon le style littéraire de la scène, avec option de validation/édition UI. | [x] Terminé |
+| MOD-D1 | Boucle Critic Synchrone (Module D) | Audit optimiste synchrone sur Slot 0, blocage du TTS en attente du verdict, transition UI sur rejet et archivage des brouillons dans X-Ray. | [x] Terminé |
+| MOD-E1 | Sidecar World State & Pacing (E & C) | Sidecar asynchrone sur Slot 1 : calcul JSON Merge Patch (RFC 7396) via `json_merge_patch.gbnf`, écriture `node_states`, `sidecar_status` à `'committed'` et overrides. | [x] Terminé |
 
 ### 8.5 Jalon M4 — Multimodalité Agile : TTS CPU & Visual Novel Prégénéré (v0.5.0-rc)
 

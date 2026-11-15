@@ -26,6 +26,7 @@ from backend.orchestrator.turn_pipeline import (
     TurnInProgressError,
     TurnPipeline,
     TurnRequest,
+    busy_code,
 )
 
 router = APIRouter(tags=["turns"])
@@ -40,8 +41,9 @@ async def execute_turn(payload: TurnRequest, request: Request) -> StreamingRespo
     db: Database = request.app.state.db
     pipeline: TurnPipeline = request.app.state.turn_pipeline
     parent, _ = require_unlocked(db, payload.parent_node_id)  # 404 / 409 SIDECAR_PENDING
-    if pipeline.locks.get(parent.session_id).locked():
-        raise HTTPException(409, detail={"code": "TURN_IN_PROGRESS", "message": "a turn is already running"})
+    busy = pipeline.locks.busy(parent.session_id)
+    if busy:
+        raise HTTPException(409, detail={"code": busy_code(busy), "message": f"session busy ({busy})"})
 
     async def stream() -> AsyncIterator[str]:
         seq = 0
@@ -53,11 +55,9 @@ async def execute_turn(payload: TurnRequest, request: Request) -> StreamingRespo
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-CARRY_OVER = {"mode": "carry_over", "reason": "Module E (MOD-E1, M3) non implémenté : état T-1 reporté"}
-
-
-def _created(node: Node, state: NodeState) -> dict[str, Any]:
-    return {"node": node.model_dump(mode="json"), "state": state.model_dump(mode="json")}
+def _created(node: Node, state: NodeState | None) -> dict[str, Any]:
+    """`state` est None tant que le Sidecar n'a pas commité l'état d'un nœud narratif (`pending`)."""
+    return {"node": node.model_dump(mode="json"), "state": state.model_dump(mode="json") if state else None}
 
 
 class ForkRequest(BaseModel):
@@ -101,7 +101,7 @@ def _bad_request(code: str, message: str) -> HTTPException:
 
 
 @router.post("/nodes/{node_id}/edit-sibling", status_code=201)
-def edit_sibling(node_id: str, payload: EditSiblingRequest, request: Request) -> dict[str, Any]:
+async def edit_sibling(node_id: str, payload: EditSiblingRequest, request: Request) -> dict[str, Any]:
     """Édition inline d'un message historique : nouveau nœud frère (même parent), jamais de mutation."""
     db: Database = request.app.state.db
     original = db.get_node(node_id)
@@ -122,18 +122,20 @@ def edit_sibling(node_id: str, payload: EditSiblingRequest, request: Request) ->
         raise _bad_request("NO_CHANGE", "the edit is identical to the original node")
 
     _, parent_state = require_unlocked(db, original.parent_id)
-    sibling, sibling_state = db.create_node_with_state(
+    pipeline: TurnPipeline = request.app.state.turn_pipeline
+    # Une narration modifiée change les faits : l'état du frère est recalculé par le Sidecar (MOD-E1).
+    sibling = pipeline.persist_narrative_node(
         NodeCreate(
             session_id=original.session_id, parent_id=original.parent_id, node_type=original.node_type,
             branch_label=payload.branch_label, user_raw_input=user_input,
             # Une saisie réécrite invalide la version sublimée de l'ancienne saisie.
             user_sublimated_text=None if "user_input" in edited else original.user_sublimated_text,
             assistant_output=output,
-            xray_metadata={"edited_from": node_id, "edited_fields": edited, "sidecar": CARRY_OVER},
+            xray_metadata={"edited_from": node_id, "edited_fields": edited},
         ),
-        parent_state.world_state, parent_state.npc_agendas,
+        parent_state,
     )
-    return _created(sibling, sibling_state)
+    return _created(sibling, db.get_node_state(sibling.node_id))
 
 
 @router.post("/turns/multi-roll", status_code=201)
@@ -145,7 +147,7 @@ async def multi_roll(payload: MultiRollRequest, request: Request) -> dict[str, A
     try:
         return await pipeline.multi_roll(payload)
     except TurnInProgressError as exc:
-        raise HTTPException(409, detail={"code": "TURN_IN_PROGRESS", "message": str(exc)}) from exc
+        raise HTTPException(409, detail={"code": busy_code(exc.owner), "message": str(exc)}) from exc
     except MultiRollFailedError as exc:
         raise HTTPException(502, detail={"code": "ALL_ROLLS_FAILED", "message": str(exc),
                                          "failures": exc.failures}) from exc

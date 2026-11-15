@@ -1,5 +1,9 @@
 import { useState } from "react";
+import { api } from "../../api/client";
+import type { Sublimation } from "../../api/types";
 import { useSession } from "../../store/sessionStore";
+
+const secondary = "rounded-md border border-line px-3 py-1.5 text-sm disabled:opacity-50";
 
 export function InputBar() {
   const activeNodeId = useSession((s) => s.activeNodeId);
@@ -9,14 +13,86 @@ export function InputBar() {
   const submitTurn = useSession((s) => s.submitTurn);
   const startMultiRoll = useSession((s) => s.startMultiRoll);
   const [text, setText] = useState("");
+  const [sublimating, setSublimating] = useState(false);
+  const [preview, setPreview] = useState<Sublimation | null>(null);
+  const [prose, setProse] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
   const disabled = !activeNodeId || busy || locked;
 
-  const send = () => {
-    const value = text.trim();
-    if (!value || disabled) return;
+  const reset = () => {
     setText("");
-    void submitTurn(value);
+    setPreview(null);
+    setProse("");
   };
+
+  const send = (sublimated: string | null = null) => {
+    const raw = (preview?.raw_input ?? text).trim();
+    if (!raw || disabled) return;
+    reset();
+    void submitTurn(raw, undefined, sublimated);
+  };
+
+  /** Module B : prévisualisation éditable avant envoi ; rien n'est persisté à ce stade. */
+  const sublimate = async () => {
+    const raw = text.trim();
+    if (!raw || !activeNodeId) return;
+    setSublimating(true);
+    setNotice(null);
+    try {
+      const result = await api.sublimate(activeNodeId, raw);
+      if (!result.enabled) {
+        setNotice("Sublimateur désactivé : la saisie brute sera envoyée telle quelle.");
+      } else if (result.error || !result.sublimated_text) {
+        setNotice(`Sublimation impossible (${result.error?.code ?? "réponse vide"}) : la saisie brute reste disponible.`);
+      } else {
+        setPreview(result);
+        setProse(result.sublimated_text);
+      }
+    } catch (e) {
+      setNotice(`Sublimation impossible : ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setSublimating(false);
+    }
+  };
+
+  if (preview) {
+    return (
+      <section data-testid="sublimation-preview" aria-label="Prévisualisation du Sublimateur" className="shrink-0 space-y-2 border-t border-line bg-panel p-3">
+        <p className="text-xs text-muted">
+          Saisie brute : <span className="italic">{preview.raw_input}</span>
+        </p>
+        <textarea
+          aria-label="Version sublimée (éditable)"
+          value={prose}
+          onChange={(e) => setProse(e.target.value)}
+          rows={3}
+          className="w-full resize-none rounded-md border border-line bg-canvas px-3 py-2 font-serif text-sm"
+        />
+        {preview.intent_warning && (
+          <p role="alert" className="rounded bg-danger-soft px-2 py-1 text-xs text-danger">
+            Intention possiblement altérée (couverture {Math.round((preview.intent_coverage ?? 0) * 100)} %) — termes
+            absents : {preview.missing_terms.join(", ")}. Relisez avant d'envoyer.
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={secondary} onClick={() => setPreview(null)}>
+            Rejeter
+          </button>
+          <button type="button" className={secondary} disabled={disabled} onClick={() => send(null)}>
+            Envoyer la saisie brute
+          </button>
+          <button
+            type="button"
+            disabled={disabled || !prose.trim()}
+            onClick={() => send(prose.trim())}
+            className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+          >
+            Envoyer la version sublimée
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <form
@@ -41,7 +117,21 @@ export function InputBar() {
         placeholder={activeNodeId ? "Décrivez votre action… (Entrée pour envoyer)" : "Sélectionnez un nœud"}
         className="w-full resize-none rounded-md border border-line bg-canvas px-3 py-2 text-sm disabled:opacity-60"
       />
-      <div className="mt-2 flex items-center justify-end gap-2">
+      {notice && (
+        <p role="status" className="mt-1 text-xs text-muted">
+          {notice}
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          disabled={disabled || !text.trim() || sublimating}
+          title="Transformer l'intention en prose littéraire (prévisualisation éditable)"
+          onClick={() => void sublimate()}
+          className={`${secondary} mr-auto`}
+        >
+          {sublimating ? "Sublimation…" : "✨ Sublimer"}
+        </button>
         <button
           type="button"
           disabled={disabled}
@@ -51,16 +141,11 @@ export function InputBar() {
             setText("");
             void startMultiRoll(value || null);
           }}
-          className="rounded-md border border-line px-3 py-1.5 text-sm disabled:opacity-50"
+          className={secondary}
         >
           {locked ? "🔒 Multi-Roll" : "Multi-Roll"}
         </button>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => void submitTurn(null)}
-          className="rounded-md border border-line px-3 py-1.5 text-sm disabled:opacity-50"
-        >
+        <button type="button" disabled={disabled} onClick={() => void submitTurn(null)} className={secondary}>
           Initiative PNJ
         </button>
         <button

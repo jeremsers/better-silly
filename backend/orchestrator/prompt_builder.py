@@ -35,9 +35,11 @@ class Role(StrEnum):
     CRITIC = "CRITIC"
     SUBLIMATOR = "SUBLIMATOR"
     WORLD_UPDATER = "WORLD_UPDATER"
+    PACING = "PACING"  # Directeur de Tension (Module C) — extension du jeu de rôles §3.3
 
 
-AUDIT_ROLES = frozenset({Role.CRITIC, Role.WORLD_UPDATER})
+# Rôles recevant le brouillon du tour (`candidate_output`), toujours et uniquement au Bloc 7.
+AUDIT_ROLES = frozenset({Role.CRITIC, Role.WORLD_UPDATER, Role.PACING})
 
 BLOCK_TITLES = {
     1: ("universe", "UNIVERS & INVARIANTS PNJ"),
@@ -63,16 +65,28 @@ ROLE_INSTRUCTIONS = {
         '{"type": "sfx", "cue": …, "vol": 0.0-1.0}. Aucun texte hors JSON.'
     ),
     Role.CRITIC: (
-        "Tu es le Critic (auditeur). Évalue le brouillon candidat du Bloc 7 selon la grille : sycophancy / "
-        "out-of-character, godmoding (actions ou paroles écrites à la place du joueur), cohérence physique avec "
-        'le World State. Réponds par un unique objet JSON : {"pass": bool, "violations": [str], '
-        '"fix_directive": str | null}.'
+        "Tu es le Critic (auditeur). Évalue le brouillon candidat du Bloc 7 selon la grille stricte : "
+        "Sycophancy (un PNJ cède aux exigences du joueur sans justification psychologique), OOC (le PNJ trahit "
+        "ses invariants du Bloc 1), Godmoding (actions, pensées ou paroles écrites à la place du joueur), "
+        "Coherence (contraintes physiques du World State effectif du Bloc 2 : lieu, blessures, inventaire), "
+        "Agenda (comportement contraire aux agendas cachés). Chaque violation commence par sa catégorie "
+        '(ex. "Godmoding: …"). Réponds par un unique objet JSON : {"pass": bool, "violations": [str], '
+        '"fix_directive": str | null} ; `fix_directive` dit au Narrateur comment réécrire.'
     ),
     Role.WORLD_UPDATER: (
         "Tu es le World Updater. Extrais du brouillon validé (Bloc 7) et de l'input joueur les changements "
-        'factuels du monde. Réponds par un unique objet JSON : {"state_merge_patch": {…}, "agenda_deltas": '
-        '[{"agenda_id": str, "progress_delta": float}], "scene_changed": bool, "new_scene_cue": str | null}. '
-        "Le patch suit RFC 7396 : dictionnaires clé-valeur uniquement (jamais de tableaux), null supprime une clé."
+        "factuels du monde (lieux, états émotionnels, blessures, inventaires, relations). Réponds par un unique "
+        'objet JSON : {"state_merge_patch": {…}, "agenda_deltas": [{"agenda_id": str, "progress_delta": float}], '
+        '"scene_changed": bool, "new_scene_cue": str | null, "episodic_summary": str | null, "importance": 0.0-1.0}. '
+        "Le patch suit RFC 7396 et s'applique au World State du Bloc 2 : dictionnaires clé-valeur uniquement "
+        "(jamais de tableaux), null supprime une clé, n'écris que ce qui change. `episodic_summary` résume en "
+        "une phrase factuelle ce qui mérite d'être mémorisé."
+    ),
+    Role.PACING: (
+        "Tu es le Directeur de Tension. À partir des métriques de rythme (Bloc 5) et du dernier tour (Bloc 7), "
+        "décide si la scène stagne et formule une consigne silencieuse pour le prochain tour du Narrateur "
+        "(rupture environnementale, pression d'un agenda caché, initiative d'un PNJ). Réponds par un unique "
+        'objet JSON : {"stagnation": bool, "npc_initiative": bool, "directive": str | null}.'
     ),
     Role.SUBLIMATOR: (
         "Tu es le Sublimateur. Réécris l'intention du joueur (Bloc 7) en prose littéraire immersive, alignée sur "

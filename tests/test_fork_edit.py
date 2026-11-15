@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 import sqlite3
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,10 +15,20 @@ from backend.database import Database
 from backend.main import create_app
 from backend.models.dag import NodeCreate, NodeType
 
+from .conftest import REPO_ROOT, drain_sidecar, sidecar_reply
+
+
+async def _sidecar_only(request: httpx.Request) -> httpx.Response:
+    body = json.loads(request.content)
+    if request.url.path == "/tokenize":
+        return httpx.Response(200, json={"tokens": [0] * len(body["content"].split())})
+    return sidecar_reply(body) or httpx.Response(503, text="only the sidecar is simulated")
+
 
 @pytest.fixture
 def client(config_env: Path):
-    with TestClient(create_app(env_file=config_env)) as c:
+    shutil.copytree(REPO_ROOT / "grammars", config_env.parent / "grammars")
+    with TestClient(create_app(env_file=config_env, transport=httpx.MockTransport(_sidecar_only))) as c:
         yield c
 
 
@@ -52,13 +65,17 @@ def test_inline_edit_creates_sibling(client: TestClient) -> None:
     sibling = response.json()["node"]
     assert sibling["node_id"] != ids["t2"]
     assert sibling["parent_id"] == ids["t1"]  # même parent => nouvelle branche
-    assert sibling["node_type"] == "turn" and sibling["sidecar_status"] == "committed"
+    assert sibling["node_type"] == "turn" and sibling["sidecar_status"] == "pending"  # état recalculé par le Sidecar
+    assert response.json()["state"] is None
     assert sibling["assistant_output"] == "Peut-être… pour un prix."
     assert sibling["user_raw_input"] == "Je demande la clé."
     assert sibling["user_sublimated_text"] == "D'une voix sourde, je réclame la clé."
     assert sibling["xray_metadata"]["edited_from"] == ids["t2"]
     assert sibling["xray_metadata"]["edited_fields"] == ["assistant_output"]
-    assert response.json()["state"]["world_state"] == _snapshot(client, ids["t1"])["state"]["world_state"]
+    drain_sidecar(client)
+    settled = _snapshot(client, sibling["node_id"])
+    assert settled["node"]["sidecar_status"] == "committed"
+    assert settled["state"]["world_state"] == _snapshot(client, ids["t1"])["state"]["world_state"]  # patch vide
 
     # Édition de la saisie joueur : la version sublimée de l'ancienne saisie est invalidée.
     user_edit = client.post(f"/nodes/{ids['t2']}/edit-sibling", json={"user_input": "Je pose une pièce d'or."}).json()

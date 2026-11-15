@@ -1,5 +1,7 @@
 import type {
   DagNode,
+  Entity,
+  EntityInput,
   JsonObject,
   MetaPin,
   MultiRollResult,
@@ -8,6 +10,7 @@ import type {
   Session,
   SessionBootstrap,
   SessionTree,
+  Sublimation,
   TurnEvent,
 } from "./types";
 
@@ -70,6 +73,42 @@ export const api = {
   updateMetaPin: (pinId: string, patch: { is_active_in_prompt?: boolean; extracted_fact?: string }) =>
     request<MetaPin>(`/meta-pins/${pinId}`, { method: "PATCH", body: JSON.stringify(patch) }),
   deleteMetaPin: (pinId: string) => request<null>(`/meta-pins/${pinId}`, { method: "DELETE" }),
+  listEntities: (sessionId: string, includeDeleted = false) =>
+    request<Entity[]>(`/sessions/${sessionId}/entities${includeDeleted ? "?include_deleted=true" : ""}`),
+  createEntity: (sessionId: string, entity: EntityInput, introduceAtNodeId: string | null = null) =>
+    request<{ entity: Entity; node: DagNode | null; state: NodeDetail["state"] }>(`/sessions/${sessionId}/entities`, {
+      method: "POST",
+      body: JSON.stringify({ entity, introduce_at_node_id: introduceAtNodeId }),
+    }),
+  updateEntity: (entityId: string, patch: Partial<EntityInput>) =>
+    request<Entity>(`/entities/${entityId}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteEntity: (entityId: string) =>
+    request<{ entity_id: string; deleted: "soft" | "hard" }>(`/entities/${entityId}`, { method: "DELETE" }),
+  introduceEntity: (entityId: string, nodeId: string) =>
+    request<NodeDetail>(`/entities/${entityId}/introduce`, { method: "POST", body: JSON.stringify({ node_id: nodeId }) }),
+  exportPromptPackage: (sessionId: string, seed: string, nodeId: string | null) =>
+    request<{ schema_version: string; schema: JsonObject; package_text: string }>(`/sessions/${sessionId}/handoff/export`, {
+      method: "POST",
+      body: JSON.stringify({ seed, node_id: nodeId }),
+    }),
+  importPromptPackage: (
+    sessionId: string,
+    responseText: string,
+    options: { targetEntityId?: string | null; introduceAtNodeId?: string | null } = {},
+  ) =>
+    request<{ entity: Entity; node: DagNode | null }>(`/sessions/${sessionId}/handoff/import`, {
+      method: "POST",
+      body: JSON.stringify({
+        response_text: responseText,
+        target_entity_id: options.targetEntityId ?? null,
+        introduce_at_node_id: options.introduceAtNodeId ?? null,
+      }),
+    }),
+  sublimate: (parentNodeId: string, userInput: string) =>
+    request<Sublimation>("/modules/sublimate", {
+      method: "POST",
+      body: JSON.stringify({ parent_node_id: parentNodeId, user_input: userInput }),
+    }),
   stateOverride: (nodeId: string, entitiesOverrides: JsonObject) =>
     request<NodeDetail>(`/nodes/${nodeId}/state-override`, {
       method: "POST",
@@ -78,7 +117,7 @@ export const api = {
 
   /** POST /turns/execute : relaie chaque événement SSE à `onEvent` au fil du stream. */
   async executeTurn(
-    payload: { parent_node_id: string; user_input: string | null },
+    payload: { parent_node_id: string; user_input: string | null; user_sublimated_text?: string | null },
     onEvent: (event: TurnEvent) => void,
     signal?: AbortSignal,
   ): Promise<void> {

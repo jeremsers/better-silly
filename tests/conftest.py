@@ -33,3 +33,33 @@ def config_env(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
     return env_file
+
+
+# --------------------------------------------------------------------------- #
+# Sidecar (MOD-E1) : réponses types pour les faux llama-server et synchronisation
+# --------------------------------------------------------------------------- #
+EMPTY_WORLD_UPDATE = {"state_merge_patch": {}, "agenda_deltas": [], "scene_changed": False, "new_scene_cue": None,
+                      "episodic_summary": None, "importance": 0.1}
+NO_STAGNATION = {"stagnation": False, "npc_initiative": False, "directive": None}
+
+
+def sidecar_reply(body: dict, world_update: dict | None = None):
+    """Réponse llama-server simulée pour les rôles du Sidecar (Slot 1), sinon None."""
+    import json
+
+    import httpx
+
+    prompt = body.get("prompt", "")
+    if "[ROLE: WORLD_UPDATER]" in prompt:
+        content = json.dumps(world_update if world_update is not None else EMPTY_WORLD_UPDATE)
+    elif "[ROLE: PACING]" in prompt:
+        content = json.dumps(NO_STAGNATION)
+    else:
+        return None
+    return httpx.Response(200, json={"content": content, "tokens_predicted": 25, "tokens_evaluated": 900,
+                                     "stopped_eos": True})
+
+
+def drain_sidecar(client) -> None:
+    """Attend la fin des Sidecars lancés en arrière-plan par l'application testée."""
+    client.portal.call(client.app.state.sidecar.drain)

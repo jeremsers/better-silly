@@ -19,6 +19,8 @@ from typing import Any, NoReturn
 
 from backend.models.dag import (
     Entity,
+    EntityCreate,
+    EntityUpdate,
     MetaPin,
     Node,
     NodeCreate,
@@ -33,7 +35,17 @@ from backend.models.dag import (
     make_excerpt,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
+
+# Migrations additives (ALTER TABLE) pour les bases créées par une version antérieure du schéma.
+# v2 (MOD-E1) : métadonnées du Sidecar, écrites dans la même transaction que l'état (nodes est immuable).
+MIGRATIONS: dict[int, tuple[str, str, str]] = {
+    2: ("node_states", "sidecar_metadata_json",
+        "ALTER TABLE node_states ADD COLUMN sidecar_metadata_json TEXT NOT NULL DEFAULT '{}'"
+        " CHECK (json_valid(sidecar_metadata_json))"),
+    # v3 (MOD-A1) : suppression logique des entités engagées dans des nœuds passés.
+    3: ("entities", "deleted_at", "ALTER TABLE entities ADD COLUMN deleted_at TIMESTAMP"),
+}
 
 # Caractères lus pour construire l'extrait de 80 caractères (marge pour la normalisation des espaces).
 EXCERPT_SOURCE_CHARS = 240
@@ -56,7 +68,8 @@ CREATE TABLE IF NOT EXISTS entities (
     invariants_json TEXT NOT NULL CHECK (json_valid(invariants_json)),
     initial_state_json TEXT NOT NULL CHECK (json_valid(initial_state_json)),
     initial_agendas_json TEXT NOT NULL CHECK (json_valid(initial_agendas_json)),
-    sprite_manifest_json TEXT CHECK (sprite_manifest_json IS NULL OR json_valid(sprite_manifest_json))
+    sprite_manifest_json TEXT CHECK (sprite_manifest_json IS NULL OR json_valid(sprite_manifest_json)),
+    deleted_at TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS nodes (
@@ -81,7 +94,8 @@ CREATE TABLE IF NOT EXISTS node_states (
     node_id TEXT PRIMARY KEY REFERENCES nodes(node_id) ON DELETE CASCADE,
     world_state_json TEXT NOT NULL CHECK (json_valid(world_state_json)),
     npc_agendas_json TEXT NOT NULL CHECK (json_valid(npc_agendas_json)),
-    committed_at TIMESTAMP DEFAULT {_NOW_MS}
+    committed_at TIMESTAMP DEFAULT {_NOW_MS},
+    sidecar_metadata_json TEXT NOT NULL DEFAULT '{{}}' CHECK (json_valid(sidecar_metadata_json))
 );
 
 CREATE TABLE IF NOT EXISTS meta_pins (
@@ -196,6 +210,14 @@ class ParentNodeNotFoundError(NotFoundError):
     code = "PARENT_NODE_NOT_FOUND"
 
 
+class EntityNotFoundError(NotFoundError):
+    code = "ENTITY_NOT_FOUND"
+
+
+class EntityArchivedError(DatabaseError):
+    code = "ENTITY_ARCHIVED"
+
+
 class MetaPinNotFoundError(NotFoundError):
     code = "META_PIN_NOT_FOUND"
 
@@ -252,6 +274,11 @@ class Database:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.execute("PRAGMA synchronous = NORMAL")
             conn.executescript(DDL)
+            for version in sorted(MIGRATIONS):
+                table, column, statement = MIGRATIONS[version]
+                columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                if column not in columns:
+                    conn.execute(statement)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         return self
 
@@ -270,7 +297,7 @@ class Database:
                 name=e.name,
                 invariants=e.invariants,
                 initial_state=e.initial_state,
-                initial_agendas=e.initial_agendas,
+                initial_agendas=e.agendas_state(),
                 sprite_manifest=e.sprite_manifest,
             )
             for e in payload.entities
@@ -312,10 +339,87 @@ class Database:
         with self.connection() as conn:
             return self._get_session(conn, session_id)
 
-    def list_entities(self, session_id: str) -> list[Entity]:
+    def list_entities(self, session_id: str, include_deleted: bool = False) -> list[Entity]:
+        """Entités de la session ; les entités archivées (soft delete) sont exclues par défaut (et du Bloc 1)."""
+        query = "SELECT * FROM entities WHERE session_id = ?" + ("" if include_deleted else " AND deleted_at IS NULL")
         with self.connection() as conn:
-            rows = conn.execute("SELECT * FROM entities WHERE session_id = ? ORDER BY rowid", (session_id,))
+            rows = conn.execute(query + " ORDER BY rowid", (session_id,))
             return [_row_to_entity(row) for row in rows]
+
+    # --------------------------------------------------------------- entities
+    def get_entity(self, entity_id: str) -> Entity:
+        with self.connection() as conn:
+            return self._get_entity(conn, entity_id)
+
+    def create_entity(self, session_id: str, payload: EntityCreate) -> Entity:
+        entity_id = new_id()
+        with self.transaction() as conn:
+            self._get_session(conn, session_id)
+            conn.execute(
+                "INSERT INTO entities (id, session_id, name, invariants_json, initial_state_json, initial_agendas_json,"
+                " sprite_manifest_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (entity_id, session_id, payload.name, _dumps(payload.invariants), _dumps(payload.initial_state),
+                 _dumps(payload.agendas_state()),
+                 _dumps(payload.sprite_manifest) if payload.sprite_manifest is not None else None),
+            )
+            return self._get_entity(conn, entity_id)
+
+    def update_entity(self, entity_id: str, payload: EntityUpdate) -> Entity:
+        """Seuls les champs fournis sont écrits ; `sprite_manifest: null` efface le manifeste."""
+        provided = payload.model_fields_set
+        updates: list[tuple[str, Any]] = []
+        if "name" in provided and payload.name is not None:
+            updates.append(("name", payload.name))
+        for field, column in (("invariants", "invariants_json"), ("initial_state", "initial_state_json")):
+            value = getattr(payload, field)
+            if field in provided and value is not None:
+                updates.append((column, _dumps(value)))
+        if "initial_agendas" in provided and payload.initial_agendas is not None:
+            updates.append(("initial_agendas_json",
+                            _dumps({key: agenda.to_state() for key, agenda in payload.initial_agendas.items()})))
+        if "sprite_manifest" in provided:
+            manifest = payload.sprite_manifest
+            updates.append(("sprite_manifest_json", _dumps(manifest) if manifest is not None else None))
+        with self.transaction() as conn:
+            entity = self._get_entity(conn, entity_id)
+            if entity.deleted_at is not None:
+                raise EntityArchivedError(f"entity {entity_id} is archived (soft deleted)")
+            for column, value in updates:  # noms de colonnes issus de la liste fermée ci-dessus
+                conn.execute(f"UPDATE entities SET {column} = ? WHERE id = ?", (value, entity_id))
+            return self._get_entity(conn, entity_id)
+
+    def is_entity_engaged(self, entity_id: str) -> bool:
+        """Vrai si l'entité figure dans l'état (World State ou agendas) d'au moins un nœud de sa session."""
+        with self.connection() as conn:
+            entity = self._get_entity(conn, entity_id)
+            key = '"' + entity_id.replace('"', '""') + '"'
+            row = conn.execute(
+                "SELECT 1 FROM node_states ns JOIN nodes n ON n.node_id = ns.node_id WHERE n.session_id = ?"
+                " AND (json_extract(ns.world_state_json, ?) IS NOT NULL OR json_extract(ns.npc_agendas_json, ?) IS NOT NULL)"
+                " LIMIT 1",
+                (entity.session_id, f"$.entities.{key}", f"$.{key}"),
+            ).fetchone()
+        return row is not None
+
+    def delete_entity(self, entity_id: str) -> str:
+        """Suppression logique si l'entité est engagée dans l'historique (lisibilité des nœuds), physique sinon."""
+        engaged = self.is_entity_engaged(entity_id)
+        with self.transaction() as conn:
+            entity = self._get_entity(conn, entity_id)
+            if entity.deleted_at is not None:
+                return "soft"
+            if engaged:
+                conn.execute(f"UPDATE entities SET deleted_at = {_NOW_MS} WHERE id = ?", (entity_id,))
+                return "soft"
+            conn.execute("DELETE FROM entities WHERE id = ?", (entity_id,))
+            return "hard"
+
+    @staticmethod
+    def _get_entity(conn: sqlite3.Connection, entity_id: str) -> Entity:
+        row = conn.execute("SELECT * FROM entities WHERE id = ?", (entity_id,)).fetchone()
+        if row is None:
+            raise EntityNotFoundError(f"entity not found: {entity_id}")
+        return _row_to_entity(row)
 
     # ------------------------------------------------------------------ nodes
     def create_node(self, payload: NodeCreate) -> Node:
@@ -363,14 +467,15 @@ class Database:
         return ids
 
     def create_node_with_state(
-        self, payload: NodeCreate, world_state: dict[str, Any], npc_agendas: dict[str, Any]
+        self, payload: NodeCreate, world_state: dict[str, Any], npc_agendas: dict[str, Any],
+        sidecar_metadata: dict[str, Any] | None = None,
     ) -> tuple[Node, NodeState]:
         """Nœud + node_states + `committed` en une transaction (state_override, report d'état sans Sidecar)."""
         node_id = new_id()
         try:
             with self.transaction() as conn:
                 self._insert_node(conn, node_id, payload)
-                self._insert_node_state(conn, node_id, world_state, npc_agendas)
+                self._insert_node_state(conn, node_id, world_state, npc_agendas, sidecar_metadata)
                 conn.execute("UPDATE nodes SET sidecar_status = 'committed' WHERE node_id = ?", (node_id,))
                 node, state = self._get_node(conn, node_id), self._get_node_state(conn, node_id)
         except sqlite3.IntegrityError as exc:
@@ -459,6 +564,11 @@ class Database:
             for r in rows
         ]
 
+    def list_pending_node_ids(self) -> list[str]:
+        with self.connection() as conn:
+            rows = conn.execute("SELECT node_id FROM nodes WHERE sidecar_status = 'pending' ORDER BY created_at, rowid")
+            return [row[0] for row in rows]
+
     def has_pending_sidecar(self, session_id: str) -> bool:
         with self.connection() as conn:
             row = conn.execute(
@@ -471,11 +581,12 @@ class Database:
         with self.connection() as conn:
             return self._get_node_state(conn, node_id)
 
-    def commit_node_state(self, node_id: str, world_state: dict[str, Any], npc_agendas: dict[str, Any]) -> NodeState:
+    def commit_node_state(self, node_id: str, world_state: dict[str, Any], npc_agendas: dict[str, Any],
+                          sidecar_metadata: dict[str, Any] | None = None) -> NodeState:
         """Écriture Sidecar : insère node_states puis bascule le nœud `pending -> committed` (atomique)."""
-        return self._finalize_node_state(node_id, SidecarStatus.COMMITTED, world_state, npc_agendas)
+        return self._finalize_node_state(node_id, SidecarStatus.COMMITTED, world_state, npc_agendas, sidecar_metadata)
 
-    def fail_node_state(self, node_id: str) -> NodeState:
+    def fail_node_state(self, node_id: str, sidecar_metadata: dict[str, Any] | None = None) -> NodeState:
         """Échec Sidecar : clone l'état T-1 du parent dans node_states pour T et marque `failed` (§7.4)."""
         node = self.get_node(node_id)
         if node.parent_id is None:
@@ -484,11 +595,12 @@ class Database:
         if parent_state is None:
             raise InvalidStateTransitionError(f"parent {node.parent_id} has no node_states to clone")
         return self._finalize_node_state(
-            node_id, SidecarStatus.FAILED, parent_state.world_state, parent_state.npc_agendas
+            node_id, SidecarStatus.FAILED, parent_state.world_state, parent_state.npc_agendas, sidecar_metadata
         )
 
     def _finalize_node_state(
-        self, node_id: str, status: SidecarStatus, world_state: dict[str, Any], npc_agendas: dict[str, Any]
+        self, node_id: str, status: SidecarStatus, world_state: dict[str, Any], npc_agendas: dict[str, Any],
+        sidecar_metadata: dict[str, Any] | None = None,
     ) -> NodeState:
         with self.transaction() as conn:
             node = self._get_node(conn, node_id)
@@ -496,7 +608,7 @@ class Database:
                 raise InvalidStateTransitionError(
                     f"node {node_id} is already {node.sidecar_status.value}; node_states is write-once"
                 )
-            self._insert_node_state(conn, node_id, world_state, npc_agendas)
+            self._insert_node_state(conn, node_id, world_state, npc_agendas, sidecar_metadata)
             conn.execute("UPDATE nodes SET sidecar_status = ? WHERE node_id = ?", (status, node_id))
             state = self._get_node_state(conn, node_id)
         assert state is not None
@@ -505,11 +617,13 @@ class Database:
     # ---------------------------------------------------------------- helpers
     @staticmethod
     def _insert_node_state(
-        conn: sqlite3.Connection, node_id: str, world_state: dict[str, Any], npc_agendas: dict[str, Any]
+        conn: sqlite3.Connection, node_id: str, world_state: dict[str, Any], npc_agendas: dict[str, Any],
+        sidecar_metadata: dict[str, Any] | None = None,
     ) -> None:
         conn.execute(
-            "INSERT INTO node_states (node_id, world_state_json, npc_agendas_json) VALUES (?, ?, ?)",
-            (node_id, _dumps(world_state), _dumps(npc_agendas)),
+            "INSERT INTO node_states (node_id, world_state_json, npc_agendas_json, sidecar_metadata_json)"
+            " VALUES (?, ?, ?, ?)",
+            (node_id, _dumps(world_state), _dumps(npc_agendas), _dumps(sidecar_metadata or {})),
         )
 
     @staticmethod
@@ -554,6 +668,7 @@ class Database:
             world_state=json.loads(row["world_state_json"]),
             npc_agendas=json.loads(row["npc_agendas_json"]),
             committed_at=row["committed_at"],
+            sidecar_metadata=json.loads(row["sidecar_metadata_json"]),
         )
 
 
@@ -566,6 +681,7 @@ def _row_to_entity(row: sqlite3.Row) -> Entity:
         initial_state=json.loads(row["initial_state_json"]),
         initial_agendas=json.loads(row["initial_agendas_json"]),
         sprite_manifest=json.loads(row["sprite_manifest_json"]) if row["sprite_manifest_json"] else None,
+        deleted_at=row["deleted_at"],
     )
 
 

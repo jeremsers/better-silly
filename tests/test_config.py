@@ -42,6 +42,7 @@ def test_config_load_valid(config_env: Path) -> None:
         "module_a_forge",
         "module_b_sublimator",
         "module_c_narrator",
+        "module_c_pacing",  # Directeur de Tension (extension MOD-E1)
         "module_d_critic",
         "module_e_world_updater",
         "module_f_tts",

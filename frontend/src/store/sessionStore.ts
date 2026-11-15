@@ -10,6 +10,9 @@ export interface LiveTurn {
   attempt: number;
   events: TurnEvent[]; // stage_cue / text_chunk / sfx_cue de la tentative courante
   criticPending: boolean;
+  /** Signal TTS (MOD-D1) : libéré seulement après pass == true ; retenu si le Critic rejette jusqu'au bout. */
+  tts: "pending" | "released" | "withheld";
+  ttsSegments: JsonObject[];
   notice: string | null;
   error: string | null;
 }
@@ -42,7 +45,7 @@ export interface SessionState {
   createSession(title: string): Promise<void>;
   selectNode(nodeId: string, options?: { refreshTree?: boolean }): Promise<void>;
   /** Tour depuis le nœud actif, ou depuis `parentNodeId` (rejouer une saisie éditée). */
-  submitTurn(userInput: string | null, parentNodeId?: string): Promise<void>;
+  submitTurn(userInput: string | null, parentNodeId?: string, sublimated?: string | null): Promise<void>;
   forkNode(nodeId: string, branchLabel: string): Promise<void>;
   editSibling(nodeId: string, edits: { user_input?: string; assistant_output?: string }): Promise<void>;
   saveStateOverride(entitiesOverrides: JsonObject): Promise<void>;
@@ -79,6 +82,19 @@ function describe(error: unknown): string {
     if (detail) return typeof detail === "string" ? detail : JSON.stringify(detail);
   }
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Intervalle de relecture d'un nœud actif `pending` (Sidecar en cours) — MOD-E1. */
+let pendingPollMs = 1000;
+let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function setPendingPollMs(ms: number): void {
+  pendingPollMs = ms;
+}
+
+function clearPendingTimer(): void {
+  if (pendingTimer) clearTimeout(pendingTimer);
+  pendingTimer = null;
 }
 
 export function createSessionStore(api: Api = defaultApi) {
@@ -119,15 +135,24 @@ export function createSessionStore(api: Api = defaultApi) {
         if (token !== selection) return;
         // Mise à jour atomique : DAG, fil et X-Ray basculent dans le même rendu.
         set({ activeNodeId: nodeId, lineage, children, detail, loading: false, ...(tree ? { tree } : {}) });
+        clearPendingTimer();
+        if (detail.node.sidecar_status === "pending") {
+          // Le Sidecar calcule l'état en arrière-plan : on relit le nœud jusqu'à committed / failed.
+          pendingTimer = setTimeout(() => {
+            pendingTimer = null;
+            if (get().activeNodeId === nodeId) void get().selectNode(nodeId, { refreshTree: true });
+          }, pendingPollMs);
+        }
       } catch (error) {
         if (token === selection) set({ loading: false, error: describe(error) });
       }
     },
 
-    async submitTurn(userInput, parentNodeId = get().activeNodeId ?? undefined) {
+    async submitTurn(userInput, parentNodeId = get().activeNodeId ?? undefined, sublimated = null) {
       if (!parentNodeId || get().live) return;
       set({
-        live: { parentNodeId, userInput, attempt: 0, events: [], criticPending: true, notice: null, error: null },
+        live: { parentNodeId, userInput: sublimated ?? userInput, attempt: 0, events: [], criticPending: true, tts: "pending", ttsSegments: [],
+                notice: null, error: null },
       });
       const update = (patch: Partial<LiveTurn>) => {
         const live = get().live;
@@ -135,7 +160,10 @@ export function createSessionStore(api: Api = defaultApi) {
       };
       let committed: string | null = null;
       try {
-        await api.executeTurn({ parent_node_id: parentNodeId, user_input: userInput }, (event) => {
+        const payload = sublimated
+          ? { parent_node_id: parentNodeId, user_input: userInput, user_sublimated_text: sublimated }
+          : { parent_node_id: parentNodeId, user_input: userInput };
+        await api.executeTurn(payload, (event) => {
           const live = get().live;
           if (!live) return;
           switch (event.event) {
@@ -154,6 +182,12 @@ export function createSessionStore(api: Api = defaultApi) {
                 criticPending: true,
                 notice: String(event.data.notice ?? "Correction de cohérence appliquée"),
               });
+              break;
+            case "tts_release":
+              update({ tts: "released", ttsSegments: (event.data.segments as JsonObject[]) ?? [] });
+              break;
+            case "tts_withheld":
+              update({ tts: "withheld", criticPending: false });
               break;
             case "turn_committed":
               committed = String((event.data.node as JsonObject).node_id);
@@ -250,5 +284,6 @@ export function useSession<T>(selector: (state: SessionState) => T): T {
 }
 
 export function resetSessionStore(): void {
+  clearPendingTimer();
   sessionStore.setState(initialData);
 }

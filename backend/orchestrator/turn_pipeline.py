@@ -14,16 +14,18 @@ import asyncio
 import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.config import CloudApiProfile, ConfigManager
 from backend.database import Database
-from backend.models.contracts import CriticVerdict, ModuleEnvelope, ModuleRequest, extract_json_object
-from backend.models.dag import NodeCreate, NodeType
+from backend.models.contracts import CriticVerdict, ModuleEnvelope, ModuleRequest
+from backend.modules.critic import Critic
+from backend.modules.sublimator import SUBLIMATOR_MODULE
+from backend.models.dag import Node, NodeCreate, NodeState, NodeType
 from backend.multimodal.tag_parser import LineBufferedJsonlParser, ParsedEvent, render_plain_text
 from backend.orchestrator.prompt_builder import AssembledPrompt, PromptBuilder, PromptPrefix, Role
 from backend.router.provider_router import ProviderRouter, StreamDelta, StreamResult
@@ -31,7 +33,6 @@ from backend.router.provider_router import ProviderRouter, StreamDelta, StreamRe
 logger = logging.getLogger("orchestrator.turns")
 
 NARRATOR_MODULE = "module_c_narrator"
-CRITIC_MODULE = "module_d_critic"
 
 # Multi-Roll : M=2 en local (--parallel 2), M=3 sur connecteur Cloud.
 DEFAULT_ROLLS_LOCAL = 2
@@ -75,7 +76,9 @@ class MultiRollRequest(BaseModel):
 
 
 class TurnInProgressError(Exception):
-    pass
+    def __init__(self, message: str, owner: str = "turn"):
+        super().__init__(message)
+        self.owner = owner
 
 
 class MultiRollFailedError(Exception):
@@ -85,32 +88,69 @@ class MultiRollFailedError(Exception):
 
 
 class TurnLocks:
-    """Verrou applicatif par session : un seul tour actif à la fois."""
+    """Verrou applicatif par session : un seul tour, Multi-Roll ou Sidecar actif à la fois (MOD-E1)."""
 
     def __init__(self) -> None:
         self._locks: dict[str, asyncio.Lock] = {}
+        self._owners: dict[str, str] = {}
 
     def get(self, session_id: str) -> asyncio.Lock:
         return self._locks.setdefault(session_id, asyncio.Lock())
 
+    def busy(self, session_id: str) -> str | None:
+        """Propriétaire courant du verrou (`turn`, `multi_roll`, `sidecar`), ou None s'il est libre."""
+        return self._owners.get(session_id, "turn") if self.get(session_id).locked() else None
+
+    @asynccontextmanager
+    async def hold(self, session_id: str, owner: str) -> AsyncIterator[None]:
+        async with self.get(session_id):
+            self._owners[session_id] = owner
+            try:
+                yield
+            finally:
+                self._owners.pop(session_id, None)
+
 
 class TurnPipeline:
     def __init__(self, db: Database, router: ProviderRouter, builder: PromptBuilder, config: ConfigManager,
-                 locks: TurnLocks):
+                 locks: TurnLocks, sidecar: Any | None = None):
         self._db = db
         self._router = router
         self._builder = builder
         self._config = config
         self.locks = locks
+        self.sidecar = sidecar  # SidecarRunner (MOD-E1) ; None => état T-1 reporté immédiatement
+        self._critic = Critic(router, builder, config)  # MOD-D1
+
+    def persist_narrative_node(self, payload: NodeCreate, parent_state: NodeState) -> Node:
+        """Nœud narratif écrit immédiatement ; son état est calculé en arrière-plan par le Sidecar."""
+        if self.sidecar is None:
+            node, _ = self._db.create_node_with_state(payload, parent_state.world_state, parent_state.npc_agendas,
+                                                      CARRY_OVER)
+            return node
+        node = self._db.create_node(payload)  # sidecar_status = 'pending'
+        self.sidecar.schedule(node.node_id)
+        return node
+
+    def pacing_directives(self, parent_node_id: str) -> list[str]:
+        """Consigne du Directeur de Tension calculée par le Sidecar de T-1, injectée au Bloc 5."""
+        state = self._db.get_node_state(parent_node_id)
+        directive = (state.sidecar_metadata.get("pacing") or {}).get("directive") if state else None
+        return [f"Directeur de Tension : {directive}"] if directive else []
 
     async def run(self, request: TurnRequest,
                   is_disconnected: Callable[[], Awaitable[bool]] | None = None) -> AsyncIterator[SseEvent]:
         parent = self._db.get_node(request.parent_node_id)
-        lock = self.locks.get(parent.session_id)
-        if lock.locked():
-            yield _error("TURN_IN_PROGRESS", "a turn is already running for this session")
+        busy = self.locks.busy(parent.session_id)
+        if busy:
+            yield _error(busy_code(busy), f"session busy ({busy})")
             return
-        async with lock, aclosing(self._run_locked(request, parent.session_id)) as events:
+        if request.user_sublimated_text is not None and (request.user_input is None
+                                                         or SUBLIMATOR_MODULE not in self._config.routing_matrix.modules):
+            # Module B désactivé (ou initiative PNJ) : user_sublimated_text reste nul, la saisie brute fait foi.
+            request = request.model_copy(update={"user_sublimated_text": None})
+        locked_run = aclosing(self._run_locked(request, parent.session_id))
+        async with self.locks.hold(parent.session_id, "turn"), locked_run as events:
             async for event in events:
                 if event.event == "_persist":
                     if is_disconnected is not None and await is_disconnected():
@@ -124,14 +164,15 @@ class TurnPipeline:
         settings = self._config.settings
         node_type = NodeType.NPC_INITIATIVE if request.user_input is None else NodeType.TURN
         turn_input = request.user_sublimated_text or request.user_input
-        critic_enabled = CRITIC_MODULE in self._config.routing_matrix.modules
+        critic_enabled = self._critic.enabled
         prefix = await self._builder.build_prefix(request.parent_node_id, turn_input)
         yield SseEvent("turn_started", {
             "parent_node_id": request.parent_node_id, "node_type": node_type.value,
             "critic_enabled": critic_enabled, "max_retries": settings.critic_max_retries,
         })
 
-        directives: list[str] = []
+        pacing = self.pacing_directives(request.parent_node_id)
+        directives: list[str] = list(pacing)
         attempts: list[_Attempt] = []
         for index in range(settings.critic_max_retries + 1):
             prompt = await self._builder.assemble(prefix, Role.NARRATOR, turn_input, directives=directives)
@@ -167,42 +208,29 @@ class TurnPipeline:
             if parser.malformed:
                 attempt.envelope.data["malformed_lines"] = parser.malformed
             if not critic_enabled:
+                yield _tts_release(attempt, "critic_disabled")
                 break
-            attempt.verdict, attempt.audit = await self._audit(prefix, turn_input, text, index)
-            yield SseEvent("critic_verdict", {"attempt": index, "status": attempt.audit["status"],
-                                              **(attempt.verdict.to_contract() if attempt.verdict else {})})
-            if attempt.verdict is None or attempt.verdict.passed or index == settings.critic_max_retries:
+            audit = await self._critic.audit(prefix, turn_input, text, index)
+            attempt.verdict, attempt.audit = audit.verdict, audit.record
+            yield SseEvent("critic_verdict", {"attempt": index, "status": audit.status,
+                                              **(audit.verdict.to_contract() if audit.verdict else {})})
+            if not audit.blocking:
+                # TTS débloqué uniquement sur pass == true (ou Critic hors service : il ne doit pas figer le récit).
+                yield _tts_release(attempt, "critic_pass" if audit.status == "pass" else f"critic_{audit.status}")
                 break
-            fix = attempt.verdict.fix_directive or "; ".join(attempt.verdict.violations)
-            directives = [f"Correction requise par le Critic (tentative {index + 1}) : {fix}"]
+            if index == settings.critic_max_retries:
+                yield SseEvent("tts_withheld", {"attempt": index, "reason": "critic_rejected",
+                                                "violations": audit.verdict.violations if audit.verdict else []})
+                break
+            assert audit.verdict is not None
+            directives = [*pacing, Critic.fix_directive(audit.verdict, index)]
+            # Le brouillon déjà streamé est invalidé : l'UI l'interrompt (texte + TTS) avant la réécriture.
             yield SseEvent("correction_applied", {
-                "attempt": index + 1, "violations": attempt.verdict.violations,
-                "fix_directive": attempt.verdict.fix_directive,
-                "notice": "Correction de cohérence appliquée",
+                "attempt": index + 1, "discarded_attempt": index, "violations": audit.verdict.violations,
+                "fix_directive": audit.verdict.fix_directive, "notice": "Correction de cohérence appliquée",
             })
 
         yield SseEvent("_persist", {"attempts": attempts, "node_type": node_type, "critic_enabled": critic_enabled})
-
-    async def _audit(self, prefix: PromptPrefix, turn_input: str | None, candidate: str,
-                     index: int) -> tuple[CriticVerdict | None, dict[str, Any]]:
-        prompt = await self._builder.assemble(prefix, Role.CRITIC, turn_input, candidate_output=candidate)
-        envelope = await self._router.dispatch(CRITIC_MODULE, ModuleRequest(
-            prompt=prompt.prompt, output_format="json", max_tokens=256, temperature=None,
-        ))
-        audit: dict[str, Any] = {
-            "attempt": index, "provider_profile": envelope.provider_profile, "latency_ms": envelope.latency_ms,
-            "tokens_used": envelope.tokens_used, "prompt_tokens": prompt.total_tokens,
-        }
-        if envelope.status == "error":
-            audit.update(status="unavailable", error=envelope.data.get("error"))
-            return None, audit
-        try:
-            verdict = CriticVerdict.model_validate(extract_json_object(envelope.data["text"]))
-        except (ValueError, ValidationError) as exc:
-            audit.update(status="invalid_verdict", error={"message": str(exc)[:300], "raw": envelope.data["text"][:500]})
-            return None, audit
-        audit.update(status="pass" if verdict.passed else "fail", verdict=verdict.to_contract())
-        return verdict, audit
 
     async def multi_roll(self, request: MultiRollRequest) -> dict[str, Any]:
         """M générations parallèles depuis le même état source (DAG-03).
@@ -211,18 +239,19 @@ class TurnPipeline:
         llama-server répartit les requêtes sur ses slots. Les rolls en échec sont écartés (M-1 nœuds valides).
         """
         parent = self._db.get_node(request.parent_node_id)
-        lock = self.locks.get(parent.session_id)
-        if lock.locked():
-            raise TurnInProgressError("a turn or multi-roll is already running for this session")
-        async with lock:
+        busy = self.locks.busy(parent.session_id)
+        if busy:
+            raise TurnInProgressError(f"session busy ({busy})", owner=busy)
+        async with self.locks.hold(parent.session_id, "multi_roll"):
             route = self._config.routing_matrix.modules[NARRATOR_MODULE]
             is_cloud = isinstance(route.primary, CloudApiProfile)
             m = request.m or (DEFAULT_ROLLS_CLOUD if is_cloud else DEFAULT_ROLLS_LOCAL)
             temperatures = roll_temperatures(getattr(route.primary, "temperature", 0.8), m)
             node_type = NodeType.NPC_INITIATIVE if request.user_input is None else NodeType.TURN
             prefix = await self._builder.build_prefix(request.parent_node_id, request.user_input)
-            prompt = await self._builder.assemble(prefix, Role.NARRATOR, request.user_input)
-            critic_enabled = CRITIC_MODULE in self._config.routing_matrix.modules
+            prompt = await self._builder.assemble(prefix, Role.NARRATOR, request.user_input,
+                                                  directives=self.pacing_directives(request.parent_node_id))
+            critic_enabled = self._critic.enabled
             outcomes = await asyncio.gather(*(
                 self._roll(index, prompt, prefix, request.user_input, temperature, critic_enabled)
                 for index, temperature in enumerate(temperatures)
@@ -244,11 +273,11 @@ class TurnPipeline:
                                    "temperature": temperatures[roll.index], "dispatch": "dynamic_slot"},
                     "warnings": [],
                 }
-                node, _ = self._db.create_node_with_state(
+                node = self.persist_narrative_node(
                     NodeCreate(session_id=parent.session_id, parent_id=request.parent_node_id, node_type=node_type,
                                branch_label=request.branch_label, user_raw_input=request.user_input,
                                assistant_output=roll.text, xray_metadata=xray),
-                    parent_state.world_state, parent_state.npc_agendas,
+                    parent_state,
                 )
                 nodes.append({
                     "node": node.model_dump(mode="json", exclude={"xray_metadata"}),
@@ -276,7 +305,8 @@ class TurnPipeline:
             envelope.data["malformed_lines"] = parser.malformed
         roll = _Attempt(index, prompt, events, text, envelope)
         if critic_enabled:  # audit unique (pas de ré-inférence en Multi-Roll : le joueur choisit)
-            roll.verdict, roll.audit = await self._audit(prefix, user_input, text, index)
+            audit = await self._critic.audit(prefix, user_input, text, index)
+            roll.verdict, roll.audit = audit.verdict, audit.record
         return roll
 
     def _persist(self, request: TurnRequest, session_id: str, outcome: dict[str, Any]) -> SseEvent:
@@ -285,25 +315,34 @@ class TurnPipeline:
         warnings = []
         if final.verdict is not None and not final.verdict.passed:
             warnings.append("CRITIC_MAX_RETRIES_EXCEEDED: dernière version retenue malgré le rejet du Critic")
+        final_status = final.audit["status"] if final.audit else "disabled"
         xray = {
             **_narrator_xray(final),
-            "critic": {"enabled": outcome["critic_enabled"], "audits": [a.audit for a in attempts if a.audit]},
+            "critic": {
+                "enabled": outcome["critic_enabled"],
+                "audits": [a.audit for a in attempts if a.audit],
+                "final_status": final_status,
+                "tts": "withheld" if final_status == "fail" else "released",
+            },
+            # Brouillons streamés puis rejetés : conservés pour l'audit (§3.4).
             "drafts_rejected": [
                 {"attempt": a.index, "text": a.text, "violations": a.verdict.violations,
-                 "fix_directive": a.verdict.fix_directive}
+                 "fix_directive": a.verdict.fix_directive, "provider_profile": a.envelope.provider_profile,
+                 "latency_ms": a.envelope.latency_ms, "prompt_tokens": a.prompt.total_tokens,
+                 "events": [{"event": e.event, "data": e.data} for e in a.events]}
                 for a in attempts[:-1] if a.verdict is not None
             ],
             "warnings": warnings,
         }
         parent_state = self._db.get_node_state(request.parent_node_id)
         assert parent_state is not None
-        node, _ = self._db.create_node_with_state(
+        node = self.persist_narrative_node(
             NodeCreate(
                 session_id=session_id, parent_id=request.parent_node_id, node_type=outcome["node_type"],
                 branch_label=request.branch_label, user_raw_input=request.user_input,
                 user_sublimated_text=request.user_sublimated_text, assistant_output=final.text, xray_metadata=xray,
             ),
-            parent_state.world_state, parent_state.npc_agendas,
+            parent_state,
         )
         return SseEvent("turn_committed", {"node": node.model_dump(mode="json", exclude={"xray_metadata"}),
                                            "warnings": warnings})
@@ -324,7 +363,6 @@ def _narrator_xray(attempt: _Attempt) -> dict[str, Any]:
             "malformed_lines": envelope.data.get("malformed_lines", []),
         },
         "events": [{"event": e.event, "data": e.data} for e in attempt.events],
-        "sidecar": CARRY_OVER,
     }
 
 
@@ -341,6 +379,17 @@ def roll_temperatures(base: float, m: int) -> list[float]:
         if offset > 20:  # base aux bornes : on complète par pas réguliers
             temps += [round(0.1 * i, 3) for i in range(21) if round(0.1 * i, 3) not in temps][: m - len(temps)]
     return temps
+
+
+def _tts_release(attempt: _Attempt, reason: str) -> SseEvent:
+    """Signal de déclenchement TTS (MOD-D1) : uniquement les segments de la version validée."""
+    segments = [e.data for e in attempt.events if e.event == "text_chunk"]
+    return SseEvent("tts_release", {"attempt": attempt.index, "reason": reason, "segments": segments})
+
+
+def busy_code(owner: str) -> str:
+    """Code d'erreur 409 selon l'occupant du verrou de session."""
+    return "SIDECAR_RUNNING" if owner == "sidecar" else "TURN_IN_PROGRESS"
 
 
 def _error(code: str, message: str, **extra: Any) -> SseEvent:

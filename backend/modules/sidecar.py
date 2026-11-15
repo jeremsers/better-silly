@@ -1,0 +1,169 @@
+"""Sidecar de cohérence (MOD-E1) — cycle de vie asynchrone d'un nœud narratif.
+
+    nœud écrit `pending` ─► [verrou de session] ─► World State Updater (Slot 1, JSON Merge Patch)
+                                               ─► indexation épisodique LanceDB (CPU)
+                                               ─► Directeur de Tension (Slot 1, si stagnation)
+                                               ─► node_states + `committed` (transaction unique)
+    échec / timeout ─► état T-1 du parent cloné dans node_states + `failed` (invariant 1:1, jamais NULL)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from typing import Any
+
+from backend.config import ConfigManager
+from backend.database import Database, InvalidStateTransitionError
+from backend.memory.memory_store import MemoryStore
+from backend.models.dag import NodeState, SidecarStatus
+from backend.modules.pacing_controller import PacingController
+from backend.modules.world_updater import (
+    WORLD_UPDATER_MODULE,
+    WorldStateUpdater,
+    WorldUpdateError,
+    apply_world_update,
+)
+from backend.orchestrator.prompt_builder import PromptBuilder
+from backend.orchestrator.turn_pipeline import TurnLocks
+from backend.router.provider_router import ProviderRouter
+
+logger = logging.getLogger("orchestrator.sidecar")
+
+
+def _ms(start: float) -> int:
+    return round((time.perf_counter() - start) * 1000)
+
+
+class SidecarRunner:
+    def __init__(self, db: Database, router: ProviderRouter, builder: PromptBuilder, config: ConfigManager,
+                 locks: TurnLocks, memory: MemoryStore | None = None):
+        self._db = db
+        self._builder = builder
+        self._config = config
+        self._locks = locks
+        self._memory = memory
+        self.updater = WorldStateUpdater(router, builder)
+        self.pacing = PacingController(router, builder, config)
+        self._tasks: set[asyncio.Task] = set()
+
+    # ------------------------------------------------------------ ordonnancement
+    def schedule(self, node_id: str) -> asyncio.Task:
+        """Lance le Sidecar en arrière-plan ; il attend le verrou de session (sérialisation par session)."""
+        task = asyncio.create_task(self._guarded(node_id), name=f"sidecar:{node_id}")
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def drain(self) -> None:
+        """Attend la fin de tous les Sidecars en cours (tests, arrêt propre)."""
+        while self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    def cancel_all(self) -> None:
+        for task in list(self._tasks):
+            task.cancel()
+
+    def recover_pending(self) -> list[str]:
+        """Au démarrage : relance le Sidecar des nœuds restés `pending` (arrêt brutal pendant un traitement)."""
+        pending = self._db.list_pending_node_ids()
+        for node_id in pending:
+            self.schedule(node_id)
+        return pending
+
+    # ----------------------------------------------------------------- exécution
+    async def _guarded(self, node_id: str) -> NodeState | None:
+        node = self._db.get_node(node_id)
+        async with self._locks.hold(node.session_id, "sidecar"):
+            try:
+                return await asyncio.wait_for(self.run(node_id), self._config.settings.sidecar_timeout_s)
+            except TimeoutError:
+                return self._fail(node_id, {"code": "TIMEOUT",
+                                            "message": f"sidecar exceeded {self._config.settings.sidecar_timeout_s}s"})
+            except asyncio.CancelledError:
+                raise  # arrêt : le nœud reste `pending` et sera relancé au prochain démarrage
+            except Exception as exc:  # noqa: BLE001 — un Sidecar ne doit jamais laisser un nœud orphelin
+                logger.exception("sidecar crashed for node %s", node_id)
+                return self._fail(node_id, {"code": "UNEXPECTED_ERROR", "message": f"{type(exc).__name__}: {exc}"})
+
+    async def run(self, node_id: str) -> NodeState:
+        start = time.perf_counter()
+        node = self._db.get_node(node_id)
+        if node.sidecar_status is not SidecarStatus.PENDING:
+            state = self._db.get_node_state(node_id)
+            assert state is not None
+            return state
+        assert node.parent_id is not None
+        parent_state = self._db.get_node_state(node.parent_id)
+        assert parent_state is not None
+
+        if WORLD_UPDATER_MODULE not in self._config.routing_matrix.modules:
+            return self._db.commit_node_state(node_id, parent_state.world_state, parent_state.npc_agendas, {
+                "mode": "carry_over", "reason": f"{WORLD_UPDATER_MODULE} absent de la matrice de routage",
+            })
+
+        turn_input = node.user_sublimated_text or node.user_raw_input
+        # Même préfixe (Blocs 1-4) que le tour : nœud parent T-1 + même requête RAG.
+        prefix = await self._builder.build_prefix(node.parent_id, turn_input)
+        try:
+            update, envelope, prompt = await self.updater.propose(prefix, turn_input, node.assistant_output)
+        except WorldUpdateError as exc:
+            extra = {"world_updater": _envelope_summary(exc.envelope)} if exc.envelope else {}
+            return self._fail(node_id, exc.to_dict(), extra, start)
+
+        applied = apply_world_update(parent_state.world_state, parent_state.npc_agendas, update)
+        memory = await self._index_memory(node.session_id, node_id, update.episodic_summary, update.importance)
+        previous = parent_state.sidecar_metadata.get("pacing", {}).get("metrics", {})
+        metrics = self.pacing.measure(previous, update.scene_changed, applied.magnitude)
+        pacing = await self.pacing.plan(prefix, turn_input, node.assistant_output, metrics)
+
+        metadata: dict[str, Any] = {
+            "mode": "async",
+            "status": "committed",
+            "world_updater": {
+                **_envelope_summary(envelope),
+                "prompt_tokens": prompt.total_tokens,
+                "patch": update.state_merge_patch,
+                "agenda_deltas": [d.model_dump() for d in update.agenda_deltas],
+                "scene_changed": update.scene_changed,
+                "new_scene_cue": update.new_scene_cue,
+            },
+            "overrides_released": applied.overrides_released,
+            "agendas": applied.agendas,
+            "memory": memory,
+            "pacing": pacing,
+            "duration_ms": _ms(start),
+        }
+        return self._db.commit_node_state(node_id, applied.world_state, applied.npc_agendas, metadata)
+
+    async def _index_memory(self, session_id: str, node_id: str, summary: str | None,
+                            importance: float) -> dict[str, Any]:
+        if self._memory is None:
+            return {"status": "disabled"}
+        if not summary or not summary.strip():
+            return {"status": "skipped", "reason": "no episodic_summary"}
+        try:
+            memory_id = await asyncio.to_thread(self._memory.add_memory, session_id, node_id, summary.strip(),
+                                                importance)
+        except Exception as exc:  # noqa: BLE001 — l'indexation RAG n'invalide pas la mise à jour d'état
+            logger.warning("episodic indexing failed for node %s: %s", node_id, exc)
+            return {"status": "error", "message": str(exc)[:300]}
+        return {"status": "indexed", "memory_id": memory_id, "importance": importance}
+
+    def _fail(self, node_id: str, error: dict[str, Any], extra: dict[str, Any] | None = None,
+              start: float | None = None) -> NodeState | None:
+        logger.warning("sidecar failed for node %s: [%s] %s", node_id, error.get("code"), error.get("message"))
+        metadata = {"mode": "async", "status": "failed", "error": error, **(extra or {})}
+        if start is not None:
+            metadata["duration_ms"] = _ms(start)
+        try:
+            return self._db.fail_node_state(node_id, metadata)
+        except InvalidStateTransitionError:
+            return self._db.get_node_state(node_id)  # déjà finalisé (course improbable)
+
+
+def _envelope_summary(envelope) -> dict[str, Any]:
+    return {"provider_profile": envelope.provider_profile, "latency_ms": envelope.latency_ms,
+            "tokens_used": envelope.tokens_used, "status": envelope.status,
+            "attempts": [a.model_dump() for a in envelope.attempts]}

@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     history_max_turns: int = Field(default=24, gt=0)
     rag_top_k: int = Field(default=5, ge=0)
     critic_max_retries: int = Field(default=2, ge=0)
+    sidecar_timeout_s: float = Field(default=120.0, gt=0.0)  # au-delà : échec => clonage de l'état T-1
     openai_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None

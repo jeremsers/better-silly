@@ -15,7 +15,7 @@ from backend.main import create_app
 from backend.models.dag import NodeCreate
 from backend.orchestrator.turn_pipeline import roll_temperatures
 
-from .conftest import REPO_ROOT
+from .conftest import REPO_ROOT, sidecar_reply
 
 PASS = {"pass": True, "violations": [], "fix_directive": None}
 
@@ -29,6 +29,7 @@ class RollLlama:
         self.narrator: list[dict] = []
         self.critic: list[dict] = []
         self.cloud: list[dict] = []
+        self.sidecar: list[dict] = []
         self.in_flight = self.peak = 0
         self._all_arrived: asyncio.Event | None = None
 
@@ -39,6 +40,9 @@ class RollLlama:
         if request.url.host != "llama.test":
             self.cloud.append(body)
             return httpx.Response(503, text="cloud fallback unavailable")
+        if (reply := sidecar_reply(body)) is not None:
+            self.sidecar.append(body)
+            return reply
         if "[ROLE: NARRATOR]" not in body["prompt"]:
             self.critic.append(body)
             return httpx.Response(200, json={"content": json.dumps(PASS), "tokens_predicted": 20, "stopped_eos": True})

@@ -1,0 +1,12 @@
+# Directeur de Tension (MOD-E1, Module C) — consigne de rythme pour le tour suivant.
+# {"stagnation": bool, "npc_initiative": bool, "directive": str|null}
+
+root     ::= "{" ws "\"stagnation\"" ws ":" ws boolean ws
+             "," ws "\"npc_initiative\"" ws ":" ws boolean ws
+             "," ws "\"directive\"" ws ":" ws nullstr ws "}"
+boolean  ::= "true" | "false"
+nullstr  ::= string | "null"
+string   ::= "\"" char* "\""
+char     ::= [^"\\\x7F\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" hex hex hex hex )
+hex      ::= [0-9a-fA-F]
+ws       ::= [ \t\n]?

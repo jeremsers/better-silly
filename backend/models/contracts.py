@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from backend.models.dag import find_list_paths
 
 OutputFormat = Literal["text", "json", "jsonl"]
 
@@ -37,6 +39,38 @@ class CriticVerdict(BaseModel):
 
     def to_contract(self) -> dict[str, Any]:
         return self.model_dump(by_alias=True)
+
+
+class AgendaDelta(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    agenda_id: str = Field(min_length=1)
+    progress_delta: float = Field(ge=-1.0, le=1.0)
+
+
+class WorldUpdate(BaseModel):
+    """Contrat 3 (§7.4), étendu de `episodic_summary` / `importance` pour l'indexation RAG (MOD-E1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state_merge_patch: dict[str, Any]
+    agenda_deltas: list[AgendaDelta] = Field(default_factory=list)  # deltas éphémères, pas d'état mutable
+    scene_changed: bool = False
+    new_scene_cue: str | None = None
+    episodic_summary: str | None = None
+    importance: float = Field(default=0.5, ge=0.0, le=1.0)
+
+    @field_validator("state_merge_patch")
+    @classmethod
+    def _dicts_only(cls, patch: dict[str, Any]) -> dict[str, Any]:
+        arrays = find_list_paths(patch, "state_merge_patch")
+        if arrays:
+            raise ValueError(
+                f"mutable collections must be key-value dicts, never arrays (RFC 7396): {', '.join(arrays)}"
+            )
+        if "entities_overrides" in patch:
+            raise ValueError("entities_overrides is reserved to manual X-Ray edits")
+        return patch
 
 
 def extract_json_object(text: str) -> dict[str, Any]:

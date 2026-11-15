@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
@@ -42,13 +43,40 @@ def _reject_mutable_arrays(value: dict[str, Any], field_name: str) -> dict[str, 
 # --------------------------------------------------------------------------- #
 # Entrées API
 # --------------------------------------------------------------------------- #
+AGENDA_ID_PATTERN = r"^[A-Za-z0-9_\-]{1,64}$"
+
+
+class HiddenAgenda(BaseModel):
+    """Agenda caché d'un PNJ (MOD-A1) : objectif, jauge de progression 0.0 → 1.0, seuil d'activation."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    objective: str = ""
+    target: str | None = None
+    progress: float = Field(default=0.0, ge=0.0, le=1.0)
+    threshold: float = Field(default=0.8, ge=0.0, le=1.0, alias="trigger_threshold")
+    triggered: bool = False
+
+    def to_state(self) -> dict[str, Any]:
+        return self.model_dump(by_alias=False)
+
+
+def _validate_agendas(agendas: dict[str, HiddenAgenda]) -> dict[str, HiddenAgenda]:
+    bad = [key for key in agendas if not re.fullmatch(AGENDA_ID_PATTERN, key)]
+    if bad:
+        raise ValueError(f"invalid agenda ids (expected {AGENDA_ID_PATTERN}): {', '.join(map(repr, bad))}")
+    return agendas
+
+
 class EntityCreate(BaseModel):
+    """Isolation formelle (MOD-A1) : invariants (fixes) / variables mutables initiales / agendas cachés."""
+
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=120)
     invariants: dict[str, Any] = Field(default_factory=dict)  # structure fixe : les listes y sont permises
     initial_state: dict[str, Any] = Field(default_factory=dict)
-    initial_agendas: dict[str, dict[str, Any]] = Field(default_factory=dict)  # agenda_id -> agenda
+    initial_agendas: dict[str, HiddenAgenda] = Field(default_factory=dict)  # agenda_id -> agenda
     sprite_manifest: dict[str, Any] | None = None
 
     @field_validator("initial_state")
@@ -58,8 +86,33 @@ class EntityCreate(BaseModel):
 
     @field_validator("initial_agendas")
     @classmethod
-    def _agendas_are_list_free(cls, value: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        return _reject_mutable_arrays(value, "initial_agendas")
+    def _agendas_are_valid(cls, value: dict[str, HiddenAgenda]) -> dict[str, HiddenAgenda]:
+        return _validate_agendas(value)
+
+    def agendas_state(self) -> dict[str, dict[str, Any]]:
+        return {agenda_id: agenda.to_state() for agenda_id, agenda in self.initial_agendas.items()}
+
+
+class EntityUpdate(BaseModel):
+    """PATCH /entities/{id} : champs omis inchangés. N'affecte que les futures introductions en scène."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    invariants: dict[str, Any] | None = None
+    initial_state: dict[str, Any] | None = None
+    initial_agendas: dict[str, HiddenAgenda] | None = None
+    sprite_manifest: dict[str, Any] | None = None
+
+    @field_validator("initial_state")
+    @classmethod
+    def _state_is_list_free(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        return value if value is None else _reject_mutable_arrays(value, "initial_state")
+
+    @field_validator("initial_agendas")
+    @classmethod
+    def _agendas_are_valid(cls, value: dict[str, HiddenAgenda] | None) -> dict[str, HiddenAgenda] | None:
+        return value if value is None else _validate_agendas(value)
 
 
 class SessionCreate(BaseModel):
@@ -113,6 +166,7 @@ class Entity(BaseModel):
     initial_state: dict[str, Any]
     initial_agendas: dict[str, dict[str, Any]]
     sprite_manifest: dict[str, Any] | None = None
+    deleted_at: datetime | None = None  # soft delete (schéma v3) : entité engagée dans des nœuds passés
 
 
 class Node(BaseModel):
@@ -134,6 +188,7 @@ class NodeState(BaseModel):
     world_state: dict[str, Any]
     npc_agendas: dict[str, Any]
     committed_at: datetime
+    sidecar_metadata: dict[str, Any] = Field(default_factory=dict)  # schéma v2 (MOD-E1)
 
 
 EXCERPT_CHARS = 80

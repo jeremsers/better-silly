@@ -4,6 +4,7 @@ import { nodeLabel } from "../../utils/nodes";
 import { BranchDiffModal } from "./BranchDiffModal";
 import { MetaPinsPanel } from "./MetaPinsPanel";
 import { PromptViewer } from "./PromptViewer";
+import { SidecarSummary } from "./SidecarSummary";
 import { StateEditor } from "./StateEditor";
 
 type Tab = "prompt" | "state" | "pins";
@@ -61,11 +62,14 @@ export function XRayPanel() {
           <MetaPinsPanel />
         ) : !node ? null : tab === "prompt" ? (
           <PromptViewer prompt={node.xray_metadata.prompt} />
-        ) : detail.state ? (
-          // `key` : l'éditeur repart de l'état du nœud actif à chaque changement de nœud.
-          <StateEditor key={node.node_id} state={detail.state} onSave={saveStateOverride} />
         ) : (
-          <p className="p-3 text-sm text-muted">État en cours d'écriture par le Sidecar (pending).</p>
+          <>
+            <SidecarSummary node={node} state={detail.state} />
+            {detail.state && (
+              // `key` : l'éditeur repart de l'état du nœud actif à chaque changement de nœud.
+              <StateEditor key={node.node_id} state={detail.state} onSave={saveStateOverride} />
+            )}
+          </>
         )}
       </div>
       {comparing && node && (

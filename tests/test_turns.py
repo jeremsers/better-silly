@@ -14,10 +14,10 @@ from fastapi.testclient import TestClient
 from backend.main import create_app
 from backend.orchestrator.turn_pipeline import TurnRequest
 
-from .conftest import REPO_ROOT
+from .conftest import REPO_ROOT, drain_sidecar, sidecar_reply
 
 ALLOWED_EVENTS = {"turn_started", "stage_cue", "text_chunk", "sfx_cue", "critic_verdict",
-                  "correction_applied", "turn_committed", "error"}
+                  "correction_applied", "tts_release", "tts_withheld", "turn_committed", "error"}
 
 GODMODING = [
     '{"type": "narration", "text": "Tu cèdes et tu lui tends ta bourse."}\n',
@@ -39,6 +39,7 @@ class ScriptedLlama:
         self.verdicts = list(verdicts or [])
         self.narrator_prompts: list[str] = []
         self.critic_prompts: list[str] = []
+        self.sidecar_prompts: list[str] = []
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -46,6 +47,9 @@ class ScriptedLlama:
             return httpx.Response(200, json={"tokens": [0] * len(body["content"].split())})
         if request.url.host != "llama.test":
             return httpx.Response(503, text="cloud disabled in tests")
+        if (reply := sidecar_reply(body)) is not None:
+            self.sidecar_prompts.append(body["prompt"])
+            return reply
         if body.get("stream"):
             self.narrator_prompts.append(body["prompt"])
             pieces = self.narrations.pop(0)
@@ -107,6 +111,7 @@ def test_optimistic_streaming_with_critic_retry(config_env: Path, grammars: None
             "correction_applied",    # notification UI + réécriture
             "stage_cue", "text_chunk",
             "critic_verdict",        # validation
+            "tts_release",           # TTS débloqué seulement après pass == true (MOD-D1)
             "turn_committed",
         ]
         data = dict(events[0][1])
@@ -114,6 +119,7 @@ def test_optimistic_streaming_with_critic_retry(config_env: Path, grammars: None
         assert events[1][1]["attempt"] == 0 and "bourse" in events[1][1]["text"]
         assert events[2][1] == {"attempt": 0, "status": "fail", **REJECT}
         assert events[3][1]["notice"] == "Correction de cohérence appliquée"
+        assert events[3][1]["discarded_attempt"] == 0
         assert events[5][1] == {"kind": "dialogue", "char": "Julien", "emotion": "méfiant",
                                 "text": "La clé ? Jamais.", "attempt": 1}
         assert events[6][1]["pass"] is True
@@ -127,18 +133,22 @@ def test_optimistic_streaming_with_critic_retry(config_env: Path, grammars: None
         assert fake.critic_prompts[0][:cut] == first[:cut]  # Critic : même préfixe (Prefix Cache)
 
         node = events[-1][1]["node"]
+        assert node["sidecar_status"] == "pending"  # écrit immédiatement, état calculé par le Sidecar
+        drain_sidecar(client)
         detail = client.get(f"/nodes/{node['node_id']}").json()
         assert detail["node"]["assistant_output"] == "Julien : « La clé ? Jamais. »"
         assert detail["node"]["sidecar_status"] == "committed"
         xray = detail["node"]["xray_metadata"]
-        assert xray["drafts_rejected"] == [{
+        (draft,) = xray["drafts_rejected"]
+        assert draft | {"provider_profile": None, "latency_ms": None, "prompt_tokens": None, "events": None} == {
             "attempt": 0, "text": "Tu cèdes et tu lui tends ta bourse.",
             "violations": REJECT["violations"], "fix_directive": REJECT["fix_directive"],
-        }]
+            "provider_profile": None, "latency_ms": None, "prompt_tokens": None, "events": None,
+        }
         assert [a["status"] for a in xray["critic"]["audits"]] == ["fail", "pass"]
         assert xray["prompt"]["role"] == "NARRATOR" and xray["prompt"]["tokens_exact"] is True
         assert [b["index"] for b in xray["prompt"]["blocks"]] == [1, 2, 3, 4, 5, 6, 7]
-        assert detail["state"]["world_state"] == boot["root_state"]["world_state"]  # report T-1 (pas de Sidecar)
+        assert detail["state"]["world_state"] == boot["root_state"]["world_state"]  # patch vide du Sidecar simulé
     finally:
         client.__exit__(None, None, None)
 
@@ -263,7 +273,8 @@ def test_critic_unavailable_or_exhausted_keeps_last_draft(config_env: Path, gram
     root = boot["root_node"]["node_id"]
     try:
         events = execute(client, parent_node_id=root, user_input="x")
-        assert events[-2] == ("critic_verdict", {"attempt": 0, "status": "invalid_verdict"})
+        assert events[-3] == ("critic_verdict", {"attempt": 0, "status": "invalid_verdict"})
+        assert events[-2][0] == "tts_release" and events[-2][1]["reason"] == "critic_invalid_verdict"
         assert events[-1][0] == "turn_committed"
     finally:
         client.__exit__(None, None, None)
@@ -274,6 +285,8 @@ def test_critic_unavailable_or_exhausted_keeps_last_draft(config_env: Path, gram
     try:
         events = execute(client, parent_node_id=boot["root_node"]["node_id"], user_input="x")
         assert [n for n, _ in events].count("correction_applied") == 2
+        assert "tts_release" not in [n for n, _ in events]  # jamais de TTS sur une version rejetée
+        assert events[-2][0] == "tts_withheld" and events[-2][1]["reason"] == "critic_rejected"
         committed = events[-1][1]
         assert committed["warnings"] and committed["warnings"][0].startswith("CRITIC_MAX_RETRIES_EXCEEDED")
         assert committed["node"]["assistant_output"] == "Julien : « La clé ? Jamais. »"

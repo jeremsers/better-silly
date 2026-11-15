@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import type { DagNode, TreeNode } from "../../api/types";
 import { useSession } from "../../store/sessionStore";
 import { excerpt, nodeLabel, nodeSummary } from "../../utils/nodes";
+import { EntityEditorModal } from "../entities/EntityEditorModal";
+import { PromptPackageModal } from "../entities/PromptPackageModal";
 import { DagTreeView } from "./DagTreeView";
 
 function toTreeNode(node: DagNode): TreeNode {
@@ -35,6 +37,8 @@ export function NavigationPanel() {
   const createSession = useSession((s) => s.createSession);
   const selectNode = useSession((s) => s.selectNode);
   const [title, setTitle] = useState("");
+  const [editingEntities, setEditingEntities] = useState(false);
+  const [handoff, setHandoff] = useState(false);
 
   const nodes = useMemo(() => mergeNodes(tree, lineage, children), [tree, lineage, children]);
   const lineageIds = useMemo(() => new Set(lineage.map((n) => n.node_id)), [lineage]);
@@ -44,9 +48,30 @@ export function NavigationPanel() {
   return (
     <div data-testid="nav-panel" data-active-node={activeNodeId ?? ""} className="flex min-h-0 flex-1 flex-col">
       <header className="shrink-0 space-y-2 border-b border-line p-3">
-        <label className="block text-xs font-medium text-muted" htmlFor="session-select">
-          Session
-        </label>
+        <div className="flex items-center justify-between">
+          <label className="block text-xs font-medium text-muted" htmlFor="session-select">
+            Session
+          </label>
+          <span className="flex gap-1">
+            <button
+              type="button"
+              disabled={!sessionId}
+              onClick={() => setEditingEntities(true)}
+              className="rounded border border-line px-2 py-0.5 text-xs disabled:opacity-40"
+            >
+              Entités
+            </button>
+            <button
+              type="button"
+              disabled={!sessionId}
+              onClick={() => setHandoff(true)}
+              title="Exporter un Prompt-Package vers un agent SOTA externe et réimporter sa réponse"
+              className="rounded border border-line px-2 py-0.5 text-xs disabled:opacity-40"
+            >
+              Hand-off
+            </button>
+          </span>
+        </div>
         <select
           id="session-select"
           value={sessionId ?? ""}
@@ -90,6 +115,9 @@ export function NavigationPanel() {
       ) : (
         <DagTreeView nodes={nodes} activeNodeId={activeNodeId} lineageIds={lineageIds} onSelect={(id) => void selectNode(id)} />
       )}
+
+      {editingEntities && <EntityEditorModal onClose={() => setEditingEntities(false)} />}
+      {handoff && <PromptPackageModal onClose={() => setHandoff(false)} />}
 
       {active && (
         <section data-testid="active-node-card" className="shrink-0 space-y-2 border-t border-line p-3">

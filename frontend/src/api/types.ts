@@ -58,11 +58,23 @@ export interface WorldState extends JsonObject {
   entities_overrides: Record<string, JsonObject>;
 }
 
+export interface SidecarMetadata extends JsonObject {
+  mode?: "async" | "carry_over";
+  status?: "committed" | "failed";
+  error?: { code?: string; message?: string };
+  world_updater?: { patch?: JsonObject; provider_profile?: string; latency_ms?: number; scene_changed?: boolean };
+  pacing?: { directive?: string | null; npc_initiative?: boolean; source?: string;
+             metrics?: { stagnation_score?: number; turns_since_scene_change?: number } };
+  overrides_released?: string[][];
+  duration_ms?: number;
+}
+
 export interface NodeState {
   node_id: string;
   world_state: WorldState;
   npc_agendas: JsonObject;
   committed_at: string;
+  sidecar_metadata?: SidecarMetadata; // schéma v2 (MOD-E1)
 }
 
 export interface NodeDetail {
@@ -83,6 +95,8 @@ export type TurnEventName =
   | "sfx_cue"
   | "critic_verdict"
   | "correction_applied"
+  | "tts_release"
+  | "tts_withheld"
   | "turn_committed"
   | "error";
 
@@ -150,4 +164,43 @@ export interface NodeDiff {
   world_state: DiffChange[];
   npc_agendas: DiffChange[];
   summary: { added: number; removed: number; changed: number };
+}
+
+/** Agenda caché d'un PNJ (MOD-A1). */
+export interface HiddenAgenda {
+  objective: string;
+  target: string | null;
+  progress: number; // jauge 0.0 → 1.0
+  threshold: number; // seuil d'activation 0.0 → 1.0
+  triggered: boolean;
+}
+
+export interface Entity {
+  id: string;
+  session_id: string;
+  name: string;
+  invariants: JsonObject;
+  initial_state: JsonObject;
+  initial_agendas: Record<string, HiddenAgenda>;
+  sprite_manifest: JsonObject | null;
+  deleted_at: string | null;
+}
+
+export interface EntityInput {
+  name: string;
+  invariants: JsonObject;
+  initial_state: JsonObject;
+  initial_agendas: Record<string, Partial<HiddenAgenda>>;
+  sprite_manifest?: JsonObject | null;
+}
+
+/** Prévisualisation du Sublimateur (MOD-B1, POST /modules/sublimate). */
+export interface Sublimation {
+  enabled: boolean;
+  raw_input: string;
+  sublimated_text: string | null;
+  intent_coverage: number | null;
+  missing_terms: string[];
+  intent_warning: boolean;
+  error: { code?: string; message?: string } | null;
 }

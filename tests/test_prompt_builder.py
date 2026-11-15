@@ -190,12 +190,18 @@ async def test_budget_evicts_only_oldest_history(world: dict) -> None:
 
 
 async def test_oversized_tail_tightens_history_with_warning(world: dict) -> None:
-    roomy = await builder(world).build(world["turns"][-1], "x", Role.NARRATOR)
-    ctx = roomy.prefix.tokens + 400
-    b = builder(world, context_tokens_per_slot=ctx, generation_reserve_tokens=100, tail_reserve_tokens=150)
-    prefix = await b.build_prefix(world["turns"][-1], "x")
-    critic = await b.assemble(prefix, Role.CRITIC, "x", candidate_output="mot " * 400)
+    probe = builder(world)
+    prefix = await probe.build_prefix(world["turns"][-1], "x")
+    short_tail = sum(b.tokens for b in (await probe.assemble(prefix, Role.CRITIC, "x", candidate_output="x")).tail)
+    # Budget calibré sur la queue mesurée : le préfixe complet tient avec 60 tokens de marge…
+    ctx = prefix.tokens + short_tail + 100 + 60
+    b = builder(world, context_tokens_per_slot=ctx, generation_reserve_tokens=100, tail_reserve_tokens=short_tail)
+    fitted = await b.build_prefix(world["turns"][-1], "x")
+    assert fitted.evicted_turns == 0
+    # …mais un brouillon de 150 tokens déborde la réserve : l'historique est resserré et signalé.
+    critic = await b.assemble(fitted, Role.CRITIC, "x", candidate_output="mot " * 150)
     assert critic.warnings and critic.warnings[0].startswith("PREFIX_DIVERGENCE")
+    assert critic.prefix.evicted_turns > 0
     assert critic.total_tokens <= ctx - 100
 
 
@@ -248,3 +254,24 @@ async def test_llama_server_token_counter_exact_cached_and_fallback() -> None:
     )
     fallback = await offline.count("abcdefgh")
     assert fallback == await HeuristicTokenCounter().count("abcdefgh") and not fallback.exact
+
+
+async def test_token_counter_circuit_breaker_skips_unreachable_server() -> None:
+    calls = []
+
+    async def refused(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise httpx.ConnectError("refused", request=request)
+
+    now = [100.0]
+    settings = make_settings(llama_server_url="http://llama.test:8080")
+    connector = LlamaCppConnector(httpx.AsyncClient(transport=httpx.MockTransport(refused)), lambda: settings)
+    counter = LlamaServerTokenCounter(connector, cooldown_s=30.0, clock=lambda: now[0])
+
+    for text in ("bloc un", "bloc deux", "bloc trois"):
+        assert not (await counter.count(text)).exact
+    assert len(calls) == 1 and not counter.available  # un seul aller-retour réseau, puis heuristique directe
+
+    now[0] += 31.0  # refroidissement écoulé : nouvelle tentative
+    await counter.count("bloc quatre")
+    assert len(calls) == 2

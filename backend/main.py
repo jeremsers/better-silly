@@ -13,12 +13,20 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from backend import __version__
-from backend.api import dag_tools, nodes, sessions, turns
+from backend.api import dag_tools, entities, modules, nodes, sessions, turns
 from backend.config import ConfigError, ConfigManager, Settings
 from backend.connectors.cloud_openai import CloudOpenAIConnector
 from backend.connectors.llama_cpp import LlamaCppConnector
-from backend.database import Database, DatabaseError, InvalidStateTransitionError, NotFoundError
+from backend.database import (
+    Database,
+    DatabaseError,
+    EntityArchivedError,
+    InvalidStateTransitionError,
+    NotFoundError,
+)
 from backend.memory.memory_store import MemoryStore, OnnxEmbedder
+from backend.modules.sidecar import SidecarRunner
+from backend.modules.sublimator import Sublimator
 from backend.orchestrator.prompt_builder import PromptBudgetError, PromptBuilder
 from backend.orchestrator.tokens import LlamaServerTokenCounter
 from backend.orchestrator.turn_pipeline import TurnLocks, TurnPipeline
@@ -64,20 +72,29 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
         app.state.router = ProviderRouter(manager, llama, CloudOpenAIConnector(http_client, settings))
         app.state.token_counter = LlamaServerTokenCounter(llama)
         app.state.prompt_builder = PromptBuilder(app.state.db, app.state.token_counter, settings, app.state.memory)
+        locks = TurnLocks()
+        app.state.sublimator = Sublimator(app.state.router, app.state.prompt_builder, manager)
+        app.state.sidecar = SidecarRunner(app.state.db, app.state.router, app.state.prompt_builder, manager, locks,
+                                          app.state.memory)
         app.state.turn_pipeline = TurnPipeline(
-            app.state.db, app.state.router, app.state.prompt_builder, manager, TurnLocks()
+            app.state.db, app.state.router, app.state.prompt_builder, manager, locks, app.state.sidecar
         )
+        recovered = app.state.sidecar.recover_pending()
+        if recovered:
+            logger.warning("relaunching sidecar for %d node(s) left pending", len(recovered))
         watcher = asyncio.create_task(_watch_config(manager))
         try:
             yield
         finally:
             watcher.cancel()
+            app.state.sidecar.cancel_all()  # nœuds laissés `pending` : relancés au prochain démarrage
             with contextlib.suppress(asyncio.CancelledError):
                 await watcher
+            await app.state.sidecar.drain()
             await http_client.aclose()
 
     app = FastAPI(title="Narrative Orchestrator", version=__version__, lifespan=lifespan)
-    for api in (sessions, dag_tools, nodes, turns):
+    for api in (sessions, dag_tools, entities, modules, nodes, turns):
         app.include_router(api.router)
 
     @app.exception_handler(PromptBudgetError)
@@ -88,7 +105,7 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
     async def database_error_handler(request: Request, exc: DatabaseError) -> JSONResponse:
         if isinstance(exc, NotFoundError):
             status = 404
-        elif isinstance(exc, InvalidStateTransitionError):
+        elif isinstance(exc, (InvalidStateTransitionError, EntityArchivedError)):
             status = 409
         else:
             status = 500
