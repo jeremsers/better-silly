@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { api } from "../api/client";
-import type { DagNode, NodeDetail, NodeState, Session, TreeNode, WorldState } from "../api/types";
+import type { DagNode, ModuleInfo, ModulesConfig, NodeDetail, NodeState, RoutingMode, Session, TreeNode, WorldState } from "../api/types";
 
 export const ENTITY = "e-julien";
 
@@ -84,5 +84,35 @@ export function mockBackend(delays: Record<string, number> = {}) {
                has_pending: nodes.some((n) => n.actions_locked), nodes };
     }),
     listSessions: vi.spyOn(api, "listSessions").mockResolvedValue([]),
+    getModules: vi.spyOn(api, "getModules").mockResolvedValue(modulesConfig()),
+  };
+}
+
+/** Configuration du panneau de contrôle (MVP-01) : tous les modules actifs, routage de la matrice versionnée. */
+export function modulesConfig(overrides: { disabled?: string[]; pure?: boolean } = {}): ModulesConfig {
+  const disabled = new Set(overrides.disabled ?? []);
+  const llm = (slot: number) => ({ type: "local_llama_server", profile_id: `local_llama_server_slot_${slot}`, mode: "local" as const, slot });
+  const row = (module_id: string, label: string, optional: boolean, modes: RoutingMode[], primary: ModuleInfo["primary"]): ModuleInfo => ({
+    module_id, label, optional, enabled: !disabled.has(module_id), mode: primary.mode, available_modes: modes,
+    primary, fallback: null, overridden: disabled.has(module_id), breaker: null,
+  });
+  const modules = [
+    row("module_a_forge", "A — Forgeur d'entités", false, ["local", "cloud", "manual"],
+        { type: "sota_manual_export", profile_id: "sota_manual_export_openai_web_ui", mode: "manual" }),
+    row("module_b_sublimator", "B — Sublimateur", true, ["local", "cloud"], llm(0)),
+    { ...row("module_c_narrator", "C — Narrateur", false, ["local", "cloud"], llm(0)),
+      fallback: { type: "cloud_api", profile_id: "cloud_api_openrouter", mode: "cloud" as const, provider: "openrouter",
+                  model: "anthropic/claude-3-5-sonnet", api_key_configured: true } },
+    row("module_c_pacing", "C — Directeur de Tension", true, ["local", "cloud"], llm(1)),
+    row("module_d_critic", "D — Critic", true, ["local", "cloud"], llm(0)),
+    row("module_e_world_updater", "E — World Updater", true, ["local", "cloud"], llm(1)),
+    { ...row("module_f_tts", "F — TTS", true, ["local"],
+             { type: "local_cpu_onnx", profile_id: "local_cpu_onnx_kokoro-82m", mode: "local", engine: "kokoro-82m" }),
+      runtime: { engine_loaded: true } },
+    row("module_f_visuals", "F — Visuals", true, ["local"], { type: "local_comfyui", profile_id: "local_comfyui", mode: "local" }),
+  ];
+  return {
+    config_version: "abc123", pure_mode: overrides.pure ?? modules.filter((m) => m.optional).every((m) => !m.enabled),
+    modules, breakers: {}, cloud_defaults: { provider: "openrouter", model: "anthropic/claude-3-5-sonnet" },
   };
 }

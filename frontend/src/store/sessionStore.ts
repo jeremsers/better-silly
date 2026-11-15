@@ -5,6 +5,8 @@ import type {
   DagNode,
   JsonObject,
   MetaPin,
+  ModuleControlPatch,
+  ModulesConfig,
   MultiRollResult,
   NodeDetail,
   Session,
@@ -66,6 +68,8 @@ export interface SessionState {
   loadSessions(): Promise<void>;
   openSession(session: Session): Promise<void>;
   createSession(title: string): Promise<void>;
+  /** Session importée (MVP-02) : ajoutée à la liste et ouverte. */
+  addImportedSession(session: Session): Promise<void>;
   selectNode(nodeId: string, options?: { refreshTree?: boolean }): Promise<void>;
   /** Tour depuis le nœud actif, ou depuis `parentNodeId` (rejouer une saisie éditée). */
   submitTurn(userInput: string | null, parentNodeId?: string, sublimated?: string | null): Promise<void>;
@@ -87,6 +91,12 @@ export interface SessionState {
   setAutoNarrate(enabled: boolean): void;
   assetsVersion: number; // incrémenté après une forge : sprites et décors rechargés (MM-04)
   assetsChanged(): void;
+  /** Panneau de contrôle modulaire (MVP-01) ; null tant que non chargé (tout est alors supposé actif). */
+  modules: ModulesConfig | null;
+  modulesError: string | null;
+  loadModules(): Promise<void>;
+  updateModules(patch: Record<string, ModuleControlPatch>, reset?: boolean): Promise<void>;
+  resetBreakers(): Promise<void>;
 }
 
 const initialData = {
@@ -105,6 +115,8 @@ const initialData = {
   audio: null,
   autoNarrate: true,
   assetsVersion: 0,
+  modules: null,
+  modulesError: null,
 } satisfies Partial<SessionState>;
 
 function describe(error: unknown): string {
@@ -146,6 +158,11 @@ export function createSessionStore(api: Api = defaultApi) {
         session.root_node_id ? get().selectNode(session.root_node_id, { refreshTree: true }) : null,
         get().loadMetaPins(),
       ]);
+    },
+
+    async addImportedSession(session) {
+      set({ sessions: [session, ...get().sessions.filter((s) => s.id !== session.id)] });
+      await get().openSession(session);
     },
 
     async createSession(title) {
@@ -238,7 +255,7 @@ export function createSessionStore(api: Api = defaultApi) {
         const released = get().live?.tts === "released";
         await get().selectNode(committed, { refreshTree: true });
         set({ live: null });
-        if (released && get().autoNarrate) void get().playNodeAudio(committed);
+        if (released && get().autoNarrate && moduleEnabled(get(), "module_f_tts")) void get().playNodeAudio(committed);
       }
     },
 
@@ -339,6 +356,32 @@ export function createSessionStore(api: Api = defaultApi) {
       set({ assetsVersion: get().assetsVersion + 1 });
     },
 
+    async loadModules() {
+      try {
+        set({ modules: await api.getModules(), modulesError: null });
+      } catch (error) {
+        set({ modulesError: describe(error) });
+      }
+    },
+
+    async updateModules(patch, reset = false) {
+      try {
+        const modules = await api.patchModules(patch, reset);
+        set({ modules, modulesError: null });
+        if (!moduleEnabledIn(modules, "module_f_tts")) set({ audio: null }); // TTS coupé : lecture arrêtée
+      } catch (error) {
+        set({ modulesError: describe(error) });
+      }
+    },
+
+    async resetBreakers() {
+      try {
+        set({ modules: await api.resetBreakers(), modulesError: null });
+      } catch (error) {
+        set({ modulesError: describe(error) });
+      }
+    },
+
     async saveStateOverride(entitiesOverrides) {
       const nodeId = get().activeNodeId;
       if (!nodeId) return;
@@ -367,4 +410,15 @@ export function useSession<T>(selector: (state: SessionState) => T): T {
 export function resetSessionStore(): void {
   clearPendingTimer();
   sessionStore.setState(initialData);
+}
+
+function moduleEnabledIn(modules: ModulesConfig | null, moduleId: string): boolean {
+  if (!modules) return true;
+  const module = modules.modules.find((m) => m.module_id === moduleId);
+  return module ? module.enabled : false;
+}
+
+/** Module actif d'après le panneau de contrôle (MVP-01) ; configuration inconnue => actif. */
+export function moduleEnabled(state: Pick<SessionState, "modules">, moduleId: string): boolean {
+  return moduleEnabledIn(state.modules, moduleId);
 }

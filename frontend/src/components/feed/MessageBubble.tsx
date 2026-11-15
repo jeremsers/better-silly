@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { DagNode } from "../../api/types";
-import { useSession } from "../../store/sessionStore";
+import { moduleEnabled, useSession } from "../../store/sessionStore";
 import { playerText } from "../../utils/nodes";
 
 export function PlayerBubble({ text }: { text: string }) {
@@ -33,6 +33,7 @@ export function MessageBubble({ node, active }: MessageBubbleProps) {
   const submitTurn = useSession((s) => s.submitTurn);
   const pinFact = useSession((s) => s.pinFact);
   const playNodeAudio = useSession((s) => s.playNodeAudio);
+  const ttsEnabled = useSession((s) => moduleEnabled(s, "module_f_tts"));
   const article = useRef<HTMLElement>(null);
   const [pinned, setPinned] = useState(false);
   const busy = useSession((s) => s.live !== null && !s.live.error);
@@ -201,7 +202,7 @@ export function MessageBubble({ node, active }: MessageBubbleProps) {
           className={`mt-2 flex justify-end gap-1.5 ${active ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"}`}
           onClick={(e) => e.stopPropagation()}
         >
-          {editable && node.assistant_output && (
+          {editable && ttsEnabled && node.assistant_output && (
             <button type="button" className={action} aria-label="Écouter" title="Rejouer la narration (TTS CPU)"
                     onClick={() => void playNodeAudio(node.node_id)}>
               🔊

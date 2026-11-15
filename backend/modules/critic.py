@@ -44,7 +44,7 @@ class Critic:
 
     @property
     def enabled(self) -> bool:
-        return CRITIC_MODULE in self._config.routing_matrix.modules
+        return self._config.routing_matrix.is_enabled(CRITIC_MODULE)
 
     async def audit(self, prefix: PromptPrefix, turn_input: str | None, candidate: str, attempt: int) -> CriticAudit:
         prompt = await self._builder.assemble(prefix, Role.CRITIC, turn_input, candidate_output=candidate)

@@ -13,11 +13,13 @@ import httpx
 class ConnectorError(Exception):
     """Échec d'un provider. Toute ConnectorError déclenche la bascule vers le fallback."""
 
-    def __init__(self, code: str, message: str, status_code: int | None = None):
+    def __init__(self, code: str, message: str, status_code: int | None = None, connect_failure: bool = False):
         super().__init__(message)
         self.code = code
         self.message = message
         self.status_code = status_code
+        # Échec d'établissement de connexion (serveur arrêté) : arme le disjoncteur du routeur (MVP-01).
+        self.connect_failure = connect_failure
 
     def to_dict(self) -> dict[str, Any]:
         return {"code": self.code, "message": self.message, "status_code": self.status_code}
@@ -58,6 +60,8 @@ async def post_json(client: httpx.AsyncClient, url: str, body: dict[str, Any], t
     """POST JSON avec traduction homogène des erreurs transport/HTTP en ConnectorError."""
     try:
         response = await client.post(url, json=body, headers=headers, timeout=timeout_s)
+    except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+        raise ConnectorError("UNAVAILABLE", f"cannot connect to {url}: {exc}", connect_failure=True) from exc
     except httpx.TimeoutException as exc:
         raise ConnectorError("TIMEOUT", f"timeout after {timeout_s}s calling {url}") from exc
     except httpx.TransportError as exc:
@@ -89,6 +93,8 @@ async def stream_sse_json(client: httpx.AsyncClient, url: str, body: dict[str, A
                     yield json.loads(payload)
                 except ValueError as exc:
                     raise ConnectorError("BAD_RESPONSE", f"malformed SSE payload from {url}") from exc
+    except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+        raise ConnectorError("UNAVAILABLE", f"cannot connect to {url}: {exc}", connect_failure=True) from exc
     except httpx.TimeoutException as exc:
         raise ConnectorError("TIMEOUT", f"timeout after {timeout_s}s streaming {url}") from exc
     except httpx.TransportError as exc:

@@ -3,11 +3,12 @@ import { useSession } from "../../store/sessionStore";
 import { nodeLabel } from "../../utils/nodes";
 import { BranchDiffModal } from "./BranchDiffModal";
 import { MetaPinsPanel } from "./MetaPinsPanel";
+import { ModuleControlPanel } from "./ModuleControlPanel";
 import { PromptViewer } from "./PromptViewer";
 import { SidecarSummary } from "./SidecarSummary";
 import { StateEditor } from "./StateEditor";
 
-type Tab = "prompt" | "state" | "pins";
+type Tab = "prompt" | "state" | "pins" | "modules";
 
 export function XRayPanel() {
   const detail = useSession((s) => s.detail);
@@ -55,10 +56,13 @@ export function XRayPanel() {
           {tabButton("prompt", "Prompt")}
           {tabButton("state", "World State")}
           {tabButton("pins", `Méta-Pins (${pinCount})`)}
+          {tabButton("modules", "Modules")}
         </div>
       </header>
       <div role="tabpanel" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {tab === "pins" ? (
+        {tab === "modules" ? (
+          <ModuleControlPanel />
+        ) : tab === "pins" ? (
           <MetaPinsPanel />
         ) : !node ? null : tab === "prompt" ? (
           <PromptViewer prompt={node.xray_metadata.prompt} />

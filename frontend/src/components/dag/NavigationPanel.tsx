@@ -4,6 +4,7 @@ import { useSession } from "../../store/sessionStore";
 import { excerpt, nodeLabel, nodeSummary } from "../../utils/nodes";
 import { EntityEditorModal } from "../entities/EntityEditorModal";
 import { PromptPackageModal } from "../entities/PromptPackageModal";
+import { CampaignManagerModal } from "./CampaignManagerModal";
 import { DagTreeView } from "./DagTreeView";
 
 function toTreeNode(node: DagNode): TreeNode {
@@ -39,6 +40,7 @@ export function NavigationPanel() {
   const [title, setTitle] = useState("");
   const [editingEntities, setEditingEntities] = useState(false);
   const [handoff, setHandoff] = useState(false);
+  const [campaigns, setCampaigns] = useState(false);
 
   const nodes = useMemo(() => mergeNodes(tree, lineage, children), [tree, lineage, children]);
   const lineageIds = useMemo(() => new Set(lineage.map((n) => n.node_id)), [lineage]);
@@ -69,6 +71,14 @@ export function NavigationPanel() {
               className="rounded border border-line px-2 py-0.5 text-xs disabled:opacity-40"
             >
               Hand-off
+            </button>
+            <button
+              type="button"
+              onClick={() => setCampaigns(true)}
+              title="Exporter / importer une campagne complète (.zip)"
+              className="rounded border border-line px-2 py-0.5 text-xs"
+            >
+              💾 Campagnes
             </button>
           </span>
         </div>
@@ -133,6 +143,7 @@ export function NavigationPanel() {
           )}
         </section>
       )}
+      {campaigns && <CampaignManagerModal onClose={() => setCampaigns(false)} />}
     </div>
   );
 }

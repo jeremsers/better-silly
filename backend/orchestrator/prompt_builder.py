@@ -86,8 +86,11 @@ ROLE_INSTRUCTIONS = {
         'objet JSON : {"state_merge_patch": {…}, "agenda_deltas": [{"agenda_id": str, "progress_delta": float}], '
         '"scene_changed": bool, "new_scene_cue": str | null, "episodic_summary": str | null, "importance": 0.0-1.0}. '
         "Le patch suit RFC 7396 et s'applique au World State du Bloc 2 : dictionnaires clé-valeur uniquement "
-        "(jamais de tableaux), null supprime une clé, n'écris que ce qui change. `episodic_summary` résume en "
-        "une phrase factuelle ce qui mérite d'être mémorisé."
+        "(jamais de tableaux), null supprime une clé, n'écris que ce qui change. `scene_changed` n'est vrai que si "
+        "l'action quitte le lieu courant (ou si le décor change radicalement) — un rebondissement dans le même lieu "
+        "ne change pas la scène ; `new_scene_cue` est alors un court libellé de décor réutilisable, lieu puis "
+        "moment, 2 à 6 mots (ex. « Boutique de Julien, nuit »), sans verbe ni action ; sinon null. "
+        "`episodic_summary` résume en une phrase factuelle ce qui mérite d'être mémorisé."
     ),
     Role.PACING: (
         "Tu es le Directeur de Tension. À partir des métriques de rythme (Bloc 5) et du dernier tour (Bloc 7), "

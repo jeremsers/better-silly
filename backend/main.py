@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from backend import __version__
-from backend.api import assets, audio, dag_tools, entities, modules, nodes, sessions, turns
+from backend.api import assets, audio, backup, config as config_api, dag_tools, entities, modules, nodes, sessions, turns
 from backend.config import ConfigError, ConfigManager, Settings
 from backend.connectors.cloud_openai import CloudOpenAIConnector
 from backend.connectors.llama_cpp import LlamaCppConnector
@@ -59,7 +59,10 @@ def _init_memory(settings: Settings) -> MemoryStore | None:
 
 
 def _init_tts(manager: ConfigManager) -> TtsEngine | None:
-    """TTS CPU (Kokoro). Modèle absent ou module_f_tts désactivé => TTS désactivé, le récit continue."""
+    """TTS CPU (Kokoro). Modèle absent => TTS indisponible, le récit continue.
+
+    Le moteur est chargé même si `module_f_tts` est coupé : l'interrupteur (MVP-01) se rallume à chaud.
+    """
     settings = manager.settings
     if "module_f_tts" not in manager.routing_matrix.modules:
         logger.warning("module_f_tts absent from routing matrix — TTS disabled")
@@ -109,7 +112,13 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
             app.state.db, app.state.router, app.state.prompt_builder, manager, locks, app.state.sidecar
         )
         # MM-04 : cycle de vie de llama-server et Asset Factory (ComfyUI)
-        lifecycle = ProcessLifecycleManager(settings, http_client, on_ready=llama.reset_template)
+        router = app.state.router
+
+        def on_llama_ready() -> None:  # relance : template de chat oublié, disjoncteur local réarmé
+            llama.reset_template()
+            router.breakers.reset("local_llama_server")
+
+        lifecycle = ProcessLifecycleManager(settings, http_client, on_ready=on_llama_ready)
         db = app.state.db
         app.state.forge = AssetForge(
             lifecycle, ComfyBridge(http_client, settings), AssetStore(manager.settings.assets_dir),
@@ -137,7 +146,7 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
             await http_client.aclose()
 
     app = FastAPI(title="Narrative Orchestrator", version=__version__, lifespan=lifespan)
-    for api in (sessions, assets, audio, dag_tools, entities, modules, nodes, turns):
+    for api in (sessions, assets, audio, backup, config_api, dag_tools, entities, modules, nodes, turns):
         app.include_router(api.router)
 
     @app.exception_handler(PromptBudgetError)
@@ -163,6 +172,7 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
             "config_version": manager.version,
             "config_loaded_at": manager.snapshot.loaded_at.isoformat(),
             "modules": sorted(manager.routing_matrix.modules),
+            "modules_enabled": sorted(m for m, r in manager.routing_matrix.modules.items() if r.enabled),
             "rag_memory": "enabled" if request.app.state.memory is not None else "disabled",
             "tts": "enabled" if request.app.state.tts is not None else "disabled",
             "llama_process": request.app.state.forge.lifecycle.status(),

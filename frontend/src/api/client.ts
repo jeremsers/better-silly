@@ -1,5 +1,6 @@
 import type {
   AudioSegment,
+  CampaignImport,
   DagNode,
   Entity,
   EntityInput,
@@ -8,6 +9,8 @@ import type {
   ForgeStatus,
   JsonObject,
   MetaPin,
+  ModuleControlPatch,
+  ModulesConfig,
   MultiRollResult,
   NodeDetail,
   NodeDiff,
@@ -131,6 +134,23 @@ export const api = {
   /** Déclenche le rendu serveur (à la demande) d'un segment à venir ; le WAV obtenu reste en cache HTTP/disque. */
   prefetchAudio: (segment: AudioSegment) =>
     fetch(`${BASE}${segment.url}`).then((r) => r.ok, () => false),
+  /** Archive .zip de la session (MVP-02) ; le nom de fichier vient de Content-Disposition. */
+  async exportSession(sessionId: string): Promise<{ blob: Blob; filename: string }> {
+    const response = await fetch(`${BASE}/sessions/${sessionId}/export`);
+    if (!response.ok) {
+      const body = response.headers.get("content-type")?.includes("json") ? await response.json() : null;
+      throw new ApiError(response.status, body);
+    }
+    const disposition = response.headers.get("content-disposition") ?? "";
+    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `campagne_${sessionId.slice(0, 8)}.zip`;
+    return { blob: await response.blob(), filename };
+  },
+  importSession: (archive: Blob) =>
+    request<CampaignImport>("/sessions/import", { method: "POST", body: archive, headers: { "Content-Type": "application/zip" } }),
+  getModules: () => request<ModulesConfig>("/config/modules"),
+  patchModules: (modules: Record<string, ModuleControlPatch>, reset = false) =>
+    request<ModulesConfig>("/config/modules", { method: "PATCH", body: JSON.stringify({ modules, reset }) }),
+  resetBreakers: () => request<ModulesConfig>("/config/breakers/reset", { method: "POST" }),
   stateOverride: (nodeId: string, entitiesOverrides: JsonObject) =>
     request<NodeDetail>(`/nodes/${nodeId}/state-override`, {
       method: "POST",

@@ -257,3 +257,65 @@ export interface ForgeStatus {
   running: boolean;
   expressions: string[];
 }
+
+/** Panneau de contrôle modulaire (MVP-01, GET/PATCH /config/modules). */
+export type RoutingMode = "local" | "cloud" | "manual";
+export type CloudProvider = "openai" | "openrouter" | "anthropic" | "gemini";
+
+export interface ModuleProfile {
+  type: string;
+  profile_id: string;
+  mode: RoutingMode;
+  slot?: number | null;
+  provider?: string;
+  model?: string;
+  engine?: string;
+  temperature?: number;
+  gbnf_grammar?: string | null;
+  api_key_configured?: boolean;
+}
+
+export interface BreakerState {
+  state: "open" | "half_open";
+  failures: number;
+  retry_in_s: number;
+  last_error: JsonObject;
+}
+
+export interface ModuleInfo {
+  module_id: string;
+  label: string;
+  optional: boolean;
+  enabled: boolean;
+  mode: RoutingMode;
+  available_modes: RoutingMode[];
+  primary: ModuleProfile;
+  fallback: ModuleProfile | null;
+  overridden: boolean;
+  breaker: BreakerState | null;
+  runtime?: { engine_loaded: boolean };
+}
+
+export interface ModulesConfig {
+  config_version: string;
+  pure_mode: boolean;
+  modules: ModuleInfo[];
+  breakers: Record<string, BreakerState>;
+  cloud_defaults: { provider: CloudProvider; model: string };
+}
+
+export interface ModuleControlPatch {
+  enabled?: boolean;
+  mode?: RoutingMode | null;
+  cloud?: { provider: CloudProvider; model: string } | null;
+}
+
+/** Import de campagne (MVP-02, POST /sessions/import). */
+export interface CampaignImport {
+  session: Session;
+  renamed_from: string | null;
+  source_session_id: string;
+  source_app_version: string;
+  counts: { entities: number; nodes: number; node_states: number; meta_pins: number; memories: number; assets: number };
+  id_map: Record<string, string>;
+}

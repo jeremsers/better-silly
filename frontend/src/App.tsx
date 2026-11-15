@@ -7,11 +7,13 @@ import { useSession } from "./store/sessionStore";
 
 export default function App() {
   const loadSessions = useSession((s) => s.loadSessions);
+  const loadModules = useSession((s) => s.loadModules);
   const error = useSession((s) => s.error);
 
   useEffect(() => {
     loadSessions().catch(() => undefined);
-  }, [loadSessions]);
+    void loadModules(); // interrupteurs MVP-01 : Stage, TTS et Sublimateur s'y conforment
+  }, [loadSessions, loadModules]);
 
   return (
     <>

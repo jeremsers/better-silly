@@ -739,9 +739,9 @@ des balises scéniques.
 
 | ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
 |---|---|---|---|
-| MVP-01 | Panneau de Contrôle Modulaire Global | Interrupteurs (toggles) à chaud pour chaque module (B, C, D, E, F) et choix du provider (Local vs Cloud) dans l'Inspecteur X-Ray. | [ ] À faire |
-| MVP-02 | Export/Import de Campagne | Exportation et restauration complète de sessions (`.sqlite` + dossier `assets/` + index LanceDB) et gestion des profils de configuration. | [ ] À faire |
-| MVP-03 | Tests E2E & Profilage VRAM | Banc d'essai sur 50+ tours continus validant le zéro-spillover VRAM avec multiplexage de slots et bascules Pause & Forge. | [ ] À faire |
+| MVP-01 | Panneau de Contrôle Modulaire Global | Interrupteurs (toggles) à chaud pour chaque module (B, C, D, E, F) et choix du provider (Local vs Cloud) dans l'Inspecteur X-Ray. | [x] Terminé |
+| MVP-02 | Export/Import de Campagne | Exportation et restauration complète de sessions (`.sqlite` + dossier `assets/` + index LanceDB) et gestion des profils de configuration. | [x] Terminé |
+| MVP-03 | Tests E2E & Profilage VRAM | Banc d'essai sur 50+ tours continus validant le zéro-spillover VRAM avec multiplexage de slots et bascules Pause & Forge. | [x] Terminé |
 
 ### 8.7 Jalon M6 — Post-MVP & Extensions Immersives (Backlog Futur v1.1+)
 
@@ -1121,6 +1121,28 @@ des balises scéniques.
 - **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
   - Passage du test : `test_hot_toggle_all_modules_off_runs_cleanly`.
 
+> **Note d'implémentation (M5, à acter en Gate M5).**
+> - **API** : `GET /config/modules` renvoie, par module, `enabled`, `mode` (`local` | `cloud` | `manual`),
+>   `available_modes`, profils `primary` / `fallback` effectifs, `overridden`, état du disjoncteur, ainsi que
+>   `pure_mode` et `config_version`. `PATCH /config/modules` accepte
+>   `{"modules": {id: {"enabled"?, "mode"?, "cloud"?: {"provider", "model"}}}, "reset"?: bool}` (404
+>   `UNKNOWN_MODULE`, 422 `MODULE_NOT_TOGGLEABLE` pour le Narrateur et le Forgeur, 422 `MODE_NOT_AVAILABLE`,
+>   rejet atomique). `POST /config/breakers/reset` réarme les disjoncteurs.
+> - **Persistance** : les surcharges sont écrites dans `MODULE_CONTROLS_PATH` (`data/module_controls.json`), hors de
+>   la matrice versionnée ; elles survivent au hot-reload de `routing_matrix.json` et au redémarrage. La matrice
+>   effective = matrice versionnée + surcharges ; `ModuleRoute.enabled` (défaut `true`) est aussi accepté dans le
+>   fichier. Bascule de mode : le profil choisi passe en primaire, l'ancien primaire LLM devient le fallback.
+> - **F-Visuals** : nouveau module `module_f_visuals` (profil `local_comfyui`), coupé => `POST /system/pause-and-forge`
+>   en 503 `VISUALS_DISABLED` et Stage masqué. F-TTS coupé => routes audio en 503 `TTS_DISABLED` (moteur absent :
+>   `TTS_UNAVAILABLE`).
+> - **Mode pur** : World Updater et Directeur de Tension coupés => aucun Sidecar ; le nœud et son état T-1
+>   (`carry_over`, scène comprise) sont écrits dans la même transaction, `committed` d'emblée (Fork / Multi-Roll
+>   immédiatement libres). C-Pacing coupé seul : métriques suivies, aucune consigne injectée.
+> - **Disjoncteur** : par endpoint (`local_llama_server` commun aux deux slots, `cloud_api_{provider}`), ouvert au
+>   premier échec de *connexion* (`connect_failure`), `ROUTER_BREAKER_COOLDOWN_S = 15` ; profil sauté en 0 ms
+>   (`CIRCUIT_OPEN`), un appel d'essai à l'échéance ; réarmé à chaque relance de llama-server par le
+>   `ProcessLifecycleManager`.
+
 #### MVP-02 — Gestionnaire de Sauvegardes & Export de Campagne
 
 - **Jalon & Version cible** : M5 (v1.0.0-MVP) | **Dépendances amont** : CORE-02, CORE-04.
@@ -1133,6 +1155,27 @@ des balises scéniques.
     d'une version de schéma incompatible.
 - **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
   - Passage du test : `test_campaign_export_and_reimport_roundtrip`.
+
+> **Note d'implémentation (M5, à acter en Gate M5).**
+> - **Archive** (`better-silly-campaign`, `format_version 1`) : `manifest.json` (version de l'application,
+>   `schema_version` = `PRAGMA user_version`, session, décomptes, `embedding: {model: bge-m3, dim: 1024}`, SHA-256 et
+>   taille de chaque fichier), `session.sqlite` (base isolée : même DDL, triggers et user_version, mode `DELETE`),
+>   `memories.arrow` (souvenirs `episodic_memories` de la session, vecteurs compris, Arrow IPC) et `assets/…`
+>   (contenu de `{ASSETS_DIR}/{session_id}/`).
+> - **Export** : `GET /sessions/{id}/export` (`application/zip`, `Content-Disposition`) ; 409 `SIDECAR_PENDING`
+>   tant qu'un nœud de la session est `pending`.
+> - **Import** : `POST /sessions/import`, archive en corps brut `application/zip` (aucune dépendance multipart).
+>   Validation intégrale avant toute écriture : zip lisible et CRC (400 `ARCHIVE_CORRUPT`), chemins sûrs (400
+>   `UNSAFE_PATH`), manifeste (400 `MANIFEST_MISSING`, 422 `MANIFEST_INVALID`), format / schéma / dimension
+>   d'embedding (422 `UNSUPPORTED_FORMAT` / `SCHEMA_INCOMPATIBLE` / `EMBEDDING_INCOMPATIBLE`), fichiers en trop ou
+>   manquants et empreintes (400 `ARCHIVE_TAMPERED` / `ARCHIVE_INCOMPLETE` / `CHECKSUM_MISMATCH`), `integrity_check`
+>   SQLite et invariants du DAG (racine unique, parents présents, aucun nœud `pending`, 1:1 `node_states`, décomptes
+>   = manifeste : 422 `ARCHIVE_INCONSISTENT`). Les schémas plus anciens sont migrés (ALTER additifs).
+> - **Réallocation** : **tous** les UUID de la session (session, nœuds, entités, méta-pins, souvenirs) sont
+>   réalloués à chaque import, par substitution exacte dans toutes les colonnes (identifiants, JSON d'état, X-Ray,
+>   manifestes de sprites) et dans les chemins / index d'assets ; une archive est donc réimportable sans conflit.
+>   Titre homonyme => suffixe ` (import N)`. Écritures dans l'ordre assets → LanceDB → transaction SQLite, avec
+>   annulation complète en cas d'échec. Réponse 201 : session, décomptes et table `id_map` ancien → nouveau.
 
 #### MVP-03 — Tests d'Intégration E2E & Profilage VRAM
 

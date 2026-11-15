@@ -27,6 +27,8 @@ def config_env(tmp_path: Path) -> Path:
                 f"BGE_M3_MODEL_DIR={(tmp_path / 'no-model').as_posix()}",  # RAG désactivé sauf test dédié
                 f"TTS_MODEL_PATH={(tmp_path / 'no-model' / 'kokoro.onnx').as_posix()}",  # TTS désactivé sauf test dédié
                 f"TTS_CACHE_DIR={(tmp_path / 'tts_cache').as_posix()}",
+                f"MODULE_CONTROLS_PATH={(tmp_path / 'module_controls.json').as_posix()}",
+                f"ASSETS_DIR={(tmp_path / 'assets').as_posix()}",
                 "LLAMA_SERVER_URL=http://llama.test:8080",
                 "LLAMA_CHAT_TEMPLATE=false",  # prompts bruts dans les tests (template testé à part)
                 "HTTP_TIMEOUT_S=2",

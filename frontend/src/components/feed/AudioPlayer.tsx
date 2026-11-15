@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { api } from "../../api/client";
-import { useSession } from "../../store/sessionStore";
+import { moduleEnabled, useSession } from "../../store/sessionStore";
 
 /**
  * Lecteur TTS intégré au fil (MM-02) : enchaîne les segments d'un nœud (rendus à la demande, le suivant
@@ -14,6 +14,7 @@ export function AudioPlayer() {
   const setAudioPlaying = useSession((s) => s.setAudioPlaying);
   const stopAudio = useSession((s) => s.stopAudio);
   const setAutoNarrate = useSession((s) => s.setAutoNarrate);
+  const ttsEnabled = useSession((s) => moduleEnabled(s, "module_f_tts"));
   const element = useRef<HTMLAudioElement>(null);
   const segment = audio?.segments[audio.index];
 
@@ -36,6 +37,7 @@ export function AudioPlayer() {
     void api.prefetchAudio(next);
   }, [next]);
 
+  if (!ttsEnabled) return null; // F-TTS coupé (MVP-01)
   return (
     <div data-testid="audio-player" className="flex shrink-0 items-center gap-2 border-t border-line bg-panel px-3 py-1.5 text-xs">
       <audio ref={element} onEnded={audioEnded} preload="auto" />

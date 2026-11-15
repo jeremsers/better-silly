@@ -28,6 +28,9 @@ _DIALOGUE_LINE = re.compile(r"^(?P<char>[^:«»\n]{1,48}) : « (?P<text>.+) »$"
 _render_locks: dict[str, asyncio.Lock] = {}  # un même segment n'est jamais rendu deux fois en parallèle
 
 
+TTS_MODULE = "module_f_tts"
+
+
 def tts_policy(node: Node) -> str:
     """`released` | `withheld` — miroir serveur du signal émis pendant le tour (MOD-D1)."""
     critic = node.xray_metadata.get("critic") or {}
@@ -65,8 +68,10 @@ class PlannedSegment:
 
 def _engine(request: Request) -> TtsEngine:
     engine: TtsEngine | None = request.app.state.tts
+    if not request.app.state.config.routing_matrix.is_enabled(TTS_MODULE):
+        raise HTTPException(503, detail={"code": "TTS_DISABLED", "message": "module_f_tts is switched off"})
     if engine is None:
-        raise HTTPException(503, detail={"code": "TTS_DISABLED", "message": "TTS engine not loaded (module_f_tts)"})
+        raise HTTPException(503, detail={"code": "TTS_UNAVAILABLE", "message": "TTS engine not loaded (Kokoro model)"})
     return engine
 
 

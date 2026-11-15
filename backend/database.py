@@ -13,7 +13,7 @@ import json
 import sqlite3
 import uuid
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -45,6 +45,18 @@ MIGRATIONS: dict[int, tuple[str, str, str]] = {
         " CHECK (json_valid(sidecar_metadata_json))"),
     # v3 (MOD-A1) : suppression logique des entités engagées dans des nœuds passés.
     3: ("entities", "deleted_at", "ALTER TABLE entities ADD COLUMN deleted_at TIMESTAMP"),
+}
+
+# Export / import de campagne (MVP-02) : colonnes explicites, indépendantes de l'ordre physique
+# (les colonnes ajoutées par migration ALTER TABLE sont en fin de table sur les bases anciennes).
+SNAPSHOT_COLUMNS: dict[str, tuple[str, ...]] = {
+    "sessions": ("id", "title", "root_node_id", "created_at", "routing_config_json"),
+    "entities": ("id", "session_id", "name", "invariants_json", "initial_state_json", "initial_agendas_json",
+                 "sprite_manifest_json", "deleted_at"),
+    "nodes": ("node_id", "session_id", "parent_id", "node_type", "sidecar_status", "branch_label", "user_raw_input",
+              "user_sublimated_text", "assistant_output", "xray_metadata_json", "created_at"),
+    "node_states": ("node_id", "world_state_json", "npc_agendas_json", "committed_at", "sidecar_metadata_json"),
+    "meta_pins": ("id", "session_id", "source_node_id", "extracted_fact", "is_active_in_prompt"),
 }
 
 # Caractères lus pour construire l'extrait de 80 caractères (marge pour la normalisation des espaces).
@@ -281,6 +293,23 @@ class Database:
                     conn.execute(statement)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         return self
+
+    # ------------------------------------------------- export / import (MVP-02)
+    def export_session_rows(self, session_id: str) -> dict[str, list[dict[str, Any]]]:
+        """Lignes brutes d'une session (toutes tables), dans un ordre réinsérable (parents avant enfants)."""
+        with self.connection() as conn:
+            self._get_session(conn, session_id)  # 404 si inconnue
+            return _snapshot_rows(conn, session_id)
+
+    def import_session_rows(self, snapshot: dict[str, list[dict[str, Any]]]) -> Session:
+        """Réinsère une session complète en une transaction (statuts et horodatages d'origine conservés)."""
+        with self.transaction() as conn:
+            _insert_snapshot(conn, snapshot)
+            return self._get_session(conn, snapshot["sessions"][0]["id"])
+
+    def session_titles(self) -> set[str]:
+        with self.connection() as conn:
+            return {row[0] for row in conn.execute("SELECT title FROM sessions")}
 
     def journal_mode(self) -> str:
         with self.connection() as conn:
@@ -688,3 +717,143 @@ def _row_to_entity(row: sqlite3.Row) -> Entity:
 def _row_to_meta_pin(row: sqlite3.Row) -> MetaPin:
     return MetaPin(id=row["id"], session_id=row["session_id"], source_node_id=row["source_node_id"],
                    extracted_fact=row["extracted_fact"], is_active_in_prompt=bool(row["is_active_in_prompt"]))
+
+
+# --------------------------------------------------------------------------- #
+# Snapshots de session (MVP-02)
+# --------------------------------------------------------------------------- #
+class SnapshotError(DatabaseError):
+    """Instantané de session incohérent (archive altérée) : DAG cassé, état manquant, références orphelines."""
+
+
+def _rows(conn: sqlite3.Connection, table: str, where: str, params: tuple[Any, ...]) -> list[dict[str, Any]]:
+    columns = SNAPSHOT_COLUMNS[table]
+    query = f"SELECT {', '.join(columns)} FROM {table} WHERE {where}"
+    return [dict(zip(columns, row)) for row in conn.execute(query, params)]
+
+
+def topological_nodes(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ordre parent → enfants (BFS depuis l'unique racine) ; lève SnapshotError si le DAG est cassé."""
+    by_id = {n["node_id"]: n for n in nodes}
+    if len(by_id) != len(nodes):
+        raise SnapshotError("duplicate node ids")
+    roots = [n for n in nodes if n["parent_id"] is None]
+    if len(roots) != 1:
+        raise SnapshotError(f"expected exactly one root node, found {len(roots)}")
+    children: dict[str, list[dict[str, Any]]] = {}
+    for node in nodes:
+        if node["parent_id"] is not None:
+            if node["parent_id"] not in by_id:
+                raise SnapshotError(f"node {node['node_id']} references a missing parent")
+            children.setdefault(node["parent_id"], []).append(node)
+    ordered, frontier = [], roots
+    while frontier:
+        ordered.extend(frontier)
+        frontier = [c for n in frontier for c in sorted(children.get(n["node_id"], []),
+                                                         key=lambda x: (x["created_at"] or "", x["node_id"]))]
+    if len(ordered) != len(nodes):
+        raise SnapshotError("nodes unreachable from the root (cycle or detached branch)")
+    return ordered
+
+
+def _snapshot_rows(conn: sqlite3.Connection, session_id: str) -> dict[str, list[dict[str, Any]]]:
+    nodes = _rows(conn, "nodes", "session_id = ?", (session_id,))
+    ordered = topological_nodes(nodes) if nodes else []
+    rank = {n["node_id"]: i for i, n in enumerate(ordered)}
+    states = _rows(conn, "node_states", "node_id IN (SELECT node_id FROM nodes WHERE session_id = ?)", (session_id,))
+    return {  # ordre déterministe : export reproductible, comparaison exacte après réimport
+        "sessions": _rows(conn, "sessions", "id = ?", (session_id,)),
+        "entities": _rows(conn, "entities", "session_id = ? ORDER BY rowid", (session_id,)),
+        "nodes": ordered,
+        "node_states": sorted(states, key=lambda s: rank[s["node_id"]]),
+        "meta_pins": _rows(conn, "meta_pins", "session_id = ? ORDER BY rowid", (session_id,)),
+    }
+
+
+def validate_snapshot(snapshot: dict[str, list[dict[str, Any]]]) -> None:
+    """Invariants relationnels d'une session exportée, vérifiés avant toute écriture."""
+    if len(snapshot.get("sessions", [])) != 1:
+        raise SnapshotError("a campaign archive must contain exactly one session")
+    session = snapshot["sessions"][0]
+    session_id = session["id"]
+    ordered = topological_nodes(snapshot["nodes"])
+    if ordered[0]["node_id"] != session["root_node_id"]:
+        raise SnapshotError("session root_node_id does not match the DAG root")
+    node_ids = {n["node_id"] for n in snapshot["nodes"]}
+    state_ids = [s["node_id"] for s in snapshot["node_states"]]
+    if len(set(state_ids)) != len(state_ids) or not set(state_ids) <= node_ids:
+        raise SnapshotError("node_states rows must be unique and reference session nodes")
+    for node in snapshot["nodes"]:
+        if node["session_id"] != session_id:
+            raise SnapshotError(f"node {node['node_id']} belongs to another session")
+        if node["sidecar_status"] != "pending" and node["node_id"] not in state_ids:
+            raise SnapshotError(f"node {node['node_id']} is {node['sidecar_status']} but has no node_states row")
+        if node["sidecar_status"] == "pending":
+            raise SnapshotError(f"node {node['node_id']} is still pending (sidecar not committed)")
+    for table in ("entities", "meta_pins"):
+        if any(row["session_id"] != session_id for row in snapshot[table]):
+            raise SnapshotError(f"{table} rows belong to another session")
+    if any(pin["source_node_id"] not in node_ids for pin in snapshot["meta_pins"]):
+        raise SnapshotError("meta_pins reference nodes outside the session")
+    for table, rows in snapshot.items():
+        for row in rows:
+            for column, value in row.items():
+                if column.endswith("_json") and value is not None:
+                    try:
+                        json.loads(value)
+                    except (TypeError, ValueError) as exc:
+                        raise SnapshotError(f"{table}.{column} is not valid JSON") from exc
+
+
+def _insert_snapshot(conn: sqlite3.Connection, snapshot: dict[str, list[dict[str, Any]]]) -> None:
+    validate_snapshot(snapshot)
+
+    def insert(table: str, rows: list[dict[str, Any]], **forced: Any) -> None:
+        columns = SNAPSHOT_COLUMNS[table]
+        conn.executemany(
+            f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
+            [tuple(forced.get(c, row.get(c)) for c in columns) for row in rows],
+        )
+
+    session = snapshot["sessions"][0]
+    insert("sessions", [session], root_node_id=None)  # posée après la racine (trigger de verrouillage)
+    insert("entities", snapshot["entities"])
+    insert("nodes", topological_nodes(snapshot["nodes"]))
+    insert("node_states", snapshot["node_states"])
+    insert("meta_pins", snapshot["meta_pins"])
+    conn.execute("UPDATE sessions SET root_node_id = ? WHERE id = ?", (session["root_node_id"], session["id"]))
+
+
+def write_snapshot_db(path: Path, snapshot: dict[str, list[dict[str, Any]]]) -> None:
+    """Base SQLite isolée (même DDL, triggers et user_version) ne contenant que la session exportée."""
+    database = Database(path).initialize()
+    with database.transaction() as conn:
+        _insert_snapshot(conn, snapshot)
+    with database.connection() as conn:
+        conn.execute("PRAGMA journal_mode = DELETE")  # fichier autonome, sans -wal / -shm
+
+
+def read_snapshot_db(path: Path) -> tuple[int, dict[str, list[dict[str, Any]]]]:
+    """(user_version d'origine, lignes) d'une base exportée ; migrée en place (ALTER additifs) si plus ancienne."""
+    try:
+        with closing(sqlite3.connect(path)) as conn:  # fermeture explicite (fichier temporaire supprimé ensuite)
+            if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise SnapshotError("SQLite integrity_check failed")
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+    except sqlite3.DatabaseError as exc:
+        raise SnapshotError(f"unreadable SQLite export: {exc}") from exc
+    if version > SCHEMA_VERSION:
+        return version, {}
+    try:
+        database = Database(path).initialize()
+    except sqlite3.DatabaseError as exc:
+        raise SnapshotError(f"unreadable SQLite export: {exc}") from exc
+    with database.connection() as conn:
+        sessions = [row[0] for row in conn.execute("SELECT id FROM sessions")]
+        if len(sessions) != 1:
+            raise SnapshotError(f"expected one session in the export, found {len(sessions)}")
+        nodes = _rows(conn, "nodes", "session_id = ?", (sessions[0],))
+        snapshot = _snapshot_rows(conn, sessions[0]) if nodes else {}
+        if not nodes:
+            raise SnapshotError("the exported session has no nodes")
+    return version, snapshot

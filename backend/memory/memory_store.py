@@ -106,6 +106,31 @@ def _sql_in(values: Sequence[str]) -> str:
     return ", ".join("'" + v.replace("'", "''") + "'" for v in values)
 
 
+def open_table(db_path: Path | str):
+    """Table `episodic_memories` sans embedder (export / import de vecteurs déjà calculés)."""
+    return lancedb.connect(str(db_path)).create_table(TABLE_NAME, schema=SCHEMA, exist_ok=True)
+
+
+def export_session_rows(table, session_id: str) -> pa.Table:
+    """Souvenirs d'une session (vecteurs compris), tous nœuds confondus (MVP-02)."""
+    session_filter = f"session_id = {_sql_in([session_id])}"
+    count = table.count_rows(session_filter)
+    if count == 0:
+        return SCHEMA.empty_table()
+    rows = table.search().where(session_filter).limit(count).to_arrow()
+    return rows.select(SCHEMA.names).cast(SCHEMA)
+
+
+def import_rows(table, rows: pa.Table) -> int:
+    if rows.num_rows:
+        table.add(rows.select(SCHEMA.names).cast(SCHEMA))
+    return rows.num_rows
+
+
+def delete_session_rows(table, session_id: str) -> None:
+    table.delete(f"session_id = {_sql_in([session_id])}")
+
+
 class MemoryStore:
     def __init__(self, db_path: Path | str, embedder: Embedder):
         if embedder.dim != EMBEDDING_DIM:

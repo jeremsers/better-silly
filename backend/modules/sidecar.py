@@ -26,7 +26,7 @@ from backend.modules.world_updater import (
     apply_world_update,
 )
 from backend.orchestrator.prompt_builder import PromptBuilder
-from backend.orchestrator.turn_pipeline import TurnLocks
+from backend.orchestrator.turn_pipeline import TurnLocks, carried_scene
 from backend.router.provider_router import ProviderRouter
 
 logger = logging.getLogger("orchestrator.sidecar")
@@ -47,6 +47,11 @@ class SidecarRunner:
         self.updater = WorldStateUpdater(router, builder)
         self.pacing = PacingController(router, builder, config)
         self._tasks: set[asyncio.Task] = set()
+
+    @property
+    def needed(self) -> bool:
+        """Faux si le World Updater et le Directeur de Tension sont coupés : l'état T-1 est reporté sans tâche."""
+        return self._config.routing_matrix.is_enabled(WORLD_UPDATER_MODULE) or self.pacing.enabled
 
     # ------------------------------------------------------------ ordonnancement
     def schedule(self, node_id: str) -> asyncio.Task:
@@ -98,11 +103,19 @@ class SidecarRunner:
         parent_state = self._db.get_node_state(node.parent_id)
         assert parent_state is not None
 
-        if WORLD_UPDATER_MODULE not in self._config.routing_matrix.modules:
-            return self._db.commit_node_state(node_id, parent_state.world_state, parent_state.npc_agendas, {
-                "mode": "carry_over", "reason": f"{WORLD_UPDATER_MODULE} absent de la matrice de routage",
-                **_carried_scene(parent_state.sidecar_metadata),
-            })
+        if not self._config.routing_matrix.is_enabled(WORLD_UPDATER_MODULE):
+            metadata: dict[str, Any] = {
+                "mode": "carry_over", "reason": f"{WORLD_UPDATER_MODULE} désactivé ou absent de la matrice",
+                **carried_scene(parent_state.sidecar_metadata),
+            }
+            if self.pacing.enabled:  # le Directeur de Tension reste actif sans World Updater
+                turn_input = node.user_sublimated_text or node.user_raw_input
+                previous = parent_state.sidecar_metadata.get("pacing", {}).get("metrics", {})
+                metrics = self.pacing.measure(previous, False, 0)
+                prefix = await self._builder.build_prefix(node.parent_id, turn_input)
+                metadata["pacing"] = await self.pacing.plan(prefix, turn_input, node.assistant_output, metrics)
+                metadata["duration_ms"] = _ms(start)
+            return self._db.commit_node_state(node_id, parent_state.world_state, parent_state.npc_agendas, metadata)
 
         turn_input = node.user_sublimated_text or node.user_raw_input
         # Même préfixe (Blocs 1-4) que le tour : nœud parent T-1 + même requête RAG.
@@ -160,7 +173,7 @@ class SidecarRunner:
             parent = self._db.get_node_state(parent_id) if parent_id else None
         except Exception:  # noqa: BLE001 — métadonnée d'affichage, jamais bloquante
             return {}
-        return _carried_scene(parent.sidecar_metadata) if parent else {}
+        return carried_scene(parent.sidecar_metadata) if parent else {}
 
     def _fail(self, node_id: str, error: dict[str, Any], extra: dict[str, Any] | None = None,
               start: float | None = None) -> NodeState | None:
@@ -172,11 +185,6 @@ class SidecarRunner:
             return self._db.fail_node_state(node_id, metadata)
         except InvalidStateTransitionError:
             return self._db.get_node_state(node_id)  # déjà finalisé (course improbable)
-
-
-def _carried_scene(parent_metadata: dict[str, Any]) -> dict[str, Any]:
-    scene = parent_metadata.get("scene")
-    return {"scene": scene} if scene else {}
 
 
 def _next_scene(parent_metadata: dict[str, Any], update, node_id: str) -> dict[str, Any] | None:

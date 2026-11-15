@@ -27,6 +27,7 @@ from backend.orchestrator.turn_pipeline import (
     TurnPipeline,
     TurnRequest,
     busy_code,
+    carried_scene,
 )
 
 router = APIRouter(tags=["turns"])
@@ -77,6 +78,7 @@ def fork_node(node_id: str, payload: ForkRequest, request: Request) -> dict[str,
                    branch_label=payload.branch_label.strip(), assistant_output="",
                    xray_metadata={"fork": {"source_node_id": node_id}}),
         state.world_state, state.npc_agendas,
+        {"mode": "fork", **carried_scene(state.sidecar_metadata)},  # le décor courant suit la branche
     )
     return _created(anchor, anchor_state)
 

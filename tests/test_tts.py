@@ -154,8 +154,8 @@ def test_tts_voice_mapping_per_character(config_env: Path) -> None:
 
         assert client.get("/audio/cache/not-a-key.wav").status_code == 400
         assert client.get(f"/audio/cache/{'0' * 32}.wav").status_code == 404
-        client.app.state.tts = None
-        assert client.post(f"/audio/nodes/{released}/synthesize").json()["detail"]["code"] == "TTS_DISABLED"
+        client.app.state.tts = None  # modèle Kokoro absent
+        assert client.post(f"/audio/nodes/{released}/synthesize").json()["detail"]["code"] == "TTS_UNAVAILABLE"
     finally:
         client.__exit__(None, None, None)
 

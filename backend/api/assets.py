@@ -64,6 +64,9 @@ class PauseAndForgeRequest(BaseModel):
         return self
 
 
+VISUALS_MODULE = "module_f_visuals"
+
+
 def _conflict(code: str, message: str, **extra: Any) -> HTTPException:
     return HTTPException(409, detail={"code": code, "message": message, **extra})
 
@@ -74,6 +77,8 @@ async def pause_and_forge(payload: PauseAndForgeRequest, request: Request) -> di
     forge: AssetForge = request.app.state.forge
     locks: TurnLocks = request.app.state.turn_pipeline.locks
     db.get_session(payload.session_id)  # 404 si inconnue
+    if not request.app.state.config.routing_matrix.is_enabled(VISUALS_MODULE):
+        raise HTTPException(503, detail={"code": "VISUALS_DISABLED", "message": "module_f_visuals is switched off"})
 
     # 1. Verrou : aucun Sidecar en cours d'écriture (il perdrait son LLM), aucune session occupée.
     forge_guard(request)

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from backend.database import Database
 from backend.models.dag import Node, NodeCreate, NodeState, NodeType, Session
 from backend.orchestrator.merge_patch import apply_merge_patch, assert_list_free
+from backend.orchestrator.turn_pipeline import carried_scene
 
 router = APIRouter(tags=["nodes"])
 
@@ -82,5 +83,6 @@ def create_state_override(node_id: str, payload: StateOverrideRequest, request: 
             xray_metadata={"state_override": {"patch": payload.entities_overrides}},
         ),
         world_state, state.npc_agendas,
+        {"mode": "state_override", **carried_scene(state.sidecar_metadata)},  # décor courant conservé
     )
     return {"node": node.model_dump(mode="json"), "state": new_state.model_dump(mode="json")}

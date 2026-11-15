@@ -127,10 +127,15 @@ class TurnPipeline:
         self._critic = Critic(router, builder, config)  # MOD-D1
 
     def persist_narrative_node(self, payload: NodeCreate, parent_state: NodeState) -> Node:
-        """Nœud narratif écrit immédiatement ; son état est calculé en arrière-plan par le Sidecar."""
-        if self.sidecar is None:
+        """Nœud narratif écrit immédiatement ; son état est calculé en arrière-plan par le Sidecar.
+
+        Sans Sidecar utile (Modules E et C-Pacing coupés, mode pur MVP-01) : nœud et état T-1 reporté
+        (scène comprise) dans la même transaction, `committed` d'emblée — Fork et Multi-Roll restent libres.
+        """
+        if self.sidecar is None or not self.sidecar.needed:
+            metadata = {**CARRY_OVER, **carried_scene(parent_state.sidecar_metadata)}
             node, _ = self._db.create_node_with_state(payload, parent_state.world_state, parent_state.npc_agendas,
-                                                      CARRY_OVER)
+                                                      metadata)
             return node
         node = self._db.create_node(payload)  # sidecar_status = 'pending'
         self.sidecar.schedule(node.node_id)
@@ -150,7 +155,7 @@ class TurnPipeline:
             yield _error(busy_code(busy), f"session busy ({busy})")
             return
         if request.user_sublimated_text is not None and (request.user_input is None
-                                                         or SUBLIMATOR_MODULE not in self._config.routing_matrix.modules):
+                                                         or not self._config.routing_matrix.is_enabled(SUBLIMATOR_MODULE)):
             # Module B désactivé (ou initiative PNJ) : user_sublimated_text reste nul, la saisie brute fait foi.
             request = request.model_copy(update={"user_sublimated_text": None})
         locked_run = aclosing(self._run_locked(request, parent.session_id))
@@ -352,7 +357,14 @@ class TurnPipeline:
                                            "warnings": warnings})
 
 
-CARRY_OVER = {"mode": "carry_over", "reason": "Module E (MOD-E1, M3) non implémenté : état T-1 reporté"}
+CARRY_OVER = {"mode": "carry_over", "reason": "Sidecar inactif (World Updater et Directeur de Tension coupés) : "
+                                             "état T-1 reporté"}
+
+
+def carried_scene(parent_metadata: dict[str, Any]) -> dict[str, Any]:
+    """Décor courant (MM-03) reporté tel quel depuis le parent."""
+    scene = parent_metadata.get("scene")
+    return {"scene": scene} if scene else {}
 
 
 def _narrator_xray(attempt: _Attempt) -> dict[str, Any]:

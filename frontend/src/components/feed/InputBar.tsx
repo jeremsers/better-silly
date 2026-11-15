@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../../api/client";
 import type { Sublimation } from "../../api/types";
-import { useSession } from "../../store/sessionStore";
+import { moduleEnabled, useSession } from "../../store/sessionStore";
 
 const secondary = "rounded-md border border-line px-3 py-1.5 text-sm disabled:opacity-50";
 
@@ -12,6 +12,7 @@ export function InputBar() {
   const locked = useSession((s) => s.detail?.node.sidecar_status === "pending");
   const submitTurn = useSession((s) => s.submitTurn);
   const startMultiRoll = useSession((s) => s.startMultiRoll);
+  const sublimatorEnabled = useSession((s) => moduleEnabled(s, "module_b_sublimator"));
   const [text, setText] = useState("");
   const [sublimating, setSublimating] = useState(false);
   const [preview, setPreview] = useState<Sublimation | null>(null);
@@ -123,6 +124,7 @@ export function InputBar() {
         </p>
       )}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        {sublimatorEnabled ? (
         <button
           type="button"
           disabled={disabled || !text.trim() || sublimating}
@@ -132,6 +134,9 @@ export function InputBar() {
         >
           {sublimating ? "Sublimation…" : "✨ Sublimer"}
         </button>
+        ) : (
+          <span className="mr-auto" />
+        )}
         <button
           type="button"
           disabled={disabled}

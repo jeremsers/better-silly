@@ -57,6 +57,10 @@ class PacingController:
         self._config = config
         self._stagnation_turns = stagnation_turns
 
+    @property
+    def enabled(self) -> bool:
+        return self._config.routing_matrix.is_enabled(PACING_MODULE)
+
     def measure(self, previous: dict[str, Any], scene_changed: bool, magnitude: int) -> PacingMetrics:
         turns = 0 if scene_changed else int(previous.get("turns_since_scene_change", 0)) + 1
         magnitudes = [*previous.get("recent_magnitudes", []), magnitude][-MAGNITUDE_WINDOW:]
@@ -70,11 +74,11 @@ class PacingController:
                    metrics: PacingMetrics) -> dict[str, Any]:
         plan: dict[str, Any] = {"metrics": asdict(metrics), "directive": None, "npc_initiative": False,
                                 "source": "algorithm"}
+        if not self.enabled:  # C-Pacing désactivé (MVP-01) : métriques suivies, aucune consigne injectée
+            return plan | {"source": "disabled"}
         if not metrics.stagnating:
             return plan
         plan.update(directive=ALGORITHMIC_DIRECTIVE, npc_initiative=metrics.stagnation_score >= NPC_INITIATIVE_THRESHOLD)
-        if PACING_MODULE not in self._config.routing_matrix.modules:
-            return plan
         prompt = await self._builder.assemble(prefix, Role.PACING, turn_input, candidate_output=candidate,
                                               directives=metrics.as_directives())
         envelope = await self._router.dispatch(PACING_MODULE, ModuleRequest(

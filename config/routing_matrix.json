@@ -68,6 +68,13 @@
         "type": "local_cpu_onnx",
         "engine": "piper"
       }
+    },
+    "module_f_visuals": {
+      "primary": {
+        "type": "local_comfyui",
+        "checkpoint": "animagine-xl-3.1.safetensors"
+      },
+      "fallback": null
     }
   }
 }

@@ -83,7 +83,7 @@ class Sublimator:
 
     @property
     def enabled(self) -> bool:
-        return SUBLIMATOR_MODULE in self._config.routing_matrix.modules
+        return self._config.routing_matrix.is_enabled(SUBLIMATOR_MODULE)
 
     async def sublimate(self, parent_node_id: str, raw_input: str) -> Sublimation:
         if not self.enabled:  # module désactivé : contournement, la saisie brute alimente le prompt

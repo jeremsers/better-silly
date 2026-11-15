@@ -75,6 +75,12 @@ class Settings(BaseSettings):
     forge_vram_threshold_gb: float = Field(default=2.0, gt=0.0)  # Gio (1024³) ; plancher bureau Windows 1,15–1,50 Gio
     forge_vram_timeout_s: float = Field(default=3.0, gt=0.0)
     forge_gpu_index: int = Field(default=0, ge=0)
+    # Panneau de contrôle modulaire (MVP-01) : bascules à chaud persistées hors de la matrice versionnée
+    module_controls_path: Path = Path("data/module_controls.json")
+    cloud_default_provider: Literal["openai", "openrouter", "anthropic", "gemini"] = "openrouter"
+    cloud_default_model: str = "anthropic/claude-3-5-sonnet"
+    # Disjoncteur par profil : après un échec de connexion, le profil est sauté pendant ce délai
+    router_breaker_cooldown_s: float = Field(default=15.0, ge=0.0)
     openai_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
@@ -141,8 +147,20 @@ class SotaManualExportProfile(_Profile):
         return f"sota_manual_export_{self.provider}"
 
 
+class LocalComfyuiProfile(_Profile):
+    """Générateur d'assets visuels (Asset Factory, MM-04) : jamais routé par le bus LLM."""
+
+    type: Literal["local_comfyui"]
+    checkpoint: str | None = None
+
+    @property
+    def profile_id(self) -> str:
+        return "local_comfyui"
+
+
 ProviderProfile = Annotated[
-    Union[LocalLlamaServerProfile, CloudApiProfile, LocalCpuOnnxProfile, SotaManualExportProfile],
+    Union[LocalLlamaServerProfile, CloudApiProfile, LocalCpuOnnxProfile, SotaManualExportProfile,
+          LocalComfyuiProfile],
     Field(discriminator="type"),
 ]
 
@@ -150,10 +168,16 @@ ProviderProfile = Annotated[
 class ModuleRoute(_Profile):
     primary: ProviderProfile
     fallback: ProviderProfile | None = None
+    enabled: bool = True  # MVP-01 : un module désactivé est contourné, jamais appelé
 
 
 class RoutingMatrixConfig(_Profile):
     modules: dict[str, ModuleRoute]
+
+    def is_enabled(self, module_id: str) -> bool:
+        """Un module est actif s'il est déclaré dans la matrice et non désactivé (panneau de contrôle)."""
+        route = self.modules.get(module_id)
+        return route is not None and route.enabled
 
     @field_validator("modules")
     @classmethod
@@ -183,12 +207,170 @@ class ConfigError(Exception):
         }
 
 
+# --------------------------------------------------------------------------- #
+# Panneau de contrôle modulaire (MVP-01) : surcouche de bascules à chaud
+# --------------------------------------------------------------------------- #
+RoutingMode = Literal["local", "cloud", "manual"]
+ROUTING_MODES: tuple[str, ...] = ("local", "cloud", "manual")
+
+
+@dataclass(frozen=True)
+class ModuleSpec:
+    module_id: str
+    label: str
+    optional: bool  # interrupteur marche/arrêt (le Narrateur et le Forgeur ne se coupent pas)
+    llm: bool  # routable Local Slot / Cloud API
+    slot: int | None = None  # profil local synthétisé si la matrice n'en déclare pas
+    grammar: str | None = None
+
+
+MODULE_CATALOG: dict[str, ModuleSpec] = {spec.module_id: spec for spec in (
+    ModuleSpec("module_a_forge", "A — Forgeur d'entités", optional=False, llm=True, slot=0),
+    ModuleSpec("module_b_sublimator", "B — Sublimateur", optional=True, llm=True, slot=0),
+    ModuleSpec("module_c_narrator", "C — Narrateur", optional=False, llm=True, slot=0,
+               grammar="narrative_jsonl.gbnf"),
+    ModuleSpec("module_c_pacing", "C — Directeur de Tension", optional=True, llm=True, slot=1,
+               grammar="pacing_directive.gbnf"),
+    ModuleSpec("module_d_critic", "D — Critic", optional=True, llm=True, slot=0, grammar="critic_verdict.gbnf"),
+    ModuleSpec("module_e_world_updater", "E — World Updater", optional=True, llm=True, slot=1,
+               grammar="json_merge_patch.gbnf"),
+    ModuleSpec("module_f_tts", "F — TTS", optional=True, llm=False),
+    ModuleSpec("module_f_visuals", "F — Visuals", optional=True, llm=False),
+)}
+OPTIONAL_MODULES: tuple[str, ...] = tuple(m for m, spec in MODULE_CATALOG.items() if spec.optional)
+
+
+class CloudChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    provider: Literal["openai", "openrouter", "anthropic", "gemini"]
+    model: str = Field(min_length=1, max_length=200)
+
+
+class ModuleControl(BaseModel):
+    """Surcharge d'un module : `None` = valeur de la matrice versionnée."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool | None = None
+    mode: RoutingMode | None = None
+    cloud: CloudChoice | None = None  # provider/modèle Cloud explicite (implique `mode = "cloud"`)
+
+
+class ModuleControls(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = 1
+    modules: dict[str, ModuleControl] = Field(default_factory=dict)
+
+
+class ModuleControlError(Exception):
+    def __init__(self, code: str, message: str, status_code: int = 422):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+
+
+def profile_mode(profile: Any) -> str:
+    if isinstance(profile, CloudApiProfile):
+        return "cloud"
+    if isinstance(profile, SotaManualExportProfile):
+        return "manual"
+    return "local"
+
+
+def _dispatchable(profile: Any) -> bool:
+    return isinstance(profile, (LocalLlamaServerProfile, CloudApiProfile))
+
+
+def available_modes(module_id: str, route: ModuleRoute) -> list[str]:
+    """Local / Cloud pour tout module LLM ; Manuel si la matrice déclare un export SOTA manuel."""
+    profiles = [p for p in (route.primary, route.fallback) if p is not None]
+    modes = {profile_mode(p) for p in profiles}
+    spec = MODULE_CATALOG.get(module_id)
+    if (spec is not None and spec.llm) or any(_dispatchable(p) for p in profiles):
+        modes |= {"local", "cloud"}
+    return [mode for mode in ROUTING_MODES if mode in modes]
+
+
+def _temperature(route: ModuleRoute) -> float:
+    for profile in (route.primary, route.fallback):
+        if profile is not None and hasattr(profile, "temperature"):
+            return profile.temperature
+    return 0.8
+
+
+def _profile_for(module_id: str, route: ModuleRoute, mode: str, cloud: CloudChoice | None,
+                 settings: Settings) -> Any:
+    candidates = [p for p in (route.primary, route.fallback) if p is not None]
+    if mode == "cloud" and cloud is not None:
+        base = next((p for p in candidates if isinstance(p, CloudApiProfile)), None)
+        return CloudApiProfile(type="cloud_api", provider=cloud.provider, model=cloud.model,
+                               temperature=_temperature(route), max_tokens=base.max_tokens if base else None,
+                               base_url=base.base_url if base and base.provider == cloud.provider else None)
+    for profile in candidates:
+        if profile_mode(profile) == mode:
+            return profile
+    spec = MODULE_CATALOG.get(module_id)
+    if mode == "local":
+        return LocalLlamaServerProfile(type="local_llama_server", slot=spec.slot if spec else 0,
+                                       temperature=_temperature(route), gbnf_grammar=spec.grammar if spec else None)
+    if mode == "cloud":
+        return CloudApiProfile(type="cloud_api", provider=settings.cloud_default_provider,
+                               model=settings.cloud_default_model, temperature=_temperature(route))
+    raise ModuleControlError("MODE_NOT_AVAILABLE", f"mode '{mode}' is not available for {module_id}")
+
+
+def apply_control(module_id: str, route: ModuleRoute, control: ModuleControl, settings: Settings) -> ModuleRoute:
+    """Route effective : le profil choisi passe en primaire, l'ancien primaire devient le fallback (bascule)."""
+    update: dict[str, Any] = {}
+    if control.enabled is not None:
+        update["enabled"] = control.enabled
+    if control.mode is not None or control.cloud is not None:
+        mode = control.mode or "cloud"
+        if mode not in available_modes(module_id, route):
+            raise ModuleControlError("MODE_NOT_AVAILABLE", f"mode '{mode}' is not available for {module_id}")
+        if mode != profile_mode(route.primary) or control.cloud is not None:
+            primary = _profile_for(module_id, route, mode, control.cloud, settings)
+            fallback = next((p for p in (route.primary, route.fallback)
+                             if p is not None and _dispatchable(p) and profile_mode(p) != profile_mode(primary)),
+                            None)
+            update.update(primary=primary, fallback=fallback)
+    return route.model_copy(update=update) if update else route
+
+
+def apply_controls(matrix: RoutingMatrixConfig, controls: ModuleControls, settings: Settings) -> RoutingMatrixConfig:
+    """Matrice effective. Une surcharge devenue invalide (matrice modifiée à chaud) est ignorée, pas fatale."""
+    modules = dict(matrix.modules)
+    for module_id, control in controls.modules.items():
+        route = modules.get(module_id)
+        if route is None:
+            continue
+        try:
+            modules[module_id] = apply_control(module_id, route, control, settings)
+        except ModuleControlError as exc:
+            logger.warning("module control ignored for %s: %s", module_id, exc.message)
+    return RoutingMatrixConfig(modules=modules)
+
+
+def _controls_digest(controls: ModuleControls) -> str:
+    raw = json.dumps(controls.model_dump(mode="json", exclude_none=True), sort_keys=True).encode()
+    return hashlib.sha256(raw).hexdigest()[:6]
+
+
 @dataclass(frozen=True)
 class ConfigSnapshot:
     settings: Settings
-    routing_matrix: RoutingMatrixConfig
-    version: str  # sha256 court du contenu de la matrice
+    routing_matrix: RoutingMatrixConfig  # matrice effective (surcouche du panneau de contrôle appliquée)
+    version: str  # sha256 court de la matrice versionnée (+ empreinte des surcharges éventuelles)
     loaded_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    base_matrix: RoutingMatrixConfig | None = None  # matrice telle que lue sur disque
+    controls: ModuleControls = field(default_factory=ModuleControls)
+
+    @property
+    def file_matrix(self) -> RoutingMatrixConfig:
+        return self.base_matrix or self.routing_matrix
 
 
 @dataclass(frozen=True)
@@ -229,6 +411,7 @@ class ConfigManager:
         self._overrides = settings_overrides or {}
         self._lock = threading.Lock()
         self._watched_mtimes: dict[Path, int | None] = {}
+        self._controls: ModuleControls | None = None  # surcharges du panneau de contrôle (MVP-01)
         # Au démarrage, une configuration invalide est fatale (fail-fast).
         self._snapshot = self._build_snapshot()
         self._remember_mtimes()
@@ -259,7 +442,54 @@ class ConfigManager:
     def _build_snapshot(self) -> ConfigSnapshot:
         settings = self._load_settings()
         matrix, version = load_routing_matrix(settings.routing_matrix_path)
-        return ConfigSnapshot(settings=settings, routing_matrix=matrix, version=version)
+        if self._controls is None:
+            self._controls = _load_controls(settings.module_controls_path)
+        return _snapshot(settings, matrix, version, self._controls)
+
+    # ------------------------------------------------- panneau de contrôle (MVP-01)
+    @property
+    def controls(self) -> ModuleControls:
+        return self._snapshot.controls
+
+    def patch_modules(self, patch: dict[str, ModuleControl], reset: bool = False) -> ConfigSnapshot:
+        """Bascule à chaud : valide, persiste puis remplace atomiquement la matrice effective."""
+        with self._lock:
+            current = self._snapshot
+            base = current.file_matrix
+            merged = {} if reset else {k: v.model_copy() for k, v in current.controls.modules.items()}
+            for module_id, change in patch.items():
+                route = base.modules.get(module_id)
+                if route is None:
+                    raise ModuleControlError("UNKNOWN_MODULE", f"module '{module_id}' is not in the routing matrix",
+                                             404)
+                spec = MODULE_CATALOG.get(module_id)
+                if change.enabled is False and not (spec and spec.optional):
+                    raise ModuleControlError("MODULE_NOT_TOGGLEABLE", f"{module_id} cannot be disabled")
+                if change.mode not in (None, "cloud") and change.cloud is not None:
+                    raise ModuleControlError("CLOUD_CHOICE_REQUIRES_CLOUD_MODE",
+                                             "'cloud' can only be set together with mode 'cloud'")
+                values = (merged[module_id].model_dump(exclude_none=True) if module_id in merged else {}) \
+                    | change.model_dump(exclude_unset=True)
+                if values.get("cloud") is not None and values.get("mode") is None:
+                    values["mode"] = "cloud"
+                if values.get("mode") not in (None, "cloud"):
+                    values.pop("cloud", None)  # retour en local/manuel : le choix Cloud est oublié
+                control = ModuleControl.model_validate(values)
+                apply_control(module_id, route, control, current.settings)  # lève MODE_NOT_AVAILABLE
+                if control.mode == profile_mode(route.primary) and control.cloud is None:
+                    control.mode = None  # identique à la matrice versionnée : pas de surcharge
+                if control.enabled is not None and control.enabled == route.enabled:
+                    control.enabled = None
+                if control.model_dump(exclude_none=True):
+                    merged[module_id] = control
+                else:
+                    merged.pop(module_id, None)
+            controls = ModuleControls(modules=merged)
+            _save_controls(current.settings.module_controls_path, controls)
+            self._controls = controls
+            self._snapshot = _snapshot(current.settings, base, current.version.split("+")[0], controls)
+        logger.info("module controls updated: %s", controls.model_dump(mode="json", exclude_none=True))
+        return self._snapshot
 
     def _watched_files(self) -> list[Path]:
         files = [self.settings.routing_matrix_path]
@@ -296,6 +526,34 @@ class ConfigManager:
         if all(_mtime(path) == mtime for path, mtime in self._watched_mtimes.items()):
             return None
         return self.reload()
+
+
+def _snapshot(settings: Settings, matrix: RoutingMatrixConfig, version: str,
+              controls: ModuleControls) -> ConfigSnapshot:
+    if not controls.modules:
+        return ConfigSnapshot(settings=settings, routing_matrix=matrix, version=version, base_matrix=matrix,
+                              controls=controls)
+    return ConfigSnapshot(settings=settings, routing_matrix=apply_controls(matrix, controls, settings),
+                          version=f"{version}+{_controls_digest(controls)}", base_matrix=matrix, controls=controls)
+
+
+def _load_controls(path: Path) -> ModuleControls:
+    """Surcharges persistées ; un fichier illisible est ignoré (journalisé), jamais fatal."""
+    try:
+        return ModuleControls.model_validate_json(path.read_bytes())
+    except FileNotFoundError:
+        return ModuleControls()
+    except (OSError, ValueError) as exc:
+        logger.error("module controls %s ignored: %s", path, exc)
+        return ModuleControls()
+
+
+def _save_controls(path: Path, controls: ModuleControls) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(controls.model_dump(mode="json", exclude_none=True), ensure_ascii=False, indent=2),
+                   encoding="utf-8")
+    tmp.replace(path)
 
 
 def _mtime(path: Path) -> int | None:

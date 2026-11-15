@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { Entity } from "../../api/types";
-import { speakingCharacter, useSession } from "../../store/sessionStore";
+import { moduleEnabled, speakingCharacter, useSession } from "../../store/sessionStore";
 import { activeSpeaker, asManifest, castFromLineage, findEntity, type StageCharacter } from "../../utils/stage";
 import { CharacterSprite } from "./CharacterSprite";
 import { ForgeModal } from "./ForgeModal";
@@ -76,6 +76,7 @@ export function StagePanel() {
   const scene = useSession((s) => s.detail?.state?.sidecar_metadata?.scene ?? null);
   const assetsVersion = useSession((s) => s.assetsVersion);
   const speaking = useSession(speakingCharacter);
+  const visualsEnabled = useSession((s) => moduleEnabled(s, "module_f_visuals"));
   const [entities, setEntities] = useState<Entity[]>([]);
   const [decors, setDecors] = useState<Record<string, { url: string }>>({});
   const [shown, setShown] = useState(true);
@@ -113,7 +114,7 @@ export function StagePanel() {
   const currentCue = cue ?? lastCue;
   const background = currentCue ? { cue: currentCue, url: decorFor(decors, currentCue) } : null;
 
-  if (lineage.length === 0) return null;
+  if (lineage.length === 0 || !visualsEnabled) return null; // F-Visuals coupé (MVP-01)
   const forge = forging && sessionId && (
     <ForgeModal sessionId={sessionId} entities={entities} cast={cast} sceneCue={currentCue} onClose={() => setForging(false)} />
   );
