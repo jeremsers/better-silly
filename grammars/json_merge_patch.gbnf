@@ -3,27 +3,30 @@
 #  "scene_changed": bool, "new_scene_cue": str|null, "episodic_summary": str|null, "importance": number}
 #
 # Invariant : `patch-value` n'admet AUCUN tableau — les collections mutables sont des dictionnaires
-# clé-valeur ; `null` supprime une clé (RFC 7396).
+# clé-valeur ; `null` supprime une clé (RFC 7396). Chaînes bornées : le patch tient dans le budget de tokens.
+# (Parseur GBNF de llama.cpp : une règle sur plusieurs lignes doit être entre parenthèses.)
 
-root          ::= "{" ws "\"state_merge_patch\"" ws ":" ws patch-object ws
+root          ::= ( "{" ws "\"state_merge_patch\"" ws ":" ws patch-object ws
                   "," ws "\"agenda_deltas\"" ws ":" ws deltas ws
                   "," ws "\"scene_changed\"" ws ":" ws boolean ws
-                  "," ws "\"new_scene_cue\"" ws ":" ws nullstr ws
-                  "," ws "\"episodic_summary\"" ws ":" ws nullstr ws
-                  "," ws "\"importance\"" ws ":" ws unit ws "}"
+                  "," ws "\"new_scene_cue\"" ws ":" ws ( cue | "null" ) ws
+                  "," ws "\"episodic_summary\"" ws ":" ws ( summary | "null" ) ws
+                  "," ws "\"importance\"" ws ":" ws unit ws "}" )
 
-patch-object  ::= "{" ws ( patch-member ( ws "," ws patch-member )* )? ws "}"
-patch-member  ::= string ws ":" ws patch-value
-patch-value   ::= patch-object | string | number | boolean | "null"
+patch-object  ::= "{" ws ( patch-member ( ws "," ws patch-member ){0,15} )? ws "}"
+patch-member  ::= key ws ":" ws patch-value
+patch-value   ::= patch-object | value-string | number | boolean | "null"
 
-deltas        ::= "[" ws ( delta ( ws "," ws delta )* )? ws "]"
-delta         ::= "{" ws "\"agenda_id\"" ws ":" ws string ws "," ws "\"progress_delta\"" ws ":" ws number ws "}"
+deltas        ::= "[" ws ( delta ( ws "," ws delta ){0,5} )? ws "]"
+delta         ::= "{" ws "\"agenda_id\"" ws ":" ws key ws "," ws "\"progress_delta\"" ws ":" ws number ws "}"
 
 boolean       ::= "true" | "false"
-nullstr       ::= string | "null"
 unit          ::= "0" ( "." [0-9] [0-9]? )? | "1" ( ".0" "0"? )?
 number        ::= "-"? ( "0" | [1-9] [0-9]{0,6} ) ( "." [0-9] [0-9]? [0-9]? )?
-string        ::= "\"" char* "\""
+key           ::= "\"" char{1,64} "\""
+value-string  ::= "\"" char{0,160} "\""
+cue           ::= "\"" char{1,80} "\""
+summary       ::= "\"" char{1,300} "\""
 char          ::= [^"\\\x7F\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" hex hex hex hex )
 hex           ::= [0-9a-fA-F]
 ws            ::= [ \t\n]?

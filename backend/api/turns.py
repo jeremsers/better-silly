@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from backend.api.guards import require_unlocked
+from backend.api.guards import forge_guard, require_unlocked
 from backend.database import Database
 from backend.models.dag import Node, NodeCreate, NodeState, NodeType
 from backend.orchestrator.turn_pipeline import (
@@ -40,6 +40,7 @@ def format_sse(seq: int, event: SseEvent) -> str:
 async def execute_turn(payload: TurnRequest, request: Request) -> StreamingResponse:
     db: Database = request.app.state.db
     pipeline: TurnPipeline = request.app.state.turn_pipeline
+    forge_guard(request)  # 409 FORGE_RUNNING : LLM arrêté pendant une forge
     parent, _ = require_unlocked(db, payload.parent_node_id)  # 404 / 409 SIDECAR_PENDING
     busy = pipeline.locks.busy(parent.session_id)
     if busy:
@@ -143,6 +144,7 @@ async def multi_roll(payload: MultiRollRequest, request: Request) -> dict[str, A
     """M générations parallèles depuis le même nœud ; refusé (409) tant que son état est `pending`."""
     db: Database = request.app.state.db
     pipeline: TurnPipeline = request.app.state.turn_pipeline
+    forge_guard(request)
     require_unlocked(db, payload.parent_node_id)
     try:
         return await pipeline.multi_roll(payload)

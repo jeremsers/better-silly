@@ -62,7 +62,9 @@ export interface SidecarMetadata extends JsonObject {
   mode?: "async" | "carry_over";
   status?: "committed" | "failed";
   error?: { code?: string; message?: string };
-  world_updater?: { patch?: JsonObject; provider_profile?: string; latency_ms?: number; scene_changed?: boolean };
+  world_updater?: { patch?: JsonObject; provider_profile?: string; latency_ms?: number; scene_changed?: boolean;
+                   new_scene_cue?: string | null };
+  scene?: { cue: string; node_id: string }; // décor courant (dernier new_scene_cue), reporté le long de la lignée (MM-03)
   pacing?: { directive?: string | null; npc_initiative?: boolean; source?: string;
              metrics?: { stagnation_score?: number; turns_since_scene_change?: number } };
   overrides_released?: string[][];
@@ -203,4 +205,55 @@ export interface Sublimation {
   missing_terms: string[];
   intent_warning: boolean;
   error: { code?: string; message?: string } | null;
+}
+
+/** Segment audio synthétisé (MM-02, POST /audio/nodes/{id}/synthesize). */
+export interface AudioSegment {
+  index: number;
+  kind: "narration" | "dialogue";
+  char: string | null;
+  emotion: string | null;
+  voice: string;
+  voice_source: "explicit" | "auto" | "narrator";
+  text: string;
+  url: string;
+  duration_s: number | null; // null : pas encore rendu (synthèse à la demande au GET)
+  cached: boolean;
+}
+
+/** Pause & Forge (MM-04) : génération d'assets ComfyUI pendant que llama-server est arrêté. */
+export interface ForgeCharacterRequest {
+  entity_id: string;
+  appearance?: string;
+  expressions?: string[];
+  outfits?: Record<string, string>;
+}
+
+export interface ForgeRequest {
+  session_id: string;
+  characters: ForgeCharacterRequest[];
+  decors: { cue: string; prompt?: string }[];
+}
+
+export interface ForgeStep {
+  name: string; // stop_llm | wait_vram | character:<nom> | decor:<cue> | comfy_free | relaunch_llm
+  status: "running" | "done" | "failed" | "skipped";
+  detail: JsonObject;
+  duration_ms: number | null;
+}
+
+export interface ForgeJob {
+  job_id: string;
+  session_id: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  steps: ForgeStep[];
+  results: { entities: Record<string, JsonObject>; decors: Record<string, { url: string }> };
+  error: { code: string; message: string } | null;
+}
+
+export interface ForgeStatus {
+  comfyui: { available: boolean; url?: string; version?: string; message?: string };
+  llama: { pid: number | null; owned: boolean; relaunchable: boolean };
+  running: boolean;
+  expressions: string[];
 }

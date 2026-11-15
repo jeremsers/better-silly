@@ -1,6 +1,16 @@
 import { createStore, useStore } from "zustand";
 import { api as defaultApi } from "../api/client";
-import type { DagNode, JsonObject, MetaPin, MultiRollResult, NodeDetail, Session, TreeNode, TurnEvent } from "../api/types";
+import type {
+  AudioSegment,
+  DagNode,
+  JsonObject,
+  MetaPin,
+  MultiRollResult,
+  NodeDetail,
+  Session,
+  TreeNode,
+  TurnEvent,
+} from "../api/types";
 
 export type Api = typeof defaultApi;
 
@@ -25,6 +35,16 @@ export interface MultiRollState {
   error: string | null;
 }
 
+/** Lecture TTS (MM-02) : segments d'un nœud joués à la suite ; `speaking` pilote le rebond des sprites (MM-03). */
+export interface AudioState {
+  nodeId: string;
+  segments: AudioSegment[];
+  index: number;
+  playing: boolean;
+  loading: boolean;
+  error: string | null;
+}
+
 export interface SessionState {
   sessions: Session[];
   sessionId: string | null;
@@ -38,6 +58,9 @@ export interface SessionState {
   error: string | null;
   live: LiveTurn | null;
   multiRoll: MultiRollState | null;
+  audio: AudioState | null;
+  /** Lecture automatique de la narration validée (tts_release). */
+  autoNarrate: boolean;
   metaPins: MetaPin[]; // méta-pins de la session (actifs et inactifs) — DAG-04
 
   loadSessions(): Promise<void>;
@@ -57,6 +80,13 @@ export interface SessionState {
   pinFact(sourceNodeId: string, fact: string): Promise<void>;
   setPinActive(pinId: string, active: boolean): Promise<void>;
   removePin(pinId: string): Promise<void>;
+  playNodeAudio(nodeId: string): Promise<void>;
+  audioEnded(): void;
+  setAudioPlaying(playing: boolean): void;
+  stopAudio(): void;
+  setAutoNarrate(enabled: boolean): void;
+  assetsVersion: number; // incrémenté après une forge : sprites et décors rechargés (MM-04)
+  assetsChanged(): void;
 }
 
 const initialData = {
@@ -72,6 +102,9 @@ const initialData = {
   live: null,
   multiRoll: null,
   metaPins: [],
+  audio: null,
+  autoNarrate: true,
+  assetsVersion: 0,
 } satisfies Partial<SessionState>;
 
 function describe(error: unknown): string {
@@ -201,8 +234,11 @@ export function createSessionStore(api: Api = defaultApi) {
         update({ error: describe(error), criticPending: false });
       }
       if (committed) {
+        // TTS strictement conditionné au verdict du Critic : seulement si tts_release a été reçu.
+        const released = get().live?.tts === "released";
         await get().selectNode(committed, { refreshTree: true });
         set({ live: null });
+        if (released && get().autoNarrate) void get().playNodeAudio(committed);
       }
     },
 
@@ -266,6 +302,43 @@ export function createSessionStore(api: Api = defaultApi) {
       set({ metaPins: get().metaPins.filter((p) => p.id !== pinId) });
     },
 
+    async playNodeAudio(nodeId) {
+      set({ audio: { nodeId, segments: [], index: 0, playing: false, loading: true, error: null } });
+      try {
+        const { segments } = await api.synthesizeNode(nodeId);
+        if (get().audio?.nodeId !== nodeId) return; // une autre lecture a été demandée entre-temps
+        set({ audio: { nodeId, segments, index: 0, playing: segments.length > 0, loading: false, error: null } });
+      } catch (error) {
+        if (get().audio?.nodeId === nodeId) {
+          set({ audio: { nodeId, segments: [], index: 0, playing: false, loading: false, error: describe(error) } });
+        }
+      }
+    },
+
+    audioEnded() {
+      const audio = get().audio;
+      if (!audio) return;
+      const next = audio.index + 1;
+      set({ audio: next < audio.segments.length ? { ...audio, index: next } : { ...audio, playing: false } });
+    },
+
+    setAudioPlaying(playing) {
+      const audio = get().audio;
+      if (audio) set({ audio: { ...audio, playing } });
+    },
+
+    stopAudio() {
+      set({ audio: null });
+    },
+
+    setAutoNarrate(enabled) {
+      set({ autoNarrate: enabled });
+    },
+
+    assetsChanged() {
+      set({ assetsVersion: get().assetsVersion + 1 });
+    },
+
     async saveStateOverride(entitiesOverrides) {
       const nodeId = get().activeNodeId;
       if (!nodeId) return;
@@ -278,6 +351,14 @@ export function createSessionStore(api: Api = defaultApi) {
 export type SessionStore = ReturnType<typeof createSessionStore>;
 
 export const sessionStore = createSessionStore();
+
+/** Personnage en train de parler (segment de dialogue en lecture), ou null. */
+export function speakingCharacter(state: SessionState): string | null {
+  const audio = state.audio;
+  if (!audio?.playing) return null;
+  const segment = audio.segments[audio.index];
+  return segment?.kind === "dialogue" ? segment.char : null;
+}
 
 export function useSession<T>(selector: (state: SessionState) => T): T {
   return useStore(sessionStore, selector);

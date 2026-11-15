@@ -72,7 +72,7 @@ class FakeProviders:
 @pytest.fixture
 def grammars(config_env: Path) -> Path:
     path = config_env.parent / "grammars"
-    path.mkdir()
+    path.mkdir(exist_ok=True)
     (path / "json_merge_patch.gbnf").write_text(GRAMMAR, encoding="utf-8")
     (path / "critic_verdict.gbnf").write_text(GRAMMAR, encoding="utf-8")
     return path
@@ -108,10 +108,11 @@ async def test_router_local_slot_and_gbnf(config_env: Path, grammars: Path) -> N
     assert body["temperature"] == 0.0
     assert body["prompt"] == REQ.prompt
 
-    # Narrateur : Slot 0, sans grammaire.
+    # Narrateur : Slot 0, contraint par la grammaire JSONL narrative (MM-01).
+    (grammars / "narrative_jsonl.gbnf").write_text(GRAMMAR, encoding="utf-8")
     await router.dispatch("module_c_narrator", REQ)
     narrator = fake.bodies("llama.test")[1]
-    assert narrator["id_slot"] == 0 and "grammar" not in narrator and narrator["temperature"] == 0.85
+    assert narrator["id_slot"] == 0 and narrator["grammar"] == GRAMMAR and narrator["temperature"] == 0.85
 
 
 async def test_router_omits_id_slot_when_slot_is_null(config_env: Path) -> None:
@@ -255,3 +256,41 @@ async def test_cloud_missing_api_key_falls_back(config_env: Path, grammars: Path
     envelope = await make_router(config_env, fake, matrix).dispatch("module_c_narrator", REQ)
     assert envelope.fallback_used and envelope.attempts[0].error["code"] == "MISSING_API_KEY"
     assert [r.url.host for r in fake.requests] == ["llama.test"]  # aucune requête Cloud sans clé
+
+
+async def test_llama_chat_template_fetched_once_and_cached(config_env: Path) -> None:
+    """Template de chat : une seule requête /apply-template, préfixe constant (Prefix Cache préservé)."""
+    calls: list[str] = []
+
+    async def server(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        body = json.loads(request.content)
+        if request.url.path == "/apply-template":
+            assert body["chat_template_kwargs"] == {"enable_thinking": False}
+            sentinel = body["messages"][0]["content"]
+            return httpx.Response(200, json={"prompt": f"<|turn>user\n{sentinel}<turn|>\n<|turn>model\n"})
+        return httpx.Response(200, json={"content": "ok", "stop_type": "eos", "tokens_predicted": 2})
+
+    config_env.write_text(config_env.read_text(encoding="utf-8").replace("LLAMA_CHAT_TEMPLATE=false",
+                                                                          "LLAMA_CHAT_TEMPLATE=true"), encoding="utf-8")
+    router = make_router(config_env, FakeProviders(llama=server))
+    first = await router.dispatch("module_b_sublimator", ModuleRequest(prompt="[BLOC 1] A"))
+    await router.dispatch("module_b_sublimator", ModuleRequest(prompt="[BLOC 1] B"))
+    assert calls == ["/apply-template", "/completion", "/completion"]
+    assert first.data["finish_reason"] == "stop"  # format `stop_type` des versions récentes
+
+
+async def test_llama_chat_template_falls_back_to_raw_prompt(config_env: Path) -> None:
+    prompts: list[str] = []
+
+    async def legacy(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/apply-template":
+            return httpx.Response(404, text="not found")
+        prompts.append(json.loads(request.content)["prompt"])
+        return httpx.Response(200, json={"content": "ok", "stop_type": "limit"})
+
+    config_env.write_text(config_env.read_text(encoding="utf-8").replace("LLAMA_CHAT_TEMPLATE=false",
+                                                                          "LLAMA_CHAT_TEMPLATE=true"), encoding="utf-8")
+    envelope = await make_router(config_env, FakeProviders(llama=legacy)).dispatch(
+        "module_b_sublimator", ModuleRequest(prompt="brut"))
+    assert prompts == ["brut"] and envelope.data["finish_reason"] == "length"

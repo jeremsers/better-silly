@@ -69,13 +69,28 @@ def _release_override(overrides: dict[str, Any], path: list[str]) -> bool:
     return True
 
 
+def _resolve_agenda(agendas: dict[str, Any], agenda_id: str) -> list[tuple[str, dict[str, Any]]]:
+    """Agendas visés par un delta. Tolère les identifiants qualifiés par l'entité (`<entity_id>:<agenda_id>`,
+    `.` ou `/`) que produit un LLM réel en lisant la structure des agendas au Bloc 2."""
+    candidates = [(None, agenda_id)]
+    for separator in (":", ".", "/"):
+        scope, found, local = agenda_id.rpartition(separator)
+        if found and scope and local:
+            candidates.append((scope, local))
+    for scope, local in candidates:
+        matches = [(entity_id, entity_agendas[local]) for entity_id, entity_agendas in agendas.items()
+                   if (scope is None or entity_id == scope) and isinstance(entity_agendas, dict)
+                   and isinstance(entity_agendas.get(local), dict)]
+        if matches:
+            return matches
+    return []
+
+
 def _apply_agenda_deltas(npc_agendas: dict[str, Any], update: WorldUpdate) -> tuple[dict[str, Any], list[dict]]:
     agendas = copy.deepcopy(npc_agendas)
     report: list[dict[str, Any]] = []
     for delta in update.agenda_deltas:
-        matches = [(entity_id, entity_agendas[delta.agenda_id])
-                   for entity_id, entity_agendas in agendas.items()
-                   if isinstance(entity_agendas, dict) and isinstance(entity_agendas.get(delta.agenda_id), dict)]
+        matches = _resolve_agenda(agendas, delta.agenda_id)
         if not matches:
             report.append({"agenda_id": delta.agenda_id, "status": "unknown_agenda", "delta": delta.progress_delta})
             continue

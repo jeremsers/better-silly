@@ -1,0 +1,225 @@
+{
+  "_doc": "Cas de référence MM-01, partagés par backend/multimodal/tag_parser.py (pytest) et frontend/src/utils/tagParser.ts (Vitest). Chaque flux est rejoué avec plusieurs découpages : la sortie doit être identique.",
+  "cases": [
+    {
+      "name": "gbnf_conforming_stream",
+      "stream": "{\"type\": \"stage\", \"char\": \"Julien\", \"action\": \"enter\", \"emotion\": \"méfiant\", \"outfit\": \"tablier\", \"pos\": \"left\"}\n{\"type\": \"narration\", \"text\": \"La boutique sent la cire et la poussière.\"}\n{\"type\": \"dialogue\", \"char\": \"Julien\", \"emotion\": \"tendu\", \"text\": \"On ne vend rien \\\"après\\\" minuit.\"}\n{\"type\": \"sfx\", \"cue\": \"door_creak\", \"vol\": 0.6}\n",
+      "events": [
+        {
+          "event": "stage_cue",
+          "data": {
+            "char": "Julien",
+            "action": "enter",
+            "emotion": "méfiant",
+            "outfit": "tablier",
+            "pos": "left"
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "narration",
+            "text": "La boutique sent la cire et la poussière."
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "dialogue",
+            "char": "Julien",
+            "emotion": "tendu",
+            "text": "On ne vend rien \"après\" minuit."
+          }
+        },
+        {
+          "event": "sfx_cue",
+          "data": {
+            "cue": "door_creak",
+            "vol": 0.6
+          }
+        }
+      ],
+      "malformed": 0,
+      "redundant_stage": 0
+    },
+    {
+      "name": "stage_and_dialogue_dispatch",
+      "stream": "{\"type\": \"stage\", \"char\": \"Valer\", \"action\": \"enter\", \"pos\": \"right\"}\n{\"type\": \"dialogue\", \"char\": \"Valer\", \"emotion\": \"hostile\", \"text\": \"Halte.\"}\n{\"type\": \"stage\", \"char\": \"Julien\", \"action\": \"update\", \"emotion\": \"surpris\"}\n{\"type\": \"dialogue\", \"char\": \"Julien\", \"text\": \"Capitaine ?\"}\n{\"type\": \"stage\", \"char\": \"Valer\", \"action\": \"exit\"}\n",
+      "events": [
+        {
+          "event": "stage_cue",
+          "data": {
+            "char": "Valer",
+            "action": "enter",
+            "pos": "right"
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "dialogue",
+            "char": "Valer",
+            "emotion": "hostile",
+            "text": "Halte."
+          }
+        },
+        {
+          "event": "stage_cue",
+          "data": {
+            "char": "Julien",
+            "action": "update",
+            "emotion": "surpris"
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "dialogue",
+            "char": "Julien",
+            "text": "Capitaine ?"
+          }
+        },
+        {
+          "event": "stage_cue",
+          "data": {
+            "char": "Valer",
+            "action": "exit"
+          }
+        }
+      ],
+      "malformed": 0,
+      "redundant_stage": 0
+    },
+    {
+      "name": "markdown_code_fences",
+      "stream": "```jsonl\n{\"type\": \"narration\", \"text\": \"Il pleut.\"}\n```\n```json\n{\"type\": \"dialogue\", \"char\": \"Julien\", \"text\": \"Entrez.\"}\n```\n```json {\"type\": \"narration\", \"text\": \"Collé à la balise.\"}\n{\"type\": \"narration\", \"text\": \"Balise finale collée.\"}```\n```",
+      "events": [
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "narration",
+            "text": "Il pleut."
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "dialogue",
+            "char": "Julien",
+            "text": "Entrez."
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "narration",
+            "text": "Collé à la balise."
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "narration",
+            "text": "Balise finale collée."
+          }
+        }
+      ],
+      "malformed": 0,
+      "redundant_stage": 0
+    },
+    {
+      "name": "crlf_multi_object_and_prose",
+      "stream": "{\"type\": \"narration\", \"text\": \"Un.\"}{\"type\": \"narration\", \"text\": \"Deux.\"}\r\nUne prose libre hors JSON.\r\n{\"type\": \"sfx\", \"cue\": \"rain\", \"vol\": \"1.7\"}\r\n",
+      "events": [
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "narration",
+            "text": "Un."
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "narration",
+            "text": "Deux."
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "narration",
+            "text": "Une prose libre hors JSON."
+          }
+        },
+        {
+          "event": "sfx_cue",
+          "data": {
+            "cue": "rain",
+            "vol": 1.0
+          }
+        }
+      ],
+      "malformed": 0,
+      "redundant_stage": 0
+    },
+    {
+      "name": "truncated_and_malformed",
+      "stream": "{\"type\": \"mystery\"}\n{\"type\": \"sfx\"}\n{\"broken\": \n{\"type\": \"dialogue\", \"char\": \"Julien\", \"text\": \"Je ne sais pas si",
+      "events": [
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "narration",
+            "text": "Je ne sais pas si"
+          }
+        }
+      ],
+      "malformed": 4,
+      "redundant_stage": 0
+    },
+    {
+      "name": "redundant_stage_cues",
+      "stream": "{\"type\": \"stage\", \"char\": \"Julien\", \"action\": \"update\", \"emotion\": \"hostile\", \"pos\": \"center\"}\n{\"type\": \"stage\", \"char\": \"Julien\", \"action\": \"update\", \"emotion\": \"hostile\", \"pos\": \"center\"}\n{\"type\": \"dialogue\", \"char\": \"Julien\", \"text\": \"Dehors.\"}\n{\"type\": \"stage\", \"char\": \"Julien\", \"action\": \"update\", \"emotion\": \"hostile\", \"pos\": \"center\"}\n{\"type\": \"stage\", \"char\": \"Julien\", \"action\": \"update\", \"emotion\": \"hostile\", \"pos\": \"center\"}\n{\"type\": \"stage\", \"char\": \"Julien\", \"action\": \"update\", \"emotion\": \"tendu\", \"pos\": \"center\"}\n{\"type\": \"stage\", \"char\": \"Julien\", \"action\": \"update\", \"emotion\": \"hostile\", \"pos\": \"center\"}\n",
+      "events": [
+        {
+          "event": "stage_cue",
+          "data": {
+            "char": "Julien",
+            "action": "update",
+            "emotion": "hostile",
+            "pos": "center"
+          }
+        },
+        {
+          "event": "text_chunk",
+          "data": {
+            "kind": "dialogue",
+            "char": "Julien",
+            "text": "Dehors."
+          }
+        },
+        {
+          "event": "stage_cue",
+          "data": {
+            "char": "Julien",
+            "action": "update",
+            "emotion": "tendu",
+            "pos": "center"
+          }
+        },
+        {
+          "event": "stage_cue",
+          "data": {
+            "char": "Julien",
+            "action": "update",
+            "emotion": "hostile",
+            "pos": "center"
+          }
+        }
+      ],
+      "malformed": 0,
+      "redundant_stage": 3
+    }
+  ]
+}

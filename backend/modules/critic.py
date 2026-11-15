@@ -18,7 +18,7 @@ from backend.orchestrator.prompt_builder import PromptBuilder, PromptPrefix, Rol
 from backend.router.provider_router import ProviderRouter
 
 CRITIC_MODULE = "module_d_critic"
-CRITIC_MAX_TOKENS = 320
+CRITIC_MAX_TOKENS = 512  # pire cas borné par critic_verdict.gbnf (5 × 200 + 400 caractères)
 VIOLATION_CATEGORIES = ("Sycophancy", "OOC", "Godmoding", "Coherence", "Agenda")
 
 AuditStatus = Literal["pass", "fail", "unavailable", "invalid_verdict"]

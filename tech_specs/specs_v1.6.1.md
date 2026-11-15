@@ -44,6 +44,13 @@ Le moteur est dimensionné pour une exécution locale complète sans dépendance
   - Exécution des modules secondaires (TTS local, modèles d'embeddings, générateur d'arrière-plans low-step) sur threads
     d'arrière-plan ou déchargement dynamique VRAM/RAM.
 
+> **Amendement acté (Gate Review M4, 2026-11-15).** `--swa-full` est **exclu par défaut** (`LLAMA_SWA_FULL=false`) sur
+> GPU 16 Go sous Windows. Mesuré sur RTX 4070 Ti SUPER avec gemma-4-26B-A4B IQ4_NL : l'option porte la VRAM à
+> 15,9/16,4 Gio et fait déborder le KV cache en mémoire partagée (préremplissage ≈ 160 tok/s, génération 18 – 29 tok/s,
+> tours de 51 à 93 s). Sans elle, l'enveloppe reste contenue (préremplissage 4 200 – 4 500 tok/s, génération ≈ 105
+> tok/s, tour complet < 10 s) ; la réutilisation du Prefix Cache est alors partielle sur les couches à fenêtre glissante
+> (SWA), ce qui reste nettement plus rapide que le débordement.
+
 ### 1.4 Modularité Totale & Agnosticisme de Substrat (Hybride Local / Cloud)
 
 Chaque module fonctionnel (A à F) est conçu comme un composant indépendant doté d'une interface d'entrée/sortie
@@ -174,6 +181,14 @@ fixe et semi-statique en tête de contexte, et les directives dynamiques spécif
 > par le module `module_c_pacing` (Slot 1, grammaire `pacing_directive.gbnf`, verdict
 > `{"stagnation": bool, "npc_initiative": bool, "directive": str | null}`). Comme le Critic et le World Updater, il
 > reçoit le dernier tour (`candidate_output`) uniquement au Bloc 7 ; sa consigne est injectée au Bloc 5 du tour suivant.
+
+> **Amendement acté (Gate Review M4, 2026-11-15) — Encadrement par le template de chat.** Les prompts envoyés au
+> llama-server local (`/completion`) sont automatiquement encadrés par le template de chat du modèle chargé : le
+> connecteur l'obtient une seule fois via `POST /apply-template` (message sentinelle,
+> `chat_template_kwargs: {"enable_thinking": false}`), le met en cache puis l'applique localement à chaque appel. Le
+> préfixe du template étant constant, les Blocs 1 à 4 restent identiques d'un rôle à l'autre et le Prefix Cache est
+> préservé. Le template mis en cache est oublié à chaque relance de llama-server (`reset_template()`, Pause & Forge).
+> Réglages : `LLAMA_CHAT_TEMPLATE=true`, `LLAMA_ENABLE_THINKING=false`.
 
 **Directeur de Tension (Pacing Controller)**
 
@@ -369,6 +384,22 @@ automatique du schéma.
   Windows / SIGTERM sous POSIX) pour libérer 100 % des ~13,8 Go de VRAM avant d'invoquer ComfyUI. Après la génération de
   l'asset, une requête `POST /free` est envoyée à ComfyUI et llama-server est relancé automatiquement.
 
+> **Amendement acté (Gate Review M4, 2026-11-15).**
+> - **`--swa-full` exclu par défaut** (voir §1.3) : `LLAMA_SWA_FULL=false`.
+> - **Seuil VRAM de la forge** : `FORGE_VRAM_THRESHOLD_GB = 2.0` par défaut, lu en **Gio** (1024³ octets, l'unité
+>   affichée « Go » par Windows en français). Le seuil d'origine de 1,5 Go ne laissait aucune marge : LLM arrêté,
+>   l'empreinte de base du bureau Windows et des navigateurs mesure 1,15 – 1,50 Gio (un essai réel a été bloqué à
+>   1,501 Gio). Le polling pynvml (100 ms, `FORGE_VRAM_TIMEOUT_S = 3.0`) refuse la génération et relance le LLM si le
+>   seuil n'est pas atteint (`VRAM_NOT_RELEASED`).
+> - **Publication du statut final** : un job de forge ne passe à `done` / `failed` qu'**après** la relance de
+>   llama-server **et** un healthcheck `GET /health` en HTTP 200 (le template de chat est alors réinitialisé). Aucun
+>   client ne peut donc observer un job terminé alors que le LLM est encore indisponible.
+> - **Verrou global `HTTP 409 FORGE_RUNNING`** : pendant une forge active, `POST /turns/execute` et
+>   `POST /turns/multi-roll` sont refusés sur **toutes** les sessions (le LLM est arrêté pour l'ensemble du serveur), de
+>   même qu'une seconde demande de forge. Le lancement est lui-même refusé (409 `SIDECAR_PENDING` /
+>   `SIDECAR_RUNNING` / `TURN_IN_PROGRESS`) si un sidecar est pendant ou qu'un tour est en cours sur n'importe quelle
+>   session.
+
 ### 7.2 Schéma de Base de Données Relationnelle (SQLite — Graphe DAG)
 
 La persistance du graphe DAG et le découplage de l'état du monde reposent sur SQLite. Le schéma DDL v1.6.1 est défini
@@ -437,6 +468,36 @@ CREATE INDEX idx_nodes_session_parent ON nodes(session_id, parent_id);
 > (suppression logique exigée par MOD-A1, schéma v3) et `node_states.sidecar_metadata_json` (trace du Sidecar écrite
 > dans la même transaction que l'état, `nodes` étant immuable — schéma v2). Les bases existantes sont migrées par
 > `ALTER TABLE` additifs et idempotents (`PRAGMA user_version`).
+
+> **Amendement acté (Gate Review M4, 2026-11-15) — Contrats de colonnes JSON.**
+>
+> `entities.sprite_manifest_json` (écrit par Pause & Forge, lu par le Stage ; toutes les clés sont optionnelles côté
+> lecture, une expression absente retombe sur `neutre`) :
+>
+> ```json
+> {
+>   "base": "/assets/files/{session_id}/{entity_id}/base.png?v={job_id}",
+>   "expressions": {
+>     "neutre": "/assets/files/{session_id}/{entity_id}/expr_neutre.png?v={job_id}",
+>     "méfiant": "…", "agacé": "…", "amusé": "…", "surpris": "…", "tendu": "…", "hostile": "…"
+>   },
+>   "outfits": { "manteau": "/assets/files/{session_id}/{entity_id}/outfit_manteau.png?v={job_id}" },
+>   "default_outfit": "manteau",
+>   "seed": 1234567890,
+>   "appearance": "1boy, short brown hair, …",
+>   "generator": { "checkpoint": "animagine-xl-3.1.safetensors", "job_id": "…" }
+> }
+> ```
+>
+> Les calques (PNG RGBA 832×1216) se superposent dans l'ordre `base` → tenue → expression. Le paramètre `?v=` invalide
+> le cache navigateur à chaque régénération. Les décors sont indexés hors base, dans
+> `{ASSETS_DIR}/{session_id}/decors/index.json` (`{cue: {"url", "prompt", "seed", "job_id"}}`) et servis par
+> `GET /sessions/{id}/decors`.
+>
+> `node_states.sidecar_metadata_json.scene` : `{"cue": str, "node_id": str}`, scène (décor) active au nœud. Elle est
+> posée par `new_scene_cue` lorsque `scene_changed` est vrai, sinon reportée telle quelle depuis le parent (y compris
+> lorsque le Sidecar échoue et clone l'état T-1). `node_id` désigne le nœud où la scène a été ouverte. Le Stage résout
+> le décor par égalité exacte `cue` ↔ clé de l'index des décors.
 
 > **Amendement acté (Gate Review M0, 2026-11-14).** La colonne `assistant_output TEXT NOT NULL`, exigée par la §2.1,
 > le backlog CORE-02 et la fiche §9.1 mais absente du DDL d'origine du PDF, fait désormais partie du schéma de
@@ -551,6 +612,20 @@ RFC 7396.
 >   `importance` (0.0 → 1.0, saillance du souvenir). `state_merge_patch` n'admet aucun tableau
 >   (`grammars/json_merge_patch.gbnf`) et ne peut pas écrire `entities_overrides` (réservé aux éditions X-Ray).
 
+> **Amendement acté (Gate Review M4, 2026-11-15) — Endpoints multimodaux.**
+>
+> | Endpoint | Rôle | Réponses notables |
+> |---|---|---|
+> | `POST /system/pause-and-forge` | Lance une forge : `{session_id, characters: [{entity_id, appearance?, expressions[], outfits{nom: description}, seed?}], decors: [{cue, prompt?, seed?}]}` (8 personnages et 8 décors max) | 202 `{job}` ; 409 `FORGE_RUNNING` / `SIDECAR_PENDING` (avec `node_ids`) / `SIDECAR_RUNNING` / `TURN_IN_PROGRESS` ; 404 entité inconnue ; 422 `APPEARANCE_REQUIRED` ; 503 `COMFYUI_UNAVAILABLE` / `LLAMA_RELAUNCH_UNCONFIGURED` |
+> | `GET /system/forge` | Liste des jobs de forge (mémoire du processus) | 200 |
+> | `GET /system/forge/{job_id}` | Job détaillé : `status` (`queued`/`running`/`done`/`failed`), étapes (`stop_llm`, `wait_vram`, `character:*`, `decor:*`, `comfy_free`, `relaunch_llm`) avec durées, résultats | 200 ; 404 |
+> | `GET /system/forge-status` | Disponibilité de ComfyUI, état du processus llama-server, job courant, liste des expressions | 200 |
+> | `GET /assets/files/{path}` | Fichier d'asset sous `ASSETS_DIR` (toute traversée de répertoire est refusée) | 200 ; 404 |
+> | `GET /sessions/{id}/decors` | Index des décors de la session `{cue: {url, prompt, seed, job_id}}` | 200 |
+> | `POST /audio/nodes/{id}/synthesize` | Plan TTS du nœud (segments narration/dialogue, voix par personnage) ; seul le 1er segment est rendu immédiatement | 200 `{segments: [{index, voice, url, duration_s}]}` ; 409 `TTS_WITHHELD` (verdict Critic non validé) ; 503 `TTS_DISABLED` |
+> | `GET /audio/nodes/{id}/segments/{i}.wav` | Rendu à la demande d'un segment (WAV mis en cache, verrou par clé) | 200 ; 404 `SEGMENT_NOT_FOUND` ; 409 `TTS_WITHHELD` |
+> | `GET /audio/voices` | Voix disponibles et attribution par entité (`invariants.voice` explicite, sinon attribution unique et stable dans la session) | 200 |
+
 ### 7.5 Configuration Type llama-server & Matrice de Routage (RTX 4070 Ti Super 16 Go)
 
 Ligne de commande de lancement de llama-server :
@@ -655,10 +730,10 @@ des balises scéniques.
 
 | ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
 |---|---|---|---|
-| MM-01 | Parseur de Balises Scéniques | Parseur `LineBufferedJsonlParser` streamable contraint par GBNF (et ignorant les démarcations Markdown ```` ``` ```` en secours) pour émettre des événements SSE typés (`stage_cue`, `text_chunk`, `sfx_cue`, `critic_verdict`). | [ ] À faire |
-| MM-02 | Moteur TTS Local CPU | Génération audio réactive via Kokoro-82M / Piper ONNX sur CPU, attribution des voix par PNJ et lecteur intégré dans la colonne centrale. | [ ] À faire |
-| MM-03 | Stage Visual Novel & Sprites UI | Affichage des arrière-plans et décors, gestion des sprites modulaires (expressions/tenues), transitions, assombrissement passif et rebond vertical synchronisé sur TTS. | [ ] À faire |
-| MM-04 | Asset Factory & Mode Pause & Forge | `ProcessLifecycleManager` Python vérifiant l'absence de `sidecar_status=='pending'` (409 Conflict si actif), puis arrêtant proprement llama-server sous Windows/POSIX, polling pynvml (<1.5 Go VRAM), appel ComfyUI, `POST /free` et relance LLM. | [ ] À faire |
+| MM-01 | Parseur de Balises Scéniques | Parseur `LineBufferedJsonlParser` streamable contraint par GBNF (et ignorant les démarcations Markdown ```` ``` ```` en secours) pour émettre des événements SSE typés (`stage_cue`, `text_chunk`, `sfx_cue`, `critic_verdict`). | [x] Terminé |
+| MM-02 | Moteur TTS Local CPU | Génération audio réactive via Kokoro-82M / Piper ONNX sur CPU, attribution des voix par PNJ et lecteur intégré dans la colonne centrale. | [x] Terminé |
+| MM-03 | Stage Visual Novel & Sprites UI | Affichage des arrière-plans et décors, gestion des sprites modulaires (expressions/tenues), transitions, assombrissement passif et rebond vertical synchronisé sur TTS. | [x] Terminé |
+| MM-04 | Asset Factory & Mode Pause & Forge | `ProcessLifecycleManager` Python vérifiant l'absence de `sidecar_status=='pending'` (409 Conflict si actif), puis arrêtant proprement llama-server sous Windows/POSIX, polling pynvml (<1.5 Go VRAM), appel ComfyUI, `POST /free` et relance LLM. | [x] Terminé |
 
 ### 8.6 Jalon M5 — Stabilisation, Toggles Modulaires & Release MVP (v1.0.0-MVP)
 
@@ -1024,6 +1099,12 @@ des balises scéniques.
 - **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
   - Passage des tests d'intégration : `test_process_lifecycle_manager_sigterm_and_relaunch`,
     `test_pause_and_forge_returns_409_when_sidecar_pending`.
+
+> **Amendement acté (Gate Review M4, 2026-11-15).** Le seuil pynvml devient **< 2,0 Gio** (`FORGE_VRAM_THRESHOLD_GB =
+> 2.0`, voir §7.1). Le statut final du job n'est publié qu'après la relance de llama-server validée par `GET /health`
+> en HTTP 200. Pendant une forge active, tout nouveau tour ou Multi-Roll est refusé en `HTTP 409 FORGE_RUNNING` sur
+> **toutes** les sessions. Si un llama-server est déjà à l'écoute au démarrage du backend, il est adopté par son port
+> (psutil) ; l'arrêt couvre l'arbre de processus complet.
 
 ### 9.6 Jalon M5 — Stabilisation, Toggles Modulaires & Release MVP (v1.0.0-MVP)
 

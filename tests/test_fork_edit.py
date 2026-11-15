@@ -27,7 +27,7 @@ async def _sidecar_only(request: httpx.Request) -> httpx.Response:
 
 @pytest.fixture
 def client(config_env: Path):
-    shutil.copytree(REPO_ROOT / "grammars", config_env.parent / "grammars")
+    shutil.copytree(REPO_ROOT / "grammars", config_env.parent / "grammars", dirs_exist_ok=True)
     with TestClient(create_app(env_file=config_env, transport=httpx.MockTransport(_sidecar_only))) as c:
         yield c
 

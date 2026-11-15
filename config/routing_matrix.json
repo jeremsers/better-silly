@@ -23,7 +23,8 @@
       "primary": {
         "type": "local_llama_server",
         "slot": 0,
-        "temperature": 0.85
+        "temperature": 0.85,
+        "gbnf_grammar": "narrative_jsonl.gbnf"
       },
       "fallback": {
         "type": "cloud_api",

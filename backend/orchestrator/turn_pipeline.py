@@ -101,6 +101,10 @@ class TurnLocks:
         """Propriétaire courant du verrou (`turn`, `multi_roll`, `sidecar`), ou None s'il est libre."""
         return self._owners.get(session_id, "turn") if self.get(session_id).locked() else None
 
+    def busy_sessions(self) -> dict[str, str]:
+        """Toutes les sessions occupées et leur propriétaire (garde globale du Pause & Forge)."""
+        return {sid: self._owners.get(sid, "turn") for sid, lock in self._locks.items() if lock.locked()}
+
     @asynccontextmanager
     async def hold(self, session_id: str, owner: str) -> AsyncIterator[None]:
         async with self.get(session_id):
@@ -389,7 +393,7 @@ def _tts_release(attempt: _Attempt, reason: str) -> SseEvent:
 
 def busy_code(owner: str) -> str:
     """Code d'erreur 409 selon l'occupant du verrou de session."""
-    return "SIDECAR_RUNNING" if owner == "sidecar" else "TURN_IN_PROGRESS"
+    return {"sidecar": "SIDECAR_RUNNING", "forge": "FORGE_RUNNING"}.get(owner, "TURN_IN_PROGRESS")
 
 
 def _error(code: str, message: str, **extra: Any) -> SseEvent:

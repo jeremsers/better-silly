@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { TurnEvent } from "../../api/types";
 import { useSession, type LiveTurn } from "../../store/sessionStore";
+import { StagePanel } from "../stage/VisualNovelStage";
+import { AudioPlayer } from "./AudioPlayer";
 import { InputBar } from "./InputBar";
 import { MessageBubble, PlayerBubble } from "./MessageBubble";
 import { MultiRollSelector } from "./MultiRollSelector";
@@ -69,6 +71,7 @@ export function FeedPanel() {
 
   return (
     <div data-testid="feed-panel" data-active-node={activeNodeId ?? ""} className="flex min-h-0 flex-1 flex-col">
+      <StagePanel />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-3 px-4 py-6">
           {lineage.length === 0 && <p className="text-center text-sm text-muted">Aucun nœud sélectionné.</p>}
@@ -80,6 +83,7 @@ export function FeedPanel() {
           <div ref={bottom} />
         </div>
       </div>
+      <AudioPlayer />
       <InputBar />
     </div>
   );

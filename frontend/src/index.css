@@ -61,3 +61,19 @@ body {
   background: var(--color-canvas);
   color: var(--color-ink);
 }
+
+/* MM-03 — scène Visual Novel : entrée des sprites et rebond synchronisé sur la parole TTS. */
+@keyframes sprite-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes sprite-bounce {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-6px); }
+  60% { transform: translateY(-2px); }
+}
+.sprite-enter { animation: sprite-enter 320ms ease-out both; }
+.sprite-bounce { animation: sprite-bounce 520ms ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .sprite-enter, .sprite-bounce { animation: none; }
+}

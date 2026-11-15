@@ -4,16 +4,20 @@
 # Grille : Sycophancy (cède sans justification psychologique), OOC (hors personnage / invariants),
 # Godmoding (actions, pensées ou paroles écrites à la place du joueur), Coherence (contraintes physiques
 # du World State), Agenda (comportement contraire aux agendas cachés). Au plus 5 violations.
+#
+# Cohérence imposée : `pass: true` <=> aucune violation et `fix_directive: null` ; `pass: false` <=> au moins une
+# violation et une directive. Longueurs bornées : un verdict complet tient toujours dans le budget de tokens.
+# (Parseur GBNF de llama.cpp : une règle sur plusieurs lignes doit être entre parenthèses.)
 
-root        ::= "{" ws "\"pass\"" ws ":" ws boolean ws
-                "," ws "\"violations\"" ws ":" ws violations ws
-                "," ws "\"fix_directive\"" ws ":" ws nullstr ws "}"
-boolean     ::= "true" | "false"
-violations  ::= "[" ws ( violation ( ws "," ws violation ){0,4} )? ws "]"
-violation   ::= "\"" category ": " char+ "\""
+root        ::= pass-verdict | fail-verdict
+pass-verdict ::= ( "{" ws "\"pass\"" ws ":" ws "true" ws "," ws "\"violations\"" ws ":" ws "[" ws "]" ws
+                 "," ws "\"fix_directive\"" ws ":" ws "null" ws "}" )
+fail-verdict ::= ( "{" ws "\"pass\"" ws ":" ws "false" ws "," ws "\"violations\"" ws ":" ws violations ws
+                 "," ws "\"fix_directive\"" ws ":" ws directive ws "}" )
+violations  ::= "[" ws violation ( ws "," ws violation ){0,4} ws "]"
+violation   ::= "\"" category ": " char{8,200} "\""
 category    ::= "Sycophancy" | "OOC" | "Godmoding" | "Coherence" | "Agenda"
-nullstr     ::= string | "null"
-string      ::= "\"" char* "\""
+directive   ::= "\"" char{8,400} "\""
 char        ::= [^"\\\x7F\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" hex hex hex hex )
 hex         ::= [0-9a-fA-F]
 ws          ::= [ \t\n]?

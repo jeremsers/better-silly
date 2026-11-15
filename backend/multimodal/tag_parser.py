@@ -7,9 +7,12 @@ n'atteint l'UI. Chaque ligne JSONL devient un événement typé :
     {"type": "stage", …}                 -> stage_cue
     {"type": "sfx", …}                   -> sfx_cue
 
-Robustesse (providers Cloud sans GBNF) : démarcations Markdown ``` ignorées, plusieurs objets
-sur une même ligne découpés, prose hors JSON émise telle quelle, JSON tronqué récupéré via son
-champ `text` (sinon ignoré et journalisé, jamais émis brut).
+Sous llama-server, le flux est contraint par `grammars/narrative_jsonl.gbnf` (MM-01). Robustesse pour les
+providers Cloud sans GBNF : démarcations Markdown (```jsonl, ```json, ```) ignorées, y compris collées au JSON
+sur la même ligne ; fins de ligne 
+
+ ; plusieurs objets sur une même ligne découpés ; prose hors JSON émise
+telle quelle ; JSON tronqué récupéré via son champ `text` (sinon ignoré et journalisé, jamais émis brut).
 """
 
 from __future__ import annotations
@@ -19,7 +22,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-_FENCE = re.compile(r"^\s*```[\w-]*\s*$")
+_LEADING_FENCE = re.compile(r"^```[\w-]*")
+_TRAILING_FENCE = re.compile(r"```\s*$")
+
+EVENT_TYPES = ("stage_cue", "text_chunk", "sfx_cue")
 _TEXT_FIELD = re.compile(r'"text"\s*:\s*"((?:[^"\\]|\\.)*)"?')
 _DECODER = json.JSONDecoder()
 
@@ -36,6 +42,10 @@ class ParsedEvent:
 class LineBufferedJsonlParser:
     _buffer: str = ""
     malformed: list[str] = field(default_factory=list)
+    # Repères scéniques identiques à l'état courant du personnage : sans effet, donc filtrés
+    # (un LLM réel peut boucler sur des lignes stage répétées jusqu'au plafond de la grammaire).
+    redundant_stage: int = 0
+    _last_stage: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def feed(self, chunk: str) -> list[ParsedEvent]:
         self._buffer += chunk
@@ -49,8 +59,8 @@ class LineBufferedJsonlParser:
 
     # ------------------------------------------------------------------ interne
     def _parse_line(self, line: str) -> list[ParsedEvent]:
-        stripped = line.strip()
-        if not stripped or _FENCE.match(stripped):
+        stripped = _TRAILING_FENCE.sub("", _LEADING_FENCE.sub("", line.strip())).strip()
+        if not stripped:  # ligne vide ou démarcation Markdown seule
             return []
         if not stripped.startswith("{"):
             return [ParsedEvent("text_chunk", {"kind": "narration", "text": stripped})]
@@ -73,7 +83,13 @@ class LineBufferedJsonlParser:
     def _to_event(self, obj: dict[str, Any]) -> ParsedEvent | None:
         kind = obj.get("type")
         if kind == "stage":
-            return ParsedEvent("stage_cue", _pick(obj, "char", "emotion", "outfit", "pos", "action"))
+            data = _pick(obj, "char", "emotion", "outfit", "pos", "action")
+            key = str(data.get("char", ""))
+            if self._last_stage.get(key) == data:
+                self.redundant_stage += 1
+                return None
+            self._last_stage[key] = data
+            return ParsedEvent("stage_cue", data)
         if kind == "sfx":
             if not isinstance(obj.get("cue"), str):
                 self.malformed.append(json.dumps(obj, ensure_ascii=False))

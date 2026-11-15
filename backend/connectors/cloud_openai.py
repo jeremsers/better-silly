@@ -14,6 +14,7 @@ import httpx
 from backend.config import CloudApiProfile, Settings
 from backend.connectors.base import CompletionResult, ConnectorError, StreamChunk, post_json, stream_sse_json
 from backend.models.contracts import ModuleRequest
+from backend.orchestrator.prompt_builder import NARRATIVE_JSONL_SCHEMA
 
 PROVIDER_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
@@ -25,9 +26,7 @@ PROVIDER_BASE_URLS = {
 JSONL_DIRECTIVE = (
     "[FORMAT STRICT — JSONL BRUT] Réponds UNIQUEMENT par des lignes JSONL : exactement un objet JSON "
     "complet par ligne, chaque ligne terminée par un saut de ligne. Aucun texte hors JSON, aucune balise "
-    "Markdown (jamais de ```), aucun commentaire. Schéma de ligne : "
-    '{"type": "stage"|"narration"|"dialogue", "char": "...", "emotion": "...", "outfit": "...", '
-    '"pos": "...", "text": "..."}'
+    "Markdown (jamais de ```), aucun commentaire. Lignes possibles : " + NARRATIVE_JSONL_SCHEMA
 )
 
 JSON_DIRECTIVE = (

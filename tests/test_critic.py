@@ -32,7 +32,7 @@ def names(events: list[tuple[str, dict]]) -> list[str]:
 @pytest.fixture
 def grammars(config_env: Path) -> None:
     import shutil
-    shutil.copytree(REPO_ROOT / "grammars", config_env.parent / "grammars")
+    shutil.copytree(REPO_ROOT / "grammars", config_env.parent / "grammars", dirs_exist_ok=True)
 
 
 def test_critic_optimistic_stream_interruption(config_env: Path, grammars: None) -> None:

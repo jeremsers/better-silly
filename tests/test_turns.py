@@ -76,7 +76,7 @@ def parse_sse(raw: str) -> list[tuple[str, dict]]:
 
 @pytest.fixture
 def grammars(config_env: Path) -> None:
-    shutil.copytree(REPO_ROOT / "grammars", config_env.parent / "grammars")
+    shutil.copytree(REPO_ROOT / "grammars", config_env.parent / "grammars", dirs_exist_ok=True)
 
 
 def start(config_env: Path, fake: ScriptedLlama) -> tuple[TestClient, dict]:

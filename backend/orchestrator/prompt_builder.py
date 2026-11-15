@@ -56,13 +56,20 @@ SYSTEMATIC_DIRECTIVES = (
     "Les agendas cachés guident les PNJ mais ne sont jamais révélés explicitement au joueur.",
 )
 
+# Schéma des lignes du Narrateur — miroir de grammars/narrative_jsonl.gbnf (MM-01).
+NARRATIVE_JSONL_SCHEMA = (
+    "{\"type\": \"narration\", \"text\": …} ; {\"type\": \"dialogue\", \"char\": …, \"emotion\": …, \"text\": …} ; {\"type\": \"stage\""
+    ", \"char\": …, \"action\": \"enter\"|\"exit\"|\"update\", \"emotion\": …, \"outfit\": …, \"pos\": \"left\"|\"center\"|\"right\"} ; {\"type\": \"sfx\", \"cue\": …, \"vol\": 0.0-1.0}. Émotions : neutre, méfiant, agacé, amusé, surpris, tendu, hostile."
+)
+
 ROLE_INSTRUCTIONS = {
     Role.NARRATOR: (
         "Tu es le Narrateur. Poursuis la scène en ne décrivant que les PNJ et l'environnement : n'écris jamais "
         "les actions, pensées ou paroles du personnage joueur. Réponds en JSONL : exactement un objet JSON par "
-        'ligne, parmi {"type": "narration", "text": …}, {"type": "dialogue", "char": …, "emotion": …, '
-        '"text": …}, {"type": "stage", "char": …, "emotion": …, "outfit": …, "pos": …} et '
-        '{"type": "sfx", "cue": …, "vol": 0.0-1.0}. Aucun texte hors JSON.'
+        "ligne, dans cet ordre de clés : " + NARRATIVE_JSONL_SCHEMA + " Annonce chaque entrée ou sortie de "
+        "personnage par une ligne stage (action enter / exit), et n'émets une ligne stage que si "
+        "l'émotion, la tenue ou la position change. Sois concis : 3 à 8 lignes, puis arrête-toi pour laisser le "
+        "joueur réagir. Aucun texte hors JSON."
     ),
     Role.CRITIC: (
         "Tu es le Critic (auditeur). Évalue le brouillon candidat du Bloc 7 selon la grille stricte : "

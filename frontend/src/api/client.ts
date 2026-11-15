@@ -1,7 +1,11 @@
 import type {
+  AudioSegment,
   DagNode,
   Entity,
   EntityInput,
+  ForgeJob,
+  ForgeRequest,
+  ForgeStatus,
   JsonObject,
   MetaPin,
   MultiRollResult,
@@ -109,6 +113,24 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ parent_node_id: parentNodeId, user_input: userInput }),
     }),
+  synthesizeNode: (nodeId: string) =>
+    request<{ node_id: string; voices: Record<string, string>; segments: AudioSegment[] }>(
+      `/audio/nodes/${nodeId}/synthesize`,
+      { method: "POST" },
+    ),
+  /** URL servie par le backend (proxy /api) pour un segment audio en cache. */
+  audioUrl: (segment: AudioSegment) => `${BASE}${segment.url}`,
+  /** URL d'asset du manifeste : relative à l'API (`/assets/...`) ou absolue (http, data:, blob:). */
+  assetUrl: (path: string) => (/^(https?:|data:|blob:)/.test(path) ? path : `${BASE}${path.startsWith("/") ? "" : "/"}${path}`),
+  pauseAndForge: (payload: ForgeRequest) =>
+    request<ForgeJob>("/system/pause-and-forge", { method: "POST", body: JSON.stringify(payload) }),
+  forgeJob: (jobId: string) => request<ForgeJob>(`/system/forge/${jobId}`),
+  forgeStatus: () => request<ForgeStatus>("/system/forge-status"),
+  listDecors: (sessionId: string) =>
+    request<{ decors: Record<string, { url: string; prompt?: string }> }>(`/sessions/${sessionId}/decors`),
+  /** Déclenche le rendu serveur (à la demande) d'un segment à venir ; le WAV obtenu reste en cache HTTP/disque. */
+  prefetchAudio: (segment: AudioSegment) =>
+    fetch(`${BASE}${segment.url}`).then((r) => r.ok, () => false),
   stateOverride: (nodeId: string, entitiesOverrides: JsonObject) =>
     request<NodeDetail>(`/nodes/${nodeId}/state-override`, {
       method: "POST",

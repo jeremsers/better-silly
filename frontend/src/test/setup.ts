@@ -14,4 +14,10 @@ if (typeof window !== "undefined" && !("PointerEvent" in window)) {
   Object.assign(window, { PointerEvent });
 }
 
+// jsdom n'implémente pas la lecture média : play/pause sont simulés.
+if (typeof window !== "undefined") {
+  Object.defineProperty(window.HTMLMediaElement.prototype, "play", { configurable: true, value: () => Promise.resolve() });
+  Object.defineProperty(window.HTMLMediaElement.prototype, "pause", { configurable: true, value: () => undefined });
+}
+
 afterEach(() => cleanup());

@@ -14,6 +14,7 @@ def config_env(tmp_path: Path) -> Path:
     """Environnement isolé : copie de la matrice de routage + .env pointant vers tmp_path."""
     matrix = tmp_path / "routing_matrix.json"
     shutil.copy(REPO_ROUTING_MATRIX, matrix)
+    shutil.copytree(REPO_ROOT / "grammars", tmp_path / "grammars")  # grammaires GBNF réelles du dépôt
     env_file = tmp_path / ".env"
     env_file.write_text(
         "\n".join(
@@ -24,7 +25,10 @@ def config_env(tmp_path: Path) -> Path:
                 f"LANCEDB_PATH={(tmp_path / 'lancedb').as_posix()}",
                 f"GRAMMARS_DIR={(tmp_path / 'grammars').as_posix()}",
                 f"BGE_M3_MODEL_DIR={(tmp_path / 'no-model').as_posix()}",  # RAG désactivé sauf test dédié
+                f"TTS_MODEL_PATH={(tmp_path / 'no-model' / 'kokoro.onnx').as_posix()}",  # TTS désactivé sauf test dédié
+                f"TTS_CACHE_DIR={(tmp_path / 'tts_cache').as_posix()}",
                 "LLAMA_SERVER_URL=http://llama.test:8080",
+                "LLAMA_CHAT_TEMPLATE=false",  # prompts bruts dans les tests (template testé à part)
                 "HTTP_TIMEOUT_S=2",
                 "OPENROUTER_API_KEY=sk-test-openrouter",
             ]

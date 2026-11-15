@@ -10,3 +10,7 @@ lancedb>=0.13
 onnxruntime>=1.18          # CPU-only build: bge-m3 / Kokoro / Piper (0 Mo VRAM)
 tokenizers>=0.19
 nvidia-ml-py>=12.535       # pynvml (télémétrie VRAM)
+kokoro-onnx>=0.6           # MM-02 : TTS Kokoro-82M (session onnxruntime CPU injectée)
+psutil>=5.9                # MM-04 : adoption / arrêt de l'arbre de processus llama-server
+pillow>=10.0               # MM-04 : détourage et calques des sprites (CPU)
+scipy>=1.11                # MM-04 : composantes connexes / morphologie du détourage

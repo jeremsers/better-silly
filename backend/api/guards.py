@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from backend.database import Database
 from backend.models.dag import Node, NodeState, SidecarStatus
@@ -22,3 +22,13 @@ def require_unlocked(db: Database, node_id: str) -> tuple[Node, NodeState]:
             "node_id": node_id,
         })
     return node, state
+
+
+def forge_guard(request: Request) -> None:
+    """409 `FORGE_RUNNING` : llama-server est arrêté le temps d'un « Pause & Forge » (MM-04)."""
+    forge = getattr(request.app.state, "forge", None)
+    if forge is not None and forge.running:
+        raise HTTPException(409, detail={
+            "code": "FORGE_RUNNING", "message": "LLM paused: asset generation (Pause & Forge) in progress",
+            "job_id": forge.current.id if forge.current else None,
+        })

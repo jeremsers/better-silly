@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from backend import __version__
-from backend.api import dag_tools, entities, modules, nodes, sessions, turns
+from backend.api import assets, audio, dag_tools, entities, modules, nodes, sessions, turns
 from backend.config import ConfigError, ConfigManager, Settings
 from backend.connectors.cloud_openai import CloudOpenAIConnector
 from backend.connectors.llama_cpp import LlamaCppConnector
@@ -26,6 +26,9 @@ from backend.database import (
 )
 from backend.memory.memory_store import MemoryStore, OnnxEmbedder
 from backend.modules.sidecar import SidecarRunner
+from backend.models.dag import EntityUpdate
+from backend.multimodal.comfy_bridge import AssetForge, AssetStore, ComfyBridge, ProcessLifecycleManager
+from backend.multimodal.tts_engine import KokoroSynthesizer, TtsEngine
 from backend.modules.sublimator import Sublimator
 from backend.orchestrator.prompt_builder import PromptBudgetError, PromptBuilder
 from backend.orchestrator.tokens import LlamaServerTokenCounter
@@ -55,6 +58,31 @@ def _init_memory(settings: Settings) -> MemoryStore | None:
     return MemoryStore(settings.lancedb_path, OnnxEmbedder(model_dir))
 
 
+def _init_tts(manager: ConfigManager) -> TtsEngine | None:
+    """TTS CPU (Kokoro). Modèle absent ou module_f_tts désactivé => TTS désactivé, le récit continue."""
+    settings = manager.settings
+    if "module_f_tts" not in manager.routing_matrix.modules:
+        logger.warning("module_f_tts absent from routing matrix — TTS disabled")
+        return None
+    if not (settings.tts_model_path.is_file() and settings.tts_voices_path.is_file()):
+        logger.warning("Kokoro model not found (%s) — TTS disabled", settings.tts_model_path)
+        return None
+    synthesizer = KokoroSynthesizer(settings.tts_model_path, settings.tts_voices_path, settings.tts_threads)
+    return TtsEngine(synthesizer, settings.tts_cache_dir, settings.tts_lang)
+
+
+async def _autostart_llama(lifecycle: ProcessLifecycleManager) -> None:
+    """Démarrage piloté par le backend ; un serveur déjà à l'écoute sur le port est adopté tel quel."""
+    if lifecycle.status()["pid"] is None and lifecycle.external_pid() is not None:
+        logger.info("llama-server already listening on port %s: adopted, not relaunched", lifecycle.port)
+        return
+    try:
+        info = await lifecycle.start()
+        logger.info("llama-server ready (pid %s) in %.1f s", info["pid"], info["ready_ms"] / 1000)
+    except Exception as exc:  # noqa: BLE001 — le backend démarre quand même (repli Cloud possible)
+        logger.error("llama-server autostart failed: %s", exc)
+
+
 def create_app(config_manager: ConfigManager | None = None, env_file: Path | str | None = ".env",
                transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     """`transport` permet d'injecter un transport HTTP simulé (tests) pour llama-server et le Cloud."""
@@ -66,6 +94,7 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
         app.state.config = manager
         app.state.db = Database(manager.settings.database_path).initialize()
         app.state.memory = _init_memory(manager.settings)
+        app.state.tts = _init_tts(manager)
         http_client = httpx.AsyncClient(transport=transport)
         settings = lambda: manager.settings  # noqa: E731 — résolu à chaque appel (hot-reload)
         llama = LlamaCppConnector(http_client, settings)
@@ -79,6 +108,15 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
         app.state.turn_pipeline = TurnPipeline(
             app.state.db, app.state.router, app.state.prompt_builder, manager, locks, app.state.sidecar
         )
+        # MM-04 : cycle de vie de llama-server et Asset Factory (ComfyUI)
+        lifecycle = ProcessLifecycleManager(settings, http_client, on_ready=llama.reset_template)
+        db = app.state.db
+        app.state.forge = AssetForge(
+            lifecycle, ComfyBridge(http_client, settings), AssetStore(manager.settings.assets_dir),
+            on_character=lambda entity_id, manifest: db.update_entity(entity_id, EntityUpdate(sprite_manifest=manifest)),
+        )
+        if manager.settings.llama_server_autostart:
+            await _autostart_llama(lifecycle)
         recovered = app.state.sidecar.recover_pending()
         if recovered:
             logger.warning("relaunching sidecar for %d node(s) left pending", len(recovered))
@@ -91,10 +129,15 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
             with contextlib.suppress(asyncio.CancelledError):
                 await watcher
             await app.state.sidecar.drain()
+            forge_task = getattr(app.state, "forge_task", None)
+            if forge_task is not None and not forge_task.done():
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await asyncio.wait_for(forge_task, timeout=30.0)  # relance du LLM incluse
+            await lifecycle.shutdown()
             await http_client.aclose()
 
     app = FastAPI(title="Narrative Orchestrator", version=__version__, lifespan=lifespan)
-    for api in (sessions, dag_tools, entities, modules, nodes, turns):
+    for api in (sessions, assets, audio, dag_tools, entities, modules, nodes, turns):
         app.include_router(api.router)
 
     @app.exception_handler(PromptBudgetError)
@@ -121,6 +164,8 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
             "config_loaded_at": manager.snapshot.loaded_at.isoformat(),
             "modules": sorted(manager.routing_matrix.modules),
             "rag_memory": "enabled" if request.app.state.memory is not None else "disabled",
+            "tts": "enabled" if request.app.state.tts is not None else "disabled",
+            "llama_process": request.app.state.forge.lifecycle.status(),
         }
 
     @app.post("/config/reload")

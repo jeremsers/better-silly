@@ -321,3 +321,39 @@ def test_sidecar_recovers_pending_nodes_at_startup_and_carry_over_without_update
         state = no_updater.get(f"/nodes/{node['node_id']}").json()["state"]
         assert state["sidecar_metadata"]["mode"] == "carry_over"
         assert state["world_state"] == boot["root_state"]["world_state"]
+
+
+def test_agenda_deltas_accept_entity_qualified_ids() -> None:
+    """Forme observée sur gemma-4 réel : l'agenda est qualifié par l'identifiant de l'entité."""
+    agendas = {"e1": {"vendre": {"progress": 0.3}}, "e2": {"vendre": {"progress": 0.5}}}
+    applied = apply_world_update({"entities": {}}, agendas, WorldUpdate(state_merge_patch={}, agenda_deltas=[
+        {"agenda_id": "e1:vendre", "progress_delta": -0.1},
+        {"agenda_id": "e2.vendre", "progress_delta": 0.2},
+        {"agenda_id": "e9/vendre", "progress_delta": 0.1},  # entité inconnue : non résolu
+    ]))
+    assert applied.npc_agendas == {"e1": {"vendre": {"progress": 0.2}}, "e2": {"vendre": {"progress": 0.7}}}
+    assert applied.agendas[-1] == {"agenda_id": "e9/vendre", "status": "unknown_agenda", "delta": 0.1}
+
+
+def test_scene_cue_carried_across_lineage(config_env: Path) -> None:
+    """MM-03 : le décor courant (dernier `new_scene_cue`) est reporté de nœud en nœud, y compris sur un échec."""
+    fake = SidecarLlama(update={**EMPTY_WORLD_UPDATE, "scene_changed": True, "new_scene_cue": "Ruelle sous la pluie"})
+    client, boot = start(config_env, fake)
+    try:
+        meta = lambda node: client.get(f"/nodes/{node['node_id']}").json()["state"]["sidecar_metadata"]  # noqa: E731
+        first = play(client, boot["root_node"]["node_id"])
+        drain_sidecar(client)
+        assert meta(first)["scene"] == {"cue": "Ruelle sous la pluie", "node_id": first["node_id"]}
+
+        fake.update = EMPTY_WORLD_UPDATE  # pas de changement de scène : décor hérité
+        second = play(client, first["node_id"])
+        drain_sidecar(client)
+        assert meta(second)["scene"] == meta(first)["scene"]
+
+        fake.updater_status = 503  # Sidecar en échec : clone de T-1, décor de T-1 conservé
+        third = play(client, second["node_id"])
+        drain_sidecar(client)
+        assert meta(third)["status"] == "failed" and meta(third)["scene"]["cue"] == "Ruelle sous la pluie"
+    finally:
+        drain_sidecar(client)
+        client.__exit__(None, None, None)

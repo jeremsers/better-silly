@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     grammars_dir: Path = Path("grammars")
     bge_m3_model_dir: Path = Path("models/bge-m3-onnx")
     llama_server_url: str = "http://127.0.0.1:8080"
+    llama_chat_template: bool = True  # encadre le prompt par le template de chat du modèle (/apply-template)
+    llama_enable_thinking: bool = False  # mode « réflexion » des modèles qui le proposent (Gemma 4…)
     http_timeout_s: float = Field(default=60.0, gt=0.0)
     # Budget de contexte (--ctx-size 24576 / --parallel 2 = 12 288 tokens par slot)
     context_tokens_per_slot: int = Field(default=12_288, gt=0)
@@ -49,7 +51,30 @@ class Settings(BaseSettings):
     history_max_turns: int = Field(default=24, gt=0)
     rag_top_k: int = Field(default=5, ge=0)
     critic_max_retries: int = Field(default=2, ge=0)
-    sidecar_timeout_s: float = Field(default=120.0, gt=0.0)  # au-delà : échec => clonage de l'état T-1
+    sidecar_timeout_s: float = Field(default=120.0, gt=0.0)
+    # TTS local CPU (MM-02) — Kokoro-82M ONNX
+    tts_model_path: Path = Path("models/tts/kokoro-v1.0.onnx")
+    tts_voices_path: Path = Path("models/tts/voices-v1.0.bin")
+    tts_cache_dir: Path = Path("data/tts_cache")
+    tts_lang: str = "fr-fr"
+    tts_narrator_voice: str = "ff_siwis"
+    tts_threads: int = Field(default=0, ge=0)  # threads ONNX (0 = choix d'onnxruntime)
+    # Cycle de vie de llama-server (MM-04) : commande de (re)lancement après un « Pause & Forge »
+    llama_server_exe: Path | None = None  # ex. tools/llama.cpp/b12032/llama-server.exe ; None => pas de relance
+    llama_model_path: Path | None = None  # GGUF chargé au (re)lancement
+    llama_server_autostart: bool = False  # le backend lance (et possède) llama-server au démarrage
+    llama_swa_full: bool = False  # --swa-full : réutilisation totale du cache de préfixe (SWA), ≈ +0,8 Gio de VRAM
+    llama_server_extra_args: str = ""  # arguments supplémentaires, séparés par des espaces
+    llama_server_log: Path = Path("data/llama_server.log")
+    llama_ready_timeout_s: float = Field(default=180.0, gt=0.0)  # chargement du modèle + /health 200
+    # Asset Factory (MM-04) — ComfyUI headless
+    comfyui_url: str = "http://127.0.0.1:8188"
+    comfyui_checkpoint: str = "animagine-xl-3.1.safetensors"
+    comfyui_timeout_s: float = Field(default=600.0, gt=0.0)  # durée maximale d'une forge complète
+    assets_dir: Path = Path("data/assets")
+    forge_vram_threshold_gb: float = Field(default=2.0, gt=0.0)  # Gio (1024³) ; plancher bureau Windows 1,15–1,50 Gio
+    forge_vram_timeout_s: float = Field(default=3.0, gt=0.0)
+    forge_gpu_index: int = Field(default=0, ge=0)
     openai_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None

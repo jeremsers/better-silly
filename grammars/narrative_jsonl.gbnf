@@ -1,0 +1,24 @@
+# Narrateur (MM-01) — flux JSONL streamable : exactement un objet JSON par ligne.
+#   {"type": "narration", "text": …}
+#   {"type": "dialogue", "char": …, "emotion": …, "text": …}
+#   {"type": "stage", "char": …, "action": "enter"|"exit"|"update", "emotion": …, "outfit": …, "pos": …}
+#   {"type": "sfx", "cue": …, "vol": 0.0-1.0}
+# Les émotions reprennent la matrice d'expressions des sprites (§3.6) ; champs optionnels en ordre fixe.
+
+root        ::= line{1,12}
+line        ::= ( narration | dialogue | stage | sfx ) "\n"
+
+narration   ::= "{\"type\": \"narration\", \"text\": " text "}"
+dialogue    ::= "{\"type\": \"dialogue\", \"char\": " name ( ", \"emotion\": " emotion )? ", \"text\": " text "}"
+stage       ::= ( "{\"type\": \"stage\", \"char\": " name ( ", \"action\": " action )? ( ", \"emotion\": " emotion )?
+                ( ", \"outfit\": " name )? ( ", \"pos\": " pos )? "}" )
+sfx         ::= "{\"type\": \"sfx\", \"cue\": " name ", \"vol\": " vol "}"
+
+emotion     ::= "\"neutre\"" | "\"méfiant\"" | "\"agacé\"" | "\"amusé\"" | "\"surpris\"" | "\"tendu\"" | "\"hostile\""
+action      ::= "\"enter\"" | "\"exit\"" | "\"update\""
+pos         ::= "\"left\"" | "\"center\"" | "\"right\""
+vol         ::= "0" ( "." [0-9] [0-9]? )? | "1" ( ".0" )?
+name        ::= "\"" [^"\\\x7F\x00-\x1F]{1,48} "\""
+text        ::= "\"" tchar{1,600} "\""
+tchar       ::= [^"\\\x7F\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" hex hex hex hex )
+hex         ::= [0-9a-fA-F]

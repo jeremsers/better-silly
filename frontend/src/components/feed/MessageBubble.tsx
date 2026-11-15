@@ -32,6 +32,7 @@ export function MessageBubble({ node, active }: MessageBubbleProps) {
   const forkNode = useSession((s) => s.forkNode);
   const submitTurn = useSession((s) => s.submitTurn);
   const pinFact = useSession((s) => s.pinFact);
+  const playNodeAudio = useSession((s) => s.playNodeAudio);
   const article = useRef<HTMLElement>(null);
   const [pinned, setPinned] = useState(false);
   const busy = useSession((s) => s.live !== null && !s.live.error);
@@ -200,6 +201,12 @@ export function MessageBubble({ node, active }: MessageBubbleProps) {
           className={`mt-2 flex justify-end gap-1.5 ${active ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"}`}
           onClick={(e) => e.stopPropagation()}
         >
+          {editable && node.assistant_output && (
+            <button type="button" className={action} aria-label="Écouter" title="Rejouer la narration (TTS CPU)"
+                    onClick={() => void playNodeAudio(node.node_id)}>
+              🔊
+            </button>
+          )}
           {editable && node.assistant_output && (
             <button
               type="button"

@@ -101,6 +101,7 @@ class SidecarRunner:
         if WORLD_UPDATER_MODULE not in self._config.routing_matrix.modules:
             return self._db.commit_node_state(node_id, parent_state.world_state, parent_state.npc_agendas, {
                 "mode": "carry_over", "reason": f"{WORLD_UPDATER_MODULE} absent de la matrice de routage",
+                **_carried_scene(parent_state.sidecar_metadata),
             })
 
         turn_input = node.user_sublimated_text or node.user_raw_input
@@ -129,6 +130,7 @@ class SidecarRunner:
                 "scene_changed": update.scene_changed,
                 "new_scene_cue": update.new_scene_cue,
             },
+            "scene": _next_scene(parent_state.sidecar_metadata, update, node_id),
             "overrides_released": applied.overrides_released,
             "agendas": applied.agendas,
             "memory": memory,
@@ -151,16 +153,38 @@ class SidecarRunner:
             return {"status": "error", "message": str(exc)[:300]}
         return {"status": "indexed", "memory_id": memory_id, "importance": importance}
 
+    def _parent_scene(self, node_id: str) -> dict[str, Any]:
+        """Un échec clone T-1 : le décor de T-1 est conservé lui aussi."""
+        try:
+            parent_id = self._db.get_node(node_id).parent_id
+            parent = self._db.get_node_state(parent_id) if parent_id else None
+        except Exception:  # noqa: BLE001 — métadonnée d'affichage, jamais bloquante
+            return {}
+        return _carried_scene(parent.sidecar_metadata) if parent else {}
+
     def _fail(self, node_id: str, error: dict[str, Any], extra: dict[str, Any] | None = None,
               start: float | None = None) -> NodeState | None:
         logger.warning("sidecar failed for node %s: [%s] %s", node_id, error.get("code"), error.get("message"))
-        metadata = {"mode": "async", "status": "failed", "error": error, **(extra or {})}
+        metadata = {"mode": "async", "status": "failed", "error": error, **self._parent_scene(node_id), **(extra or {})}
         if start is not None:
             metadata["duration_ms"] = _ms(start)
         try:
             return self._db.fail_node_state(node_id, metadata)
         except InvalidStateTransitionError:
             return self._db.get_node_state(node_id)  # déjà finalisé (course improbable)
+
+
+def _carried_scene(parent_metadata: dict[str, Any]) -> dict[str, Any]:
+    scene = parent_metadata.get("scene")
+    return {"scene": scene} if scene else {}
+
+
+def _next_scene(parent_metadata: dict[str, Any], update, node_id: str) -> dict[str, Any] | None:
+    """Décor courant (MM-03) : le dernier `new_scene_cue` de la lignée, reporté de nœud en nœud."""
+    cue = (update.new_scene_cue or "").strip()
+    if update.scene_changed and cue:
+        return {"cue": cue, "node_id": node_id}
+    return parent_metadata.get("scene")
 
 
 def _envelope_summary(envelope) -> dict[str, Any]:
