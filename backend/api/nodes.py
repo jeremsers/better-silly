@@ -32,10 +32,21 @@ def get_node(node_id: str, request: Request) -> dict:
     return {"node": node.model_dump(mode="json"), "state": state.model_dump(mode="json") if state else None}
 
 
+def _stage_projection(node: Node) -> Node:
+    """X-Ray allégé : seules les indications scéniques (`stage_cue`) sont conservées.
+
+    Le Stage (MM-03) reconstruit la distribution des personnages à partir des `stage_cue` de toute la lignée ;
+    prompts, brouillons et audits restent réservés à `GET /nodes/{id}`.
+    """
+    events = node.xray_metadata.get("events") or []
+    cues = [e for e in events if isinstance(e, dict) and e.get("event") == "stage_cue"]
+    return node.model_copy(update={"xray_metadata": {"events": cues} if cues else {}})
+
+
 @router.get("/nodes/{node_id}/lineage", response_model=list[Node])
 def get_lineage(node_id: str, request: Request) -> list[Node]:
-    """Nœuds de la racine au nœud demandé, sans les métadonnées X-Ray (allégé pour le fil)."""
-    return [n.model_copy(update={"xray_metadata": {}}) for n in _db(request).get_lineage(node_id)]
+    """Nœuds de la racine au nœud demandé, X-Ray réduit aux indications scéniques (allégé pour le fil)."""
+    return [_stage_projection(n) for n in _db(request).get_lineage(node_id)]
 
 
 @router.get("/nodes/{node_id}/children", response_model=list[Node])

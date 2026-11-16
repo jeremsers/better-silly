@@ -33,3 +33,7 @@ Thumbs.db
 
 # Binaires externes (llama.cpp)
 /tools/
+
+# Playwright (rapports et artefacts d'échec)
+frontend/test-results/
+frontend/playwright-report/

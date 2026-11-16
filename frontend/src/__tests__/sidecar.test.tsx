@@ -1,5 +1,5 @@
 // MOD-E1 (UI) — nœud `pending` relu jusqu'à la fin du Sidecar ; résumé du Sidecar dans l'X-Ray.
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -58,6 +58,26 @@ describe("Sidecar (UI)", () => {
     const settled = backend.getNode.mock.calls.length;
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(backend.getNode.mock.calls.length).toBe(settled);
+  });
+
+  it("test_commit_racing_parallel_reads_does_not_leave_actions_locked", async () => {
+    // Régression révélée par Playwright : le Sidecar commit entre la lecture de la lignée / de l'arbre (encore
+    // `pending`) et celle du nœud (`committed`). Le détail fait foi : aucun verrou ne doit subsister.
+    NODES.p = makeNode("p", "a", { sidecar_status: "pending", assistant_output: "Julien recule." });
+    const backend = mockBackend();
+    backend.getNode.mockImplementation(async (id) => ({
+      node: { ...NODES[id], sidecar_status: "committed" }, state: STATES[id] ?? makeState(id),
+    }));
+    render(<App />);
+    await act(() => sessionStore.getState().openSession(SESSION));
+    await act(() => sessionStore.getState().selectNode("p", { refreshTree: true }));
+
+    const state = sessionStore.getState();
+    expect(state.lineage.at(-1)?.sidecar_status).toBe("committed");
+    expect(state.tree.find((n) => n.node_id === "p")?.actions_locked).toBe(false);
+    expect(screen.queryByTestId("actions-lock")).toBeNull();
+    expect(screen.getByRole("button", { name: "Multi-Roll" })).toBeEnabled();
+    expect(within(screen.getByTestId("feed-node-p")).getByRole("button", { name: "Fork ici" })).toBeEnabled();
   });
 
   it("test_failed_sidecar_is_reported_in_xray", async () => {

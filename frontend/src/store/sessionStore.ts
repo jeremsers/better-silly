@@ -183,8 +183,15 @@ export function createSessionStore(api: Api = defaultApi) {
           options.refreshTree && sessionId ? api.getTree(sessionId).then((t) => t.nodes) : null,
         ]);
         if (token !== selection) return;
+        // Les 4 requêtes partent en parallèle : le Sidecar peut commiter entre deux d'entre elles. Le détail du nœud
+        // fait foi pour son statut, sinon un `pending` périmé (lignée / arbre) verrouillerait Fork et Multi-Roll.
+        const status = detail.node.sidecar_status;
+        const freshLineage = lineage.map((n) => (n.node_id === nodeId ? { ...n, sidecar_status: status } : n));
+        const freshTree = tree?.map((n) =>
+          n.node_id === nodeId ? { ...n, sidecar_status: status, actions_locked: status === "pending" } : n);
         // Mise à jour atomique : DAG, fil et X-Ray basculent dans le même rendu.
-        set({ activeNodeId: nodeId, lineage, children, detail, loading: false, ...(tree ? { tree } : {}) });
+        set({ activeNodeId: nodeId, lineage: freshLineage, children, detail, loading: false,
+              ...(freshTree ? { tree: freshTree } : {}) });
         clearPendingTimer();
         if (detail.node.sidecar_status === "pending") {
           // Le Sidecar calcule l'état en arrière-plan : on relit le nœud jusqu'à committed / failed.
