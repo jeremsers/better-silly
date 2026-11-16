@@ -7,9 +7,9 @@ const MAX_SCALE = 3;
 const FALLBACK_SIZE = { width: 280, height: 480 };
 
 const TYPE_FILL: Record<TreeNode["node_type"], string> = {
-  turn: "var(--color-block-2)",
-  npc_initiative: "var(--color-block-5)",
-  state_override: "var(--color-block-1)",
+  turn: "var(--block-2)",
+  npc_initiative: "var(--block-5)",
+  state_override: "var(--block-1)",
 };
 
 export interface Viewport {
@@ -51,7 +51,7 @@ const TreeGraph = memo(function TreeGraph({ nodes, layout, activeNodeId, lineage
             key={child}
             d={`M${a.x},${a.y} C${a.x},${midY} ${b.x},${midY} ${b.x},${b.y}`}
             fill="none"
-            stroke={onLineage ? "var(--color-accent)" : "var(--color-line)"}
+            stroke={onLineage ? "var(--accent-primary)" : "var(--border-subtle)"}
             strokeWidth={onLineage ? 3 : 1.5}
           />
         );
@@ -83,11 +83,11 @@ const TreeGraph = memo(function TreeGraph({ nodes, layout, activeNodeId, lineage
             }}
           >
             <title>{node.excerpt || (node.parent_id ? "(sans texte)" : "Origine")}</title>
-            {active && <circle r={15} fill="none" stroke="var(--color-accent)" strokeWidth={2} />}
+            {active && <circle r={15} fill="none" stroke="var(--accent-primary)" strokeWidth={2} />}
             <circle
               r={node.parent_id === null ? 10 : 8}
               fill={TYPE_FILL[node.node_type]}
-              stroke={onLineage ? "var(--color-accent)" : "var(--color-panel)"}
+              stroke={onLineage ? "var(--accent-primary)" : "var(--bg-panel)"}
               strokeWidth={onLineage ? 3 : 2}
               strokeDasharray={node.actions_locked ? "3 2" : undefined}
               opacity={node.actions_locked ? 0.6 : 1}
@@ -98,7 +98,7 @@ const TreeGraph = memo(function TreeGraph({ nodes, layout, activeNodeId, lineage
               </text>
             )}
             {label && (
-              <text x={14} y={4} fontSize={11} fill="var(--color-ink)" className="pointer-events-none select-none">
+              <text x={14} y={4} fontSize={11} fill="var(--text-primary)" className="pointer-events-none select-none">
                 {label}
               </text>
             )}

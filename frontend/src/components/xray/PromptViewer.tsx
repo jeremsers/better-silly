@@ -1,13 +1,13 @@
 import type { PromptXRay } from "../../api/types";
 
 const BLOCK_COLORS: Record<number, string> = {
-  1: "var(--color-block-1)",
-  2: "var(--color-block-2)",
-  3: "var(--color-block-3)",
-  4: "var(--color-block-4)",
-  5: "var(--color-block-5)",
-  6: "var(--color-block-6)",
-  7: "var(--color-block-7)",
+  1: "var(--block-1)",
+  2: "var(--block-2)",
+  3: "var(--block-3)",
+  4: "var(--block-4)",
+  5: "var(--block-5)",
+  6: "var(--block-6)",
+  7: "var(--block-7)",
 };
 
 const formatter = new Intl.NumberFormat("fr-FR");

@@ -24,6 +24,7 @@ from backend.config import (
     profile_mode,
 )
 from backend.router.provider_router import ProviderRouter, breaker_key
+from backend.themes import load_theme_packages
 
 router = APIRouter(tags=["config"])
 
@@ -101,3 +102,10 @@ def reset_breakers(request: Request) -> dict[str, Any]:
     """Réarme tous les disjoncteurs (ex. llama-server relancé à la main)."""
     request.app.state.router.breakers.reset()
     return describe_modules(request)
+
+
+@router.get("/config/themes")
+def list_external_themes(request: Request) -> dict[str, Any]:
+    """Thèmes externes (THEME-05) : paquets valides de `THEMES_DIR`, rejets journalisés et listés."""
+    themes, rejected = load_theme_packages(request.app.state.config.settings.themes_dir)
+    return {"themes": themes, "rejected": rejected}

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 
 type Panel = "left" | "center" | "right";
 
@@ -25,6 +26,11 @@ export function Layout3Col({ left, center, right }: Layout3ColProps) {
 
   return (
     <div data-testid="layout-root" className="flex h-screen flex-col overflow-hidden bg-canvas text-ink">
+      <header className="ui-topbar relative z-30 flex h-10 shrink-0 items-center gap-3 border-b border-line px-3">
+        <span className="font-serif text-sm font-semibold tracking-wide">Orchestrateur Narratif</span>
+        <span className="ml-auto" />
+        <ThemeSwitcher />
+      </header>
       <nav aria-label="Panneaux" className="flex shrink-0 border-b border-line lg:hidden">
         {PANELS.map((panel) => (
           <button
@@ -41,13 +47,13 @@ export function Layout3Col({ left, center, right }: Layout3ColProps) {
         ))}
       </nav>
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)_minmax(320px,440px)]">
-        <aside data-testid="col-left" aria-label="Navigation & DAG" className={column("left", "border-line lg:border-r")}>
+        <aside data-testid="col-left" aria-label="Navigation & DAG" className={column("left", "ui-column border-line lg:border-r")}>
           {left}
         </aside>
         <main data-testid="col-center" aria-label="Flux narratif" className={column("center", "")}>
           {center}
         </main>
-        <aside data-testid="col-right" aria-label="Inspecteur X-Ray" className={column("right", "border-line lg:border-l")}>
+        <aside data-testid="col-right" aria-label="Inspecteur X-Ray" className={column("right", "ui-column border-line lg:border-l")}>
           {right}
         </aside>
       </div>

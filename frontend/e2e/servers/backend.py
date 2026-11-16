@@ -27,6 +27,7 @@ if __name__ == "__main__":
         "ASSETS_DIR": str(DATA / "assets"),
         "TTS_CACHE_DIR": str(DATA / "tts_cache"),
         "MODULE_CONTROLS_PATH": str(DATA / "module_controls.json"),
+        "THEMES_DIR": str(DATA / "themes"),
         "BGE_M3_MODEL_DIR": str(DATA / "no-bge-m3"),
         "LLAMA_SERVER_URL": f"http://127.0.0.1:{os.environ.get('MOCK_LLAMA_PORT', '8091')}",
         "COMFYUI_URL": f"http://127.0.0.1:{os.environ.get('MOCK_COMFY_PORT', '8092')}",

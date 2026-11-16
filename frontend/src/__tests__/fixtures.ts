@@ -85,6 +85,7 @@ export function mockBackend(delays: Record<string, number> = {}) {
     }),
     listSessions: vi.spyOn(api, "listSessions").mockResolvedValue([]),
     getModules: vi.spyOn(api, "getModules").mockResolvedValue(modulesConfig()),
+    getThemes: vi.spyOn(api, "getThemes").mockResolvedValue({ themes: [], rejected: [] }),
   };
 }
 

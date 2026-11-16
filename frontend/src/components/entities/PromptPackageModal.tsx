@@ -71,13 +71,13 @@ export function PromptPackageModal({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-20 flex items-center justify-center ui-backdrop p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Hand-off SOTA"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-line bg-canvas shadow-xl"
+        className="ui-dialog flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-line bg-canvas shadow-xl"
       >
         <header className="flex items-center justify-between border-b border-line px-4 pt-3">
           <div role="tablist" className="flex">
@@ -106,7 +106,7 @@ export function PromptPackageModal({ onClose }: { onClose: () => void }) {
                 type="button"
                 disabled={!seed.trim()}
                 onClick={() => void generate()}
-                className="rounded bg-accent px-3 py-1 text-sm font-medium text-white disabled:opacity-40"
+                className="rounded bg-accent px-3 py-1 text-sm font-medium text-on-accent disabled:opacity-40"
               >
                 Générer le Prompt-Package
               </button>
@@ -147,7 +147,7 @@ export function PromptPackageModal({ onClose }: { onClose: () => void }) {
                 type="button"
                 disabled={!response.trim()}
                 onClick={() => void importResponse()}
-                className="rounded bg-accent px-3 py-1 text-sm font-medium text-white disabled:opacity-40"
+                className="rounded bg-accent px-3 py-1 text-sm font-medium text-on-accent disabled:opacity-40"
               >
                 Valider et importer
               </button>

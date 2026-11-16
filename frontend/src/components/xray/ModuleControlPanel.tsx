@@ -136,7 +136,7 @@ export function ModuleControlPanel() {
                   <button key={mode} type="button" role="radio" aria-checked={module.mode === mode}
                           disabled={busy || !module.enabled}
                           onClick={() => module.mode !== mode && void run(() => updateModules({ [module.module_id]: { mode } }))}
-                          className={`rounded px-2 py-0.5 text-xs ${module.mode === mode ? "bg-accent text-white" : "border border-line"} disabled:opacity-40`}>
+                          className={`rounded px-2 py-0.5 text-xs ${module.mode === mode ? "bg-accent text-on-accent" : "border border-line"} disabled:opacity-40`}>
                     {MODE_LABELS[mode]}
                   </button>
                 ))}

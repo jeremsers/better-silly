@@ -339,6 +339,74 @@ opérations de l'orchestrateur.
 - **Panneau de Contrôle des Modules** : Interrupteurs (toggles) permettant d'activer ou de désactiver à la volée chaque
   module de l'orchestrateur (Sublimateur, Critic, Pacing Controller, TTS, Visuals).
 
+### 5.4 Système de Thèmes & Polarité Clair / Sombre (Jalon M6 — v1.1.0-themes)
+
+> **Intégré à l'ouverture du sprint `v1.1.0-themes` (2026-11-16)** depuis `specs_themes_v1.1.0.md` (archivé dans
+> `tech_specs/M6_v1.1.0-themes/`). Les valeurs retenues sont celles de l'ordre de sprint (Gate Playwright) lorsqu'elles
+> diffèrent du document de sprint : teintes, Stage `44vh`, clé `better-silly.mode`, noms des tests, emplacement du
+> sélecteur et chemins des captures. Le support des thèmes externes est conservé en 5e ticket (THEME-05).
+
+**Architecture orthogonale à deux axes.** L'identité du thème (`data-theme` : couleurs d'accent, polices, liserés,
+géométrie et mise en scène `layoutMode`) et la polarité de luminance (`data-mode="dark" | "light"`) sont
+indépendantes, et portées par `<html>`. Aucun thème n'existe en double (`jrpg-dark` / `jrpg-light` interdits) :
+- chaque thème déclare ses tokens **une seule fois** avec `light-dark(<clair>, <sombre>)` ;
+- `:root[data-mode]` fixe `color-scheme: light | dark` ;
+- les états dérivés (survol, bordures subtiles, fonds translucides) sont calculés par `color-mix(in oklch, …)`.
+
+**Invariants.**
+1. Les composants métier n'utilisent que des Design Tokens (`var(--…)`, ou les utilitaires Tailwind qui y sont
+   adossés) ; aucune couleur codée en dur.
+2. Seules les variantes structurelles s'appuient sur `layoutMode: 'feed' | 'vn'` : la hauteur du Stage, et le
+   cartouche de locuteur avec l'indicateur de fin de réplique.
+3. Tous les `data-testid`, rôles ARIA et raccourcis existants sont invariants pour toutes les combinaisons
+   `(theme, mode)`.
+4. Démarrage sans flash (zero-FOUC) : un script inline dans `frontend/index.html` restaure `(theme, mode)` avant le
+   premier rendu React, à partir des clés `localStorage` `better-silly.theme` (défaut `classic`) et
+   `better-silly.mode` (défaut `dark`).
+5. Bascule à chaud instantanée, sans rechargement ni perte du flux SSE ou de la lecture TTS en cours.
+
+**Registre déclaratif** (`frontend/src/themes/registry.ts`) :
+`ThemeDefinition { id, label, description, layoutMode: 'feed' | 'vn', accentPreview: [fond, surface, accent],
+isCustom? }`. L'état `(theme, mode)` est synchronisé dans `sessionStore` (`setTheme(id)`, `toggleColorMode()`).
+
+**Contrat de tokens** (`frontend/src/styles/tokens.css`, surchargé par `frontend/src/styles/themes/<id>.css`) :
+
+| Catégorie | Variables |
+|---|---|
+| Surfaces & fonds | `--bg-canvas`, `--bg-panel`, `--bg-elevated`, `--bg-input`, `--bg-overlay`, `--panel-blur` |
+| Textes | `--text-primary`, `--text-secondary`, `--text-muted`, `--text-accent`, `--text-on-accent` |
+| Typographie | `--font-ui`, `--font-narrative`, `--font-mono` |
+| Bordures & relief | `--border-subtle`, `--border-strong`, `--border-accent`, `--radius-panel`, `--radius-card`, `--radius-bubble`, `--shadow-panel`, `--shadow-dialog` |
+| Accents & états | `--accent-primary`, `--accent-hover`, `--accent-soft`, `--status-success`, `--status-warning`, `--status-danger`, `--status-danger-soft`, `--status-pending` |
+| Inspecteur X-Ray | `--block-1` à `--block-7` |
+| Mise en scène VN | `--stage-height`, `--stage-gradient-bottom`, `--stage-caption-bg`, `--stage-caption-text`, `--vn-nameplate-bg`, `--vn-nameplate-border`, `--vn-nameplate-text` |
+
+**Thèmes de base.**
+- **`classic`** (« Studio / Orchestrateur », défaut, `layoutMode: 'feed'`) :
+  - sombre : ardoise neutre `#0f1117` / `#161922`, accents indigo ;
+  - clair : studio lumineux `#f4f5f7` / `#ffffff` ;
+  - Stage compact `220px`, bulles alignées (joueur à droite, récit à gauche).
+- **`jrpg-vn`** (« Chronique JRPG / Visual Novel », `layoutMode: 'vn'`) :
+  - sombre : bleu nuit saphir `#090d1a`, panneaux translucides (`backdrop-filter: blur(12px)`), double bordure et
+    liserés or pâle `#e2b857` ;
+  - clair : parchemin ivoire `#f6f1e3`, encre sépia `#2b2118`, bordures bronze / or vieilli `#9e7328` ;
+  - Stage étendu `44vh` avec fondu dégradé vers le bas ;
+  - chaque réplique (`dialogue`) est rendue en boîte VN, avec un **cartouche de nom** en surplomb haut-gauche et un
+    indicateur animé de fin de réplique (`▼`) sur le dernier message actif ;
+  - le texte narratif utilise `--font-narrative`, une police à empattement littéraire.
+
+**Contrôles UI.** Le sélecteur compact `[Thème ▾] [☀ / ☾]` est placé dans la barre supérieure de l'application
+(`Layout3Col`) :
+- `data-testid="theme-switcher"` : liste des thèmes enregistrés (nom, description, pastilles `accentPreview`) ;
+- `data-testid="color-mode-toggle"`, `aria-label="Basculer mode clair / sombre"`.
+
+**Thèmes externes** (`data/themes/*.json`, THEME-05) :
+- `GET /config/themes` expose les paquets valides selon `ThemePackageSchema` ;
+- chaque token accepte une valeur CSS directe ou une paire `[clair, sombre]`, compilée en `light-dark()` ;
+- un fichier invalide est ignoré et journalisé ;
+- côté client, une feuille `:root[data-theme="<id>"]` est injectée dynamiquement et le thème est enregistré dans le
+  registre avec `isCustom: true`.
+
 ---
 
 ## 6. Architecture d'Interopérabilité, Routage Hybride & Contrats d'Interface
@@ -691,7 +759,8 @@ Exemple de Matrice de Routage des Modules (`routing_matrix.json`) :
 
 Cette section présente le découpage exhaustif des travaux sous forme de jalons incrémentaux (Milestones M0 à M5) et de
 tickets atomiques pour piloter le développement itératif, le versionning strict et le suivi d'avancement jusqu'au MVP
-jouable. Le jalon post-MVP M6 (Extensions Immersives) préfigure les évolutions ultérieures, notamment l'intégration d'un
+jouable. Le jalon M6 (`v1.1.0-themes`) ouvre les évolutions post-MVP par le système de thèmes ; le jalon M7 (Extensions
+Immersives) préfigure les évolutions ultérieures, notamment l'intégration d'un
 moteur d'effets sonores environnementaux (SFX réactifs : bruits de pas, galop, chocs d'armes) pilotés dynamiquement par
 des balises scéniques.
 
@@ -749,7 +818,17 @@ des balises scéniques.
 | MVP-02 | Export/Import de Campagne | Exportation et restauration complète de sessions (`.sqlite` + dossier `assets/` + index LanceDB) et gestion des profils de configuration. | [x] Terminé |
 | MVP-03 | Tests E2E & Profilage VRAM | Banc d'essai sur 50+ tours continus validant le zéro-spillover VRAM avec multiplexage de slots et bascules Pause & Forge. | [x] Terminé |
 
-### 8.7 Jalon M6 — Post-MVP & Extensions Immersives (Backlog Futur v1.1+)
+### 8.7 Jalon M6 — Système de Thèmes Extensible & Polarité Clair / Sombre (v1.1.0-themes)
+
+| ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
+|---|---|---|---|
+| THEME-01 | Design Tokens & Matrice Orthogonale `data-theme` × `data-mode` | `registry.ts`, `tokens.css` (`light-dark()`, `color-mix(in oklch)`), script anti-FOUC `index.html` (`better-silly.theme` / `better-silly.mode`), migration des composants vers les tokens sémantiques. | [x] Terminé |
+| THEME-02 | Thème `classic` (Studio — Sombre & Clair) | `themes/classic.css` : ardoise `#0f1117` / `#161922` + indigo, studio clair `#f4f5f7` / `#ffffff`, Stage compact `220px`, bulles alignées ; contraste WCAG AA ; zéro régression Vitest / Playwright. | [x] Terminé |
+| THEME-03 | Thème `jrpg-vn` (Chronique JRPG / Visual Novel — Sombre & Clair Grimoire) | `themes/jrpg-vn.css` : saphir `#090d1a` + verre dépoli + liserés or `#e2b857`, parchemin `#f6f1e3` / sépia `#2b2118` / bronze `#9e7328` ; `layoutMode: 'vn'` : Stage `44vh` en fondu, cartouche de nom, indicateur de fin de réplique, `--font-narrative`. | [x] Terminé |
+| THEME-04 | Sélecteur UI & Audit Visuel Playwright Comparatif | Sélecteur `[Thème ▾] [☀ / ☾]` dans la barre supérieure ; `e2e/themes.spec.ts` (bascule à chaud + 4 captures 2×2 dans `tech_specs/v1.1.0-themes_ui_audit/`) ; `functional.spec.ts` 100 % vert sans changer de sélecteur. | [x] Terminé |
+| THEME-05 | Support des Thèmes Externes (`data/themes/`) | `GET /config/themes` (Pydantic `ThemePackageSchema`, paires `[clair, sombre]` → `light-dark()`, rejet journalisé), `themes/loader.ts` (injection CSS dynamique, enregistrement `isCustom`). | [x] Terminé |
+
+### 8.8 Jalon M7 — Post-MVP & Extensions Immersives (Backlog Futur v1.2+)
 
 | ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
 |---|---|---|---|
@@ -1204,11 +1283,88 @@ des balises scéniques.
 > Le débit de génération (>= 40 tok/s) sert de témoin indépendant du débordement. Banc :
 > `E2E_REAL=1 pytest tests/e2e/test_full_session_benchmark.py` (données isolées `data/e2e/`).
 
-### 9.7 Jalon M6 — Post-MVP & Extensions Immersives (Backlog Futur v1.1+)
+### 9.7 Jalon M6 — Système de Thèmes Extensible & Polarité Clair / Sombre (v1.1.0-themes)
+
+Architecture et contrats : § 5.4.
+
+#### THEME-01 — Architecture Design Tokens & Matrice Orthogonale `data-theme` × `data-mode`
+
+- **Jalon & Version cible** : M6 (v1.1.0-themes) | **Dépendances amont** : UI-01, UI-02.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `frontend/src/themes/registry.ts`, `frontend/src/styles/tokens.css`, `frontend/index.html`,
+    `frontend/src/index.css`, `frontend/src/store/sessionStore.ts`, composants (`Layout3Col`, `NavigationPanel`,
+    `FeedPanel`, `InputBar`, `XRayPanel`, `PromptViewer`, `StateEditor`, modales).
+  - Variables CSS sémantiques sur `html[data-theme][data-mode]` (`light-dark()`, `color-mix(in oklch, …)`) ;
+    utilitaires Tailwind adossés aux tokens ; suppression des couleurs codées en dur ; script inline anti-FOUC.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Une valeur `localStorage` inconnue ou un stockage inaccessible (navigation privée) retombe sur
+    `classic` / `dark`, sans erreur.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - Tests Vitest : `test_theme_registry_and_persistence`, `test_light_dark_mode_toggles_data_mode_attribute`.
+
+#### THEME-02 — Thème `classic` (Orchestrateur / Studio — Sombre & Clair)
+
+- **Jalon & Version cible** : M6 (v1.1.0-themes) | **Dépendances amont** : THEME-01.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `frontend/src/styles/themes/classic.css`.
+  - Mode sombre ardoise neutre (`#0f1117` / `#161922`, accents indigo), mode clair studio lumineux (`#f4f5f7` /
+    `#ffffff`), Stage compact (`220px`), bulles de chat alignées.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Contraste WCAG AA (≥ 4,5:1) des textes principal, secondaire et atténué sur les fonds canvas / panneau, et du
+    texte sur accent, dans les deux modes.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - Test Vitest de contraste `test_theme_tokens_meet_wcag_aa` ; aucune régression Vitest et Playwright.
+
+#### THEME-03 — Thème `jrpg-vn` (Chronique JRPG / Visual Novel — Sombre & Clair Grimoire)
+
+- **Jalon & Version cible** : M6 (v1.1.0-themes) | **Dépendances amont** : THEME-01, MM-03.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `frontend/src/styles/themes/jrpg-vn.css`, `frontend/src/components/feed/MessageBubble.tsx`,
+    `frontend/src/components/stage/VisualNovelStage.tsx`.
+  - Sombre : saphir `#090d1a`, panneaux translucides `backdrop-filter: blur(12px)`, double bordure et liserés or pâle
+    `#e2b857`. Clair : parchemin `#f6f1e3`, encre sépia `#2b2118`, bordures bronze `#9e7328`. `layoutMode: 'vn'` :
+    Stage `44vh` avec fondu dégradé, cartouche de nom en surplomb pour chaque réplique, indicateur de fin de réplique
+    animé, `--font-narrative`.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Une ligne de narration sans locuteur reste en prose (pas de cartouche) ; `prefers-reduced-motion` coupe
+    l'animation de l'indicateur.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - Test Vitest : `test_jrpg_vn_theme_renders_speaker_nameplate_and_vn_stage`.
+
+#### THEME-04 — Sélecteur UI Header & Audit Visuel Playwright Comparatif
+
+- **Jalon & Version cible** : M6 (v1.1.0-themes) | **Dépendances amont** : THEME-02, THEME-03.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `frontend/src/components/ThemeSwitcher.tsx`, `frontend/src/components/Layout3Col.tsx`,
+    `frontend/e2e/themes.spec.ts`.
+  - Sélecteur `[Thème ▾] [☀ / ☾]` dans la barre supérieure, bascule à chaud des thèmes et des modes.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Bascule sans rechargement ni perte d'état (session, nœud actif, lecture TTS).
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - `e2e/themes.spec.ts` vert, 4 captures `01_classic_dark.png`, `02_classic_light.png`, `03_jrpg_vn_dark.png`,
+    `04_jrpg_vn_light.png` dans `tech_specs/v1.1.0-themes_ui_audit/`, 0 erreur console ; les 4 scénarios de
+    `functional.spec.ts` restent verts sans modification de leurs sélecteurs.
+
+#### THEME-05 — Support des Thèmes Externes (`data/themes/`)
+
+- **Jalon & Version cible** : M6 (v1.1.0-themes) | **Dépendances amont** : THEME-01, CORE-01.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `backend/api/config.py`, `backend/config.py`, `frontend/src/themes/loader.ts`.
+  - `GET /config/themes` : scan de `THEMES_DIR` (`data/themes/*.json`, ignoré s'il est vide ou absent), validation
+    Pydantic `ThemePackageSchema`, tokens `str | [clair, sombre]` (paires compilées en `light-dark()`). Côté client :
+    injection d'une feuille `:root[data-theme="<id>"]` et enregistrement dans le registre (`isCustom: true`).
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Fichier JSON malformé, schéma invalide, identifiant en collision avec un thème intégré ou valeur de token
+    dangereuse (injection CSS) : paquet ignoré et journalisé, les autres thèmes restent servis.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - Tests : `test_custom_theme_endpoint_validates_and_ignores_malformed` (pytest), `test_custom_theme_injected_in_registry`
+    (Vitest).
+
+### 9.8 Jalon M7 — Post-MVP & Extensions Immersives (Backlog Futur v1.2+)
 
 #### EXT-01 — Moteur SFX Réactif (Bruitages Environnementaux)
 
-- **Jalon & Version cible** : M6 (v1.1+) | **Dépendances amont** : MM-01, MM-02.
+- **Jalon & Version cible** : M7 (v1.2+) | **Dépendances amont** : MM-01, MM-02.
 - **Spécification Technique & Fichiers Cibles** :
   - Fichiers : `backend/multimodal/sfx_engine.py`, `frontend/src/utils/audioMixer.ts`.
   - Extension du parseur pour prendre en charge les événements JSONL streamables contraints par la grammaire GBNF :
@@ -1222,7 +1378,7 @@ des balises scéniques.
 
 #### EXT-02 — Forgeur d'Entités Multi-Agents Interne
 
-- **Jalon & Version cible** : M6 (v1.1+) | **Dépendances amont** : MOD-A1, MOD-D1.
+- **Jalon & Version cible** : M7 (v1.2+) | **Dépendances amont** : MOD-A1, MOD-D1.
 - **Spécification Technique & Fichiers Cibles** :
   - Fichiers : `backend/modules/entity_forge.py`.
   - Génération automatisée locale d'entités complexes en 3 passes : (1) Archétypes de base, (2) Contradictions

@@ -153,7 +153,7 @@ describe("PromptViewer", () => {
     for (const index of [1, 2, 3, 4, 5, 6, 7]) {
       const block = screen.getByTestId(`prompt-block-${index}`);
       expect(block).toHaveAttribute("data-prefix", index <= 4 ? "common" : "dynamic-tail");
-      expect(block.style.borderLeft).toContain(`var(--color-block-${index})`);
+      expect(block.style.borderLeft).toContain(`var(--block-${index})`);
       expect(screen.getByTestId(`prompt-block-${index}-tokens`)).toHaveTextContent(`${index * 100} tok`);
       expect(block).toHaveTextContent(`contenu ${index}`);
     }

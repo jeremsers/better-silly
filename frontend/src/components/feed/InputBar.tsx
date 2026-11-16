@@ -86,7 +86,7 @@ export function InputBar() {
             type="button"
             disabled={disabled || !prose.trim()}
             onClick={() => send(prose.trim())}
-            className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
           >
             Envoyer la version sublimée
           </button>
@@ -156,7 +156,7 @@ export function InputBar() {
         <button
           type="submit"
           disabled={disabled || !text.trim()}
-          className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+          className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
         >
           Envoyer
         </button>

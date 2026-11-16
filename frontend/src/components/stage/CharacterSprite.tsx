@@ -36,7 +36,7 @@ export function CharacterSprite({ character, manifest, dimmed, speaking }: Chara
       data-speaking={speaking ? "true" : "false"}
       data-leaving={character.leaving ? "true" : "false"}
       aria-label={`${character.char} (${layers.expressionName})`}
-      className={`absolute bottom-0 m-0 flex h-[92%] w-[30%] max-w-56 flex-col items-center justify-end transition-[opacity,filter,transform] duration-300 ${SLOT[character.pos]} ${
+      className={`ui-sprite absolute bottom-0 z-[2] m-0 flex h-[92%] w-[30%] max-w-56 flex-col items-center justify-end transition-[opacity,filter,transform] duration-300 ${SLOT[character.pos]} ${
         character.leaving ? "pointer-events-none translate-y-3 opacity-0" : "sprite-enter"
       } ${dimmed ? "brightness-50 saturate-50" : ""}`}
     >
@@ -61,7 +61,7 @@ export function CharacterSprite({ character, manifest, dimmed, speaking }: Chara
           </div>
         )}
       </div>
-      <figcaption className="mb-1 rounded bg-black/55 px-1.5 text-[11px] text-white">
+      <figcaption className="mb-1 rounded bg-stage-caption px-1.5 text-[11px] text-on-stage">
         {character.char}
         {character.outfit && <span className="opacity-70"> · {character.outfit}</span>}
         <span className="opacity-70"> · {layers.expressionName}</span>

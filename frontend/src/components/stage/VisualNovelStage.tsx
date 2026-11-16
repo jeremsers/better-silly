@@ -27,7 +27,7 @@ export function VisualNovelStage({ cast, entities, background, active, speaking 
     <section
       data-testid="vn-stage"
       aria-label="Scène"
-      className="relative h-44 shrink-0 overflow-hidden border-b border-line bg-gradient-to-b from-[#2b2f38] to-[#4a4036] sm:h-56"
+      className="ui-stage relative shrink-0 overflow-hidden border-b border-line"
     >
       {background?.url && (
         <img
@@ -38,7 +38,7 @@ export function VisualNovelStage({ cast, entities, background, active, speaking 
         />
       )}
       {background && (
-        <p data-testid="stage-scene" className="absolute top-2 left-3 z-10 rounded bg-black/45 px-1.5 text-[11px] text-white/90">
+        <p data-testid="stage-scene" className="absolute top-2 left-3 z-10 rounded bg-stage-caption px-1.5 text-[11px] text-on-stage">
           {background.cue}
         </p>
       )}
@@ -55,7 +55,7 @@ export function VisualNovelStage({ cast, entities, background, active, speaking 
         );
       })}
       {cast.length === 0 && !background && (
-        <p className="absolute inset-0 flex items-center justify-center text-xs text-white/60">Scène vide</p>
+        <p className="absolute inset-0 flex items-center justify-center text-xs text-on-stage/60">Scène vide</p>
       )}
     </section>
   );
@@ -145,11 +145,11 @@ export function StagePanel() {
           type="button"
           onClick={() => setForging(true)}
           title="Arrête le LLM, génère sprites et décors avec ComfyUI, puis relance le LLM"
-          className="rounded bg-black/45 px-1.5 text-[11px] text-white/90"
+          className="rounded bg-stage-caption px-1.5 text-[11px] text-on-stage"
         >
           🎨 Pause &amp; Forge
         </button>
-        <button type="button" onClick={() => setShown(false)} className="rounded bg-black/45 px-1.5 text-[11px] text-white/90">
+        <button type="button" onClick={() => setShown(false)} className="rounded bg-stage-caption px-1.5 text-[11px] text-on-stage">
           Masquer la scène
         </button>
       </div>

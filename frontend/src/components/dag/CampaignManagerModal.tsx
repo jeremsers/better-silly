@@ -71,8 +71,8 @@ export function CampaignManagerModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="campaign-title"
-         className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg space-y-4 rounded-lg border border-line bg-panel p-4 text-sm shadow-xl">
+         className="fixed inset-0 z-40 flex items-center justify-center ui-backdrop p-4">
+      <div className="ui-dialog w-full max-w-lg space-y-4 rounded-lg border border-line bg-panel p-4 text-sm shadow-xl">
         <header className="flex items-center justify-between">
           <h2 id="campaign-title" className="font-semibold">Gestionnaire de campagnes</h2>
           <button type="button" aria-label="Fermer" onClick={onClose} className="rounded px-2 text-muted hover:text-ink">✕</button>

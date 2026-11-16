@@ -11,7 +11,9 @@ import { decor, spriteBase, spriteExpression, spriteOutfit } from "./png";
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 export const BACKEND_URL = "http://127.0.0.1:8010";
 export const DATA_DIR = join(REPO, "data", "playwright");
-export const AUDIT_DIR = join(REPO, "tech_specs", "v1.0.0-MVP_ui_audit");
+// Captures de contrôle : `test-results/ui-audit/` par défaut (les audits versionnés de tech_specs/ ne sont jamais
+// écrasés par un simple run) ; `UI_AUDIT_DIR=../tech_specs/<audit>` pour régénérer un audit explicitement.
+export const AUDIT_DIR = process.env.UI_AUDIT_DIR ?? join(REPO, "frontend", "test-results", "ui-audit");
 export const SCENE = "Boutique de Julien, nuit";
 
 export interface Campaign {

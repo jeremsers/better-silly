@@ -1,5 +1,16 @@
 import { createStore, useStore } from "zustand";
 import { api as defaultApi } from "../api/client";
+import {
+  applyTheme,
+  type ColorMode,
+  DEFAULT_MODE,
+  DEFAULT_THEME,
+  getTheme,
+  listThemes,
+  persistPreferences,
+  readStoredPreferences,
+  type ThemeDefinition,
+} from "../themes/registry";
 import type {
   AudioSegment,
   DagNode,
@@ -97,6 +108,15 @@ export interface SessionState {
   loadModules(): Promise<void>;
   updateModules(patch: Record<string, ModuleControlPatch>, reset?: boolean): Promise<void>;
   resetBreakers(): Promise<void>;
+  /** Thème (`data-theme`) et polarité (`data-mode`) — axes orthogonaux, persistés dans localStorage (THEME-01). */
+  theme: string;
+  colorMode: ColorMode;
+  themes: ThemeDefinition[]; // thèmes enregistrés (intégrés + externes)
+  setTheme(id: string): void;
+  setColorMode(mode: ColorMode): void;
+  toggleColorMode(): void;
+  /** Relit le registre (après chargement des thèmes externes) ; un thème demandé inconnu retombe sur le défaut. */
+  refreshThemes(): void;
 }
 
 const initialData = {
@@ -117,6 +137,9 @@ const initialData = {
   assetsVersion: 0,
   modules: null,
   modulesError: null,
+  theme: DEFAULT_THEME,
+  colorMode: DEFAULT_MODE,
+  themes: listThemes(),
 } satisfies Partial<SessionState>;
 
 function describe(error: unknown): string {
@@ -145,8 +168,13 @@ function clearPendingTimer(): void {
 export function createSessionStore(api: Api = defaultApi) {
   let selection = 0; // jeton anti-course : seule la dernière sélection s'applique
 
+  const preferences = readStoredPreferences();
+  applyTheme(preferences.theme, preferences.mode);
+
   return createStore<SessionState>()((set, get) => ({
     ...initialData,
+    theme: preferences.theme,
+    colorMode: preferences.mode,
 
     async loadSessions() {
       set({ sessions: await api.listSessions() });
@@ -387,6 +415,28 @@ export function createSessionStore(api: Api = defaultApi) {
       } catch (error) {
         set({ modulesError: describe(error) });
       }
+    },
+
+    setTheme(id) {
+      const theme = getTheme(id) ? id : DEFAULT_THEME;
+      applyTheme(theme, get().colorMode);
+      persistPreferences(theme, get().colorMode);
+      set({ theme });
+    },
+
+    setColorMode(mode) {
+      applyTheme(get().theme, mode);
+      persistPreferences(get().theme, mode);
+      set({ colorMode: mode });
+    },
+
+    toggleColorMode() {
+      get().setColorMode(get().colorMode === "dark" ? "light" : "dark");
+    },
+
+    refreshThemes() {
+      set({ themes: listThemes() });
+      if (!getTheme(get().theme)) get().setTheme(DEFAULT_THEME);
     },
 
     async saveStateOverride(entitiesOverrides) {

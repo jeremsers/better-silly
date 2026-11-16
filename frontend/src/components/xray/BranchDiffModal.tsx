@@ -57,13 +57,13 @@ export function BranchDiffModal({ baseNodeId, nodes, entityNames, onClose }: Bra
   const sections: [string, DiffChange[]][] = diff ? [["World State", diff.world_state], ["Agendas PNJ", diff.npc_agendas]] : [];
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-20 flex items-center justify-center ui-backdrop p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Comparateur de branches"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-line bg-canvas shadow-xl"
+        className="ui-dialog flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-line bg-canvas shadow-xl"
       >
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="text-sm font-semibold">Comparateur de branches (State Diff)</h2>

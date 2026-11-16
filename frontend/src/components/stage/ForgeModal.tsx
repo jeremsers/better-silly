@@ -120,13 +120,13 @@ export function ForgeModal({ sessionId, entities, cast, sceneCue, onClose }: For
   const input = "w-full rounded-md border border-line bg-canvas px-2 py-1 text-sm";
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-30 flex items-center justify-center ui-backdrop p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Pause & Forge"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-line bg-canvas text-ink shadow-xl"
+        className="ui-dialog flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-line bg-canvas text-ink shadow-xl"
       >
         <header className="flex items-center justify-between border-b border-line px-4 py-2">
           <h2 className="text-sm font-semibold">🎨 Pause &amp; Forge — Asset Factory</h2>
@@ -226,7 +226,7 @@ export function ForgeModal({ sessionId, entities, cast, sceneCue, onClose }: For
           </button>
           {!job && (
             <button type="button" disabled={!canSubmit} onClick={() => void submit()}
-                    className="rounded bg-accent px-3 py-1 text-sm font-medium text-white disabled:opacity-40">
+                    className="rounded bg-accent px-3 py-1 text-sm font-medium text-on-accent disabled:opacity-40">
               Lancer la forge
             </button>
           )}

@@ -5,7 +5,7 @@
 | Date | 2026-11-16 01:13:53 +0100 |
 | Navigateur | Chromium headless (Playwright 1.56.1), viewport 1600×1000, `--autoplay-policy=no-user-gesture-required` |
 | Suite | `frontend/e2e/functional.spec.ts` — config `frontend/playwright.config.ts` |
-| Commande | `cd frontend && npx playwright test` (ou `npm run test:e2e`) |
+| Commande | `cd frontend && UI_AUDIT_DIR=../tech_specs/v1.0.0-MVP_ui_audit npx playwright test e2e/functional.spec.ts` (sans `UI_AUDIT_DIR`, les captures vont dans `frontend/test-results/ui-audit/`) |
 | Résultat | **4 passed (41,6 s)** ; stabilité : `--repeat-each=3` → **12/12** |
 | Garde automatique | 0 `pageerror`, 0 `console.error`, 0 réponse HTTP 5xx sur chaque test |
 

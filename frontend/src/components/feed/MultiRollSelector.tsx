@@ -70,7 +70,7 @@ export function MultiRollSelector() {
         <button
           type="button"
           onClick={() => void chooseRoll(candidate.node.node_id)}
-          className="rounded bg-accent px-3 py-1 text-xs font-medium text-white"
+          className="rounded bg-accent px-3 py-1 text-xs font-medium text-on-accent"
         >
           Explorer cette branche
         </button>

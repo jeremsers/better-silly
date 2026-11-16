@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { DagNode } from "../../api/types";
 import { moduleEnabled, useSession } from "../../store/sessionStore";
+import { layoutModeOf } from "../../themes/registry";
 import { playerText } from "../../utils/nodes";
 
 export function PlayerBubble({ text }: { text: string }) {
@@ -9,8 +10,53 @@ export function PlayerBubble({ text }: { text: string }) {
   );
 }
 
-export function Narration({ text }: { text: string }) {
-  return <div className="font-serif text-[15px] leading-relaxed whitespace-pre-wrap">{text}</div>;
+/** Réplique persistée par le backend (`render_plain_text`) : `Nom : « texte »`. */
+const DIALOGUE_LINE = /^(.{1,48}?) : « ([\s\S]*) »$/;
+
+export function parseNarration(text: string): { char: string | null; text: string }[] {
+  return text
+    .split("\n")
+    .filter((line) => line.trim())
+    .map((line) => {
+      const match = DIALOGUE_LINE.exec(line.trim());
+      return match ? { char: match[1], text: match[2] } : { char: null, text: line.trim() };
+    });
+}
+
+/** Boîte de dialogue Visual Novel : cartouche du locuteur en surplomb, réplique en police narrative (THEME-03). */
+export function VnDialogue({ char, text }: { char: string; text: string }) {
+  return (
+    <div data-testid="vn-dialogue" className="vn-dialogue">
+      <span data-testid="vn-nameplate" className="vn-nameplate">{char}</span>
+      <p className="vn-line">{text}</p>
+    </div>
+  );
+}
+
+/**
+ * Récit d'un nœud. En mise en page `feed` : prose continue. En mise en page `vn` (thème JRPG / Visual Novel) :
+ * chaque réplique devient une boîte de dialogue avec cartouche de nom ; `endMarker` ajoute l'indicateur de fin de
+ * réplique (▼) sur le dernier message actif.
+ */
+export function Narration({ text, endMarker = false }: { text: string; endMarker?: boolean }) {
+  const vn = useSession((s) => layoutModeOf(s.theme) === "vn");
+  if (!vn) return <div className="font-serif text-[15px] leading-relaxed whitespace-pre-wrap">{text}</div>;
+  return (
+    <div data-testid="vn-narration">
+      {parseNarration(text).map((line, i) =>
+        line.char ? (
+          <VnDialogue key={i} char={line.char} text={line.text} />
+        ) : (
+          <p key={i} className="vn-narration">{line.text}</p>
+        ),
+      )}
+      {endMarker && (
+        <span data-testid="vn-next" aria-hidden="true" className="vn-next">
+          ▼
+        </span>
+      )}
+    </div>
+  );
 }
 
 type Mode = "view" | "edit" | "fork";
@@ -135,7 +181,7 @@ export function MessageBubble({ node, active }: MessageBubbleProps) {
           )}
           <button
             type="button"
-            className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-white disabled:opacity-40"
+            className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-on-accent disabled:opacity-40"
             disabled={!(inputChanged || outputChanged) || !output.trim()}
             onClick={() => void saveSibling()}
           >
@@ -153,7 +199,7 @@ export function MessageBubble({ node, active }: MessageBubbleProps) {
         ) : (
           player && <PlayerBubble text={player} />
         )}
-        <Narration text={node.assistant_output} />
+        <Narration text={node.assistant_output} endMarker={active} />
       </div>
     );
   }
@@ -164,7 +210,7 @@ export function MessageBubble({ node, active }: MessageBubbleProps) {
       data-testid={`feed-node-${node.node_id}`}
       aria-current={active ? "true" : undefined}
       onClick={() => mode === "view" && void selectNode(node.node_id)}
-      className={`group cursor-pointer rounded-lg border px-4 py-3 ${active ? "border-accent" : "border-transparent hover:border-line"}`}
+      className={`ui-bubble group cursor-pointer rounded-lg border px-4 py-3 ${active ? "border-accent" : "border-transparent hover:border-line"}`}
     >
       {body}
       {mode === "fork" && (
@@ -184,7 +230,7 @@ export function MessageBubble({ node, active }: MessageBubbleProps) {
             onChange={(e) => setLabel(e.target.value)}
             className="min-w-0 flex-1 rounded-md border border-line bg-canvas px-2 py-1 text-sm"
           />
-          <button type="submit" disabled={!label.trim()} className="rounded bg-accent px-2 text-xs font-medium text-white disabled:opacity-40">
+          <button type="submit" disabled={!label.trim()} className="rounded bg-accent px-2 text-xs font-medium text-on-accent disabled:opacity-40">
             Créer la branche
           </button>
           <button type="button" className={action} onClick={() => setMode("view")}>

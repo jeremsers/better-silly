@@ -1,19 +1,23 @@
 import { useEffect, useRef } from "react";
 import type { TurnEvent } from "../../api/types";
 import { useSession, type LiveTurn } from "../../store/sessionStore";
+import { layoutModeOf } from "../../themes/registry";
 import { StagePanel } from "../stage/VisualNovelStage";
 import { AudioPlayer } from "./AudioPlayer";
 import { InputBar } from "./InputBar";
-import { MessageBubble, PlayerBubble } from "./MessageBubble";
+import { MessageBubble, PlayerBubble, VnDialogue } from "./MessageBubble";
 import { MultiRollSelector } from "./MultiRollSelector";
 
 function LiveEvent({ event }: { event: TurnEvent }) {
+  const vn = useSession((s) => layoutModeOf(s.theme) === "vn");
   const data = event.data as Record<string, string | number | undefined>;
   if (event.event === "stage_cue") {
     const details = [data.emotion, data.pos].filter(Boolean).join(", ");
     return <p className="text-xs italic text-muted">[{data.char}{details && ` — ${details}`}]</p>;
   }
   if (event.event === "sfx_cue") return <p className="text-xs text-muted">♪ {data.cue}</p>;
+  if (vn && data.kind === "dialogue" && data.char) return <VnDialogue char={String(data.char)} text={String(data.text ?? "")} />;
+  if (vn) return <p className="vn-narration">{data.text}</p>;
   if (data.kind === "dialogue" && data.char) {
     return (
       <p className="font-serif text-[15px] leading-relaxed">

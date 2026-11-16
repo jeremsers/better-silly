@@ -141,16 +141,16 @@ export function EntityEditorModal({ onClose }: { onClose: () => void }) {
     setDraft((d) => ({ ...d, agendas: d.agendas.map((a, i) => (i === index ? { ...a, ...patch } : a)) }));
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-20 flex items-center justify-center ui-backdrop p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Éditeur d'entités"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-4xl overflow-hidden rounded-lg border border-line bg-canvas shadow-xl"
+        className="ui-dialog flex max-h-[90vh] w-full max-w-4xl overflow-hidden rounded-lg border border-line bg-canvas shadow-xl"
       >
         <aside className="w-56 shrink-0 space-y-1 overflow-y-auto border-r border-line p-3">
-          <button type="button" onClick={() => setDraft(EMPTY)} className="w-full rounded-md bg-accent px-2 py-1 text-sm text-white">
+          <button type="button" onClick={() => setDraft(EMPTY)} className="w-full rounded-md bg-accent px-2 py-1 text-sm text-on-accent">
             + Nouvelle entité
           </button>
           <ul className="mt-2 space-y-1">
@@ -290,7 +290,7 @@ export function EntityEditorModal({ onClose }: { onClose: () => void }) {
                 </button>
               </>
             )}
-            <button type="submit" disabled={!payload} className="rounded bg-accent px-3 py-1 text-sm font-medium text-white disabled:opacity-40">
+            <button type="submit" disabled={!payload} className="rounded bg-accent px-3 py-1 text-sm font-medium text-on-accent disabled:opacity-40">
               {draft.id ? "Enregistrer" : "Créer l'entité"}
             </button>
           </footer>

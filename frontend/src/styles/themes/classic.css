@@ -1,0 +1,52 @@
+/*
+ * Thème `classic` — « Studio / Orchestrateur » (défaut, layoutMode `feed`) — THEME-02.
+ *
+ * Lisibilité dense pour l'édition du graphe et l'inspection technique prolongée.
+ * Sombre : ardoise neutre #0f1117 / #161922, accents indigo. Clair : studio lumineux #f4f5f7 / #ffffff.
+ * Une seule déclaration par token : `light-dark(<clair>, <sombre>)`, polarité pilotée par `data-mode`.
+ */
+:root[data-theme="classic"] {
+  --bg-canvas: light-dark(#f4f5f7, #0f1117);
+  --bg-panel: light-dark(#ffffff, #161922);
+  --bg-elevated: light-dark(#ffffff, #1c2030);
+  --bg-input: light-dark(#ffffff, #12151d);
+  --bg-overlay: light-dark(rgb(15 17 23 / 0.38), rgb(0 0 0 / 0.6));
+  --panel-blur: none;
+
+  --text-primary: light-dark(#191c23, #e6e8ef);
+  --text-secondary: light-dark(#3d4452, #b9bfcc);
+  --text-muted: light-dark(#5a6374, #959cac);
+  --text-accent: light-dark(#4338ca, #a5b4fc);
+  --text-on-accent: #ffffff;
+
+  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-narrative: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --border-subtle: light-dark(#dfe2e8, #252a37);
+  --border-strong: light-dark(#c3c8d2, #394052);
+  --radius-panel: 0.5rem;
+  --radius-card: 0.375rem;
+  --radius-bubble: 0.75rem;
+  --shadow-panel: none;
+  --shadow-dialog: 0 18px 48px light-dark(rgb(15 17 23 / 0.16), rgb(0 0 0 / 0.55));
+
+  --accent-primary: light-dark(#4f46e5, #5b5ff0);
+  --status-success: light-dark(#1f7a4c, #5fd39a);
+  --status-warning: light-dark(#8a5a00, #f0b429);
+  --status-danger: light-dark(#b42318, #f97066);
+  --status-pending: light-dark(#6d28d9, #b197fc);
+
+  --block-1: light-dark(#6b4fa1, #a78bdb);
+  --block-2: light-dark(#1f6f8b, #5fb3d0);
+  --block-3: light-dark(#2e7d4f, #6fcf97);
+  --block-4: light-dark(#7a5f12, #d6b65a);
+  --block-5: light-dark(#b4541f, #f0915a);
+  --block-6: light-dark(#b42318, #f97066);
+  --block-7: light-dark(#3d5a99, #8aa4e0);
+
+  /* Stage compact en bandeau supérieur */
+  --stage-height: 220px;
+  --stage-backdrop: linear-gradient(to bottom, light-dark(#3a4050, #1d2130), light-dark(#5b6170, #2a2f3d));
+  --stage-gradient-bottom: transparent;
+}

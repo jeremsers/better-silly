@@ -1,7 +1,7 @@
 {
   "name": "narrative-orchestrator-ui",
   "private": true,
-  "version": "1.0.0-MVP",
+  "version": "1.1.0-themes",
   "type": "module",
   "scripts": {
     "dev": "vite",

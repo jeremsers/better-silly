@@ -114,7 +114,7 @@ export function NavigationPanel() {
             aria-label="Titre de la nouvelle session"
             className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1.5 text-sm"
           />
-          <button type="submit" className="rounded-md bg-accent px-3 text-sm font-medium text-white">
+          <button type="submit" className="rounded-md bg-accent px-3 text-sm font-medium text-on-accent">
             Créer
           </button>
         </form>

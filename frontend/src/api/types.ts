@@ -319,3 +319,13 @@ export interface CampaignImport {
   counts: { entities: number; nodes: number; node_states: number; meta_pins: number; memories: number; assets: number };
   id_map: Record<string, string>;
 }
+
+/** Thème externe (THEME-05, GET /config/themes) : tokens déjà compilés par le backend. */
+export interface ExternalTheme {
+  id: string;
+  label: string;
+  description?: string;
+  layoutMode: "feed" | "vn";
+  accentPreview: string[];
+  tokens: Record<string, string | [string, string]>;
+}

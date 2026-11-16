@@ -1,6 +1,7 @@
 import type {
   AudioSegment,
   CampaignImport,
+  ExternalTheme,
   DagNode,
   Entity,
   EntityInput,
@@ -147,6 +148,7 @@ export const api = {
   },
   importSession: (archive: Blob) =>
     request<CampaignImport>("/sessions/import", { method: "POST", body: archive, headers: { "Content-Type": "application/zip" } }),
+  getThemes: () => request<{ themes: ExternalTheme[]; rejected: { file: string; reason: string }[] }>("/config/themes"),
   getModules: () => request<ModulesConfig>("/config/modules"),
   patchModules: (modules: Record<string, ModuleControlPatch>, reset = false) =>
     request<ModulesConfig>("/config/modules", { method: "PATCH", body: JSON.stringify({ modules, reset }) }),

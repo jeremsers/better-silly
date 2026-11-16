@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     forge_gpu_index: int = Field(default=0, ge=0)
     # Panneau de contrôle modulaire (MVP-01) : bascules à chaud persistées hors de la matrice versionnée
     module_controls_path: Path = Path("data/module_controls.json")
+    # Thèmes externes (THEME-05) : paquets JSON validés, servis par GET /config/themes
+    themes_dir: Path = Path("data/themes")
     cloud_default_provider: Literal["openai", "openrouter", "anthropic", "gemini"] = "openrouter"
     cloud_default_model: str = "anthropic/claude-3-5-sonnet"
     # Disjoncteur par profil : après un échec de connexion, le profil est sauté pendant ce délai
