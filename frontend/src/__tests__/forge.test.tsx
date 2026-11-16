@@ -85,6 +85,40 @@ describe("Pause & Forge", () => {
       .toHaveAttribute("src", "/api/assets/files/s1/decors/b.png?v=j1"));
   });
 
+  it("test_forge_modal_bgm_section_submits_music_loop", async () => {
+    vi.spyOn(api, "listDecors").mockResolvedValue({ decors: {} });
+    vi.spyOn(api, "forgeStatus").mockResolvedValue({ ...STATUS, audio_checkpoint: "ace_step_v1_3.5b.safetensors" });
+    const forge = vi.spyOn(api, "pauseAndForge").mockResolvedValue(
+      job("running", ["stop_llm", "wait_vram", "bgm:Boutique, crépuscule"]));
+    vi.spyOn(api, "forgeJob").mockResolvedValue(job("running", ["stop_llm"]));
+    await openForge();
+    await userEvent.click(screen.getByLabelText("Julien"));
+    await userEvent.click(screen.getByLabelText("Générer le décor de la scène"));
+    const section = screen.getByTestId("forge-bgm");
+    expect(section).toHaveTextContent("Modèle : ace_step_v1_3.5b.safetensors");
+    await userEvent.click(screen.getByLabelText("Forger une boucle musicale pour la scène"));
+    expect(screen.getByLabelText("Scène de la musique")).toHaveValue("Boutique, crépuscule"); // scène active
+    expect(screen.getByRole("button", { name: "Lancer la forge" })).toBeDisabled(); // tags requis
+    await userEvent.type(screen.getByLabelText("Style musical"), "melancholic piano, soft rain");
+    await userEvent.selectOptions(screen.getByLabelText("Durée de la boucle"), "45");
+    await userEvent.selectOptions(screen.getByLabelText("Tension de la musique"), "tense");
+    await userEvent.click(screen.getByRole("button", { name: "Lancer la forge" }));
+    expect(forge).toHaveBeenCalledWith({
+      session_id: "s1", characters: [], decors: [],
+      bgm: { cue: "Boutique, crépuscule", prompt_tags: "melancholic piano, soft rain", duration_s: 45,
+             tension_range: [0.35, 0.75] },
+    });
+    expect(await screen.findByTestId("forge-steps")).toHaveTextContent("Musique — Boutique, crépuscule");
+  });
+
+  it("test_forge_modal_bgm_unavailable_without_audio_model", async () => {
+    vi.spyOn(api, "listDecors").mockResolvedValue({ decors: {} });
+    vi.spyOn(api, "forgeStatus").mockResolvedValue({ ...STATUS, audio_checkpoint: null });
+    await openForge();
+    expect(screen.getByLabelText("Forger une boucle musicale pour la scène")).toBeDisabled();
+    expect(screen.getByTestId("forge-bgm")).toHaveTextContent("Aucun modèle audio ComfyUI");
+  });
+
   it("test_forge_helpers", () => {
     expect(parseOutfits("manteau: long dark coat\n  \narmure : plate armor\nsans-description:")).toEqual(
       { manteau: "long dark coat", armure: "plate armor" });

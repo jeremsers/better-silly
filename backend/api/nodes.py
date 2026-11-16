@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
+from backend.api.audio import node_bgm
 from backend.database import Database
 from backend.models.dag import Node, NodeCreate, NodeState, NodeType, Session
 from backend.orchestrator.merge_patch import apply_merge_patch, assert_list_free
@@ -29,7 +30,9 @@ def get_node(node_id: str, request: Request) -> dict:
     db = _db(request)
     node = db.get_node(node_id)
     state: NodeState | None = db.get_node_state(node_id)
-    return {"node": node.model_dump(mode="json"), "state": state.model_dump(mode="json") if state else None}
+    # M7 : la musique du nœud suit la navigation (Quick-Load) — persistée, sinon résolue à la volée.
+    return {"node": node.model_dump(mode="json"), "state": state.model_dump(mode="json") if state else None,
+            "bgm": node_bgm(request, node_id)}
 
 
 def _stage_projection(node: Node) -> Node:

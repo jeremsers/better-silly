@@ -96,6 +96,49 @@ async def system_stats() -> dict:
     return {"system": {"os": "mock", "comfyui_version": "mock-0.0"}, "devices": []}
 
 
+# Forge musicale (M7) : checkpoint ACE-Step listé, graphe exécuté instantanément, sortie FLAC (tonalité réelle).
+GRAPHS: dict[str, dict] = {}
+
+
+@comfy.get("/object_info/CheckpointLoaderSimple")
+async def object_info() -> dict:
+    names = ["animagine-xl-3.1.safetensors", "ace_step_v1_3.5b.safetensors"]
+    return {"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": [names, {}]}}}}
+
+
+@comfy.post("/prompt")
+async def prompt(request: Request) -> dict:
+    prompt_id = f"p{len(GRAPHS) + 1}"
+    GRAPHS[prompt_id] = (await request.json())["prompt"]
+    return {"prompt_id": prompt_id}
+
+
+@comfy.get("/history/{prompt_id}")
+async def history(prompt_id: str) -> dict:
+    graph = GRAPHS.get(prompt_id, {})
+    audio = graph.get("decode", {}).get("class_type") == "VAEDecodeAudio"
+    output = ({"audio": [{"filename": f"{prompt_id}.flac", "subfolder": "audio", "type": "output"}]} if audio
+              else {"images": [{"filename": f"{prompt_id}.png", "subfolder": "", "type": "output"}]})
+    return {prompt_id: {"status": {"status_str": "success", "completed": True}, "outputs": {"save": output}}}
+
+
+@comfy.get("/view")
+async def view(filename: str):
+    import io
+
+    import numpy as np
+    import soundfile as sf
+    from fastapi import Response
+
+    if not filename.endswith(".flac"):
+        return Response(status_code=404)
+    t = np.linspace(0, 8, 8 * 44100, endpoint=False)
+    wave = (0.2 * np.sin(2 * np.pi * 196 * t) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.25 * t))).astype(np.float32)
+    out = io.BytesIO()
+    sf.write(out, np.stack([wave, wave], axis=1), 44100, format="FLAC")
+    return Response(out.getvalue(), media_type="audio/flac")
+
+
 @comfy.post("/free")
 async def free() -> dict:
     return {}

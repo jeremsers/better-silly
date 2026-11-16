@@ -75,6 +75,13 @@
         "checkpoint": "animagine-xl-3.1.safetensors"
       },
       "fallback": null
+    },
+    "module_f_bgm": {
+      "primary": {
+        "type": "local_cpu_onnx",
+        "engine": "bge-m3"
+      },
+      "fallback": null
     }
   }
 }

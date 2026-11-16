@@ -111,6 +111,7 @@ export function modulesConfig(overrides: { disabled?: string[]; pure?: boolean }
              { type: "local_cpu_onnx", profile_id: "local_cpu_onnx_kokoro-82m", mode: "local", engine: "kokoro-82m" }),
       runtime: { engine_loaded: true } },
     row("module_f_visuals", "F — Visuals", true, ["local"], { type: "local_comfyui", profile_id: "local_comfyui", mode: "local" }),
+    row("module_f_bgm", "F — BGM", true, ["local"], { type: "local_cpu_onnx", profile_id: "local_cpu_onnx_bge-m3", mode: "local", engine: "bge-m3" }),
   ];
   return {
     config_version: "abc123", pure_mode: overrides.pure ?? modules.filter((m) => m.optional).every((m) => !m.enabled),

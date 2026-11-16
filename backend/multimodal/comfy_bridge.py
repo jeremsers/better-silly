@@ -15,6 +15,7 @@ import contextlib
 import hashlib
 import io
 import json
+import re
 import logging
 import shlex
 import signal
@@ -326,6 +327,9 @@ QUALITY = "masterpiece, best quality, very aesthetic, absurdres"
 CHROMA = "(simple background:1.2), (green background:1.3)"
 
 
+AUDIO_CHECKPOINT = re.compile(r"ace[_-]?step|stable[_-]?audio", re.IGNORECASE)
+ACE_STEP_STEPS = 50
+
 class ComfyBridge:
     def __init__(self, http: httpx.AsyncClient, settings: Callable[[], Settings]):
         self._http = http
@@ -398,7 +402,45 @@ class ComfyBridge:
         }
         return await self.run(graph)
 
-    async def run(self, graph: dict[str, Any]) -> bytes:
+    async def audio_checkpoints(self) -> list[str]:
+        """Checkpoints audio installés (ACE-Step, Stable Audio), d'après `/object_info/CheckpointLoaderSimple`."""
+        try:
+            response = await self._http.get(f"{self._url}/object_info/CheckpointLoaderSimple", timeout=10.0)
+            response.raise_for_status()
+            spec = response.json()["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"]
+        except (httpx.HTTPError, KeyError, ValueError, TypeError):
+            return []
+        names = spec[0] if isinstance(spec[0], list) else (spec[1] or {}).get("options", [])
+        return [str(n) for n in names if AUDIO_CHECKPOINT.search(str(n))]
+
+    async def audio_checkpoint(self) -> str | None:
+        """Modèle audio retenu : `COMFYUI_AUDIO_CHECKPOINT` s'il est installé, sinon le premier détecté ; None sinon."""
+        available = await self.audio_checkpoints()
+        configured = self._settings().comfyui_audio_checkpoint
+        if configured:
+            return configured if configured in available else None
+        return available[0] if available else None
+
+    async def text_to_music(self, tags: str, *, seconds: float, seed: int, checkpoint: str,
+                            prefix: str = "bgm") -> bytes:
+        """Boucle instrumentale ACE-Step : texte (tags) -> audio FLAC (graphe du modèle de référence ComfyUI)."""
+        graph = {
+            "ckpt": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": checkpoint}},
+            "text": {"class_type": "TextEncodeAceStepAudio", "inputs": {
+                "clip": ["ckpt", 1], "tags": tags, "lyrics": "[inst]", "lyrics_strength": 0.99}},
+            "neg": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["text", 0]}},
+            "latent": {"class_type": "EmptyAceStepLatentAudio", "inputs": {"seconds": seconds, "batch_size": 1}},
+            "shift": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["ckpt", 0], "shift": 5.0}},
+            "sample": {"class_type": "KSampler", "inputs": {
+                "model": ["shift", 0], "positive": ["text", 0], "negative": ["neg", 0], "latent_image": ["latent", 0],
+                "seed": seed, "steps": ACE_STEP_STEPS, "cfg": 5.0, "sampler_name": "euler", "scheduler": "simple",
+                "denoise": 1.0}},
+            "decode": {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["sample", 0], "vae": ["ckpt", 2]}},
+            "save": {"class_type": "SaveAudio", "inputs": {"audio": ["decode", 0], "filename_prefix": f"audio/{prefix}"}},
+        }
+        return await self.run(graph, output="audio")
+
+    async def run(self, graph: dict[str, Any], output: str = "images") -> bytes:
         try:
             response = await self._http.post(f"{self._url}/prompt", json={"prompt": graph, "client_id": self.client_id},
                                              timeout=30.0)
@@ -415,17 +457,42 @@ class ComfyBridge:
                 status = entry.get("status", {})
                 if status.get("status_str") == "error":
                     raise ComfyGenerationError(f"ComfyUI execution error: {str(status.get('messages'))[:300]}")
-                for output in entry.get("outputs", {}).values():
-                    for image in output.get("images", []):
+                for produced in entry.get("outputs", {}).values():
+                    for image in produced.get(output, []):
                         view = await self._http.get(f"{self._url}/view", params={
                             "filename": image["filename"], "subfolder": image.get("subfolder", ""),
                             "type": image.get("type", "output")}, timeout=30.0)
                         view.raise_for_status()
                         return view.content
                 if status.get("completed"):
-                    raise ComfyGenerationError("ComfyUI finished without image output")
+                    raise ComfyGenerationError(f"ComfyUI finished without {output} output")
             await asyncio.sleep(0.4)
         raise ComfyGenerationError("ComfyUI generation timed out")
+
+
+# --------------------------------------------------------------------------- #
+# Traitement audio (CPU) : boucle continue + encodage OGG Vorbis (M7)
+# --------------------------------------------------------------------------- #
+def loop_to_ogg(audio: bytes, crossfade_s: float = 1.0, quality: float = 0.4) -> tuple[bytes, float]:
+    """Rend une piste bouclable puis l'encode en OGG Vorbis ; renvoie (octets, durée en s).
+
+    La queue (`crossfade_s`) est fondue dans la tête puis retirée : la fin de la boucle enchaîne sur son début sans
+    coupure. Encodage par blocs (libsndfile plante sur un unique très grand bloc Vorbis).
+    """
+    import soundfile as sf
+
+    samples, rate = sf.read(io.BytesIO(audio), dtype="float32", always_2d=True)
+    fade = int(min(crossfade_s * rate, len(samples) // 4))
+    if fade > 0:
+        ramp = np.linspace(0.0, 1.0, fade, dtype=np.float32)[:, None]
+        head = samples[:fade] * ramp + samples[-fade:] * (1.0 - ramp)
+        samples = np.concatenate([head, samples[fade:-fade]])
+    out = io.BytesIO()
+    with sf.SoundFile(out, "w", rate, samples.shape[1], format="OGG", subtype="VORBIS",
+                      compression_level=quality) as handle:
+        for start in range(0, len(samples), 8192):
+            handle.write(samples[start:start + 8192])
+    return out.getvalue(), len(samples) / rate
 
 
 # --------------------------------------------------------------------------- #
@@ -600,14 +667,27 @@ class DecorJob:
 
 
 @dataclass
+class BgmJob:
+    """Boucle musicale (M7) : `checkpoint` None = aucun modèle audio ComfyUI, étape ignorée (repli gracieux)."""
+
+    cue: str
+    tags: str
+    duration_s: float
+    tension_range: tuple[float, float]
+    seed: int
+    checkpoint: str | None
+
+
+@dataclass
 class ForgeJob:
     id: str
     session_id: str
     characters: list[CharacterJob]
     decors: list[DecorJob]
+    bgm: BgmJob | None = None
     status: str = "queued"  # queued | running | succeeded | failed
     steps: list[ForgeStep] = field(default_factory=list)
-    results: dict[str, Any] = field(default_factory=lambda: {"entities": {}, "decors": {}})
+    results: dict[str, Any] = field(default_factory=lambda: {"entities": {}, "decors": {}, "bgm": {}})
     error: dict[str, Any] | None = None
     created_at: float = field(default_factory=time.time)
     finished_at: float | None = None
@@ -657,11 +737,13 @@ class AssetForge:
     """Pause & Forge : arrêt du LLM, VRAM libérée, génération ComfyUI, `POST /free`, relance du LLM."""
 
     def __init__(self, lifecycle: ProcessLifecycleManager, comfy: ComfyBridge, store: AssetStore,
-                 on_character: Callable[[str, dict[str, Any]], None]):
+                 on_character: Callable[[str, dict[str, Any]], None],
+                 on_bgm: Callable[[str, dict[str, Any]], None] | None = None):
         self.lifecycle = lifecycle
         self.comfy = comfy
         self.store = store
         self._on_character = on_character  # écrit le manifeste de sprites de l'entité (base de données)
+        self._on_bgm = on_bgm  # indexe la boucle forgée (index de session du moteur BGM, M7)
         self.jobs: dict[str, ForgeJob] = {}
         self.current: ForgeJob | None = None
 
@@ -669,8 +751,9 @@ class AssetForge:
     def running(self) -> bool:
         return self.current is not None and self.current.status in ("queued", "running")
 
-    def create(self, session_id: str, characters: list[CharacterJob], decors: list[DecorJob]) -> ForgeJob:
-        job = ForgeJob(uuid.uuid4().hex[:12], session_id, characters, decors)
+    def create(self, session_id: str, characters: list[CharacterJob], decors: list[DecorJob],
+               bgm: BgmJob | None = None) -> ForgeJob:
+        job = ForgeJob(uuid.uuid4().hex[:12], session_id, characters, decors, bgm)
         self.jobs[job.id] = job
         self.current = job
         return job
@@ -707,6 +790,13 @@ class AssetForge:
                 await self._step(job, f"character:{character.name}", lambda c=character: self._character(job, c))
             for decor in job.decors:
                 await self._step(job, f"decor:{decor.cue}", lambda d=decor: self._decor(job, d))
+            if job.bgm is not None:
+                if job.bgm.checkpoint is None:  # repli gracieux : les autres cibles restent forgées
+                    job.steps.append(ForgeStep(f"bgm:{job.bgm.cue}", "skipped", {
+                        "reason": "NO_AUDIO_MODEL", "message": "no ACE-Step / Stable Audio checkpoint in ComfyUI"},
+                        duration_ms=0.0))
+                else:
+                    await self._step(job, f"bgm:{job.bgm.cue}", lambda: self._bgm(job, job.bgm))
         except Exception as exc:  # noqa: BLE001 — l'erreur est rapportée dans le job, le LLM est toujours relancé
             logger.exception("forge %s failed", job.id)
             outcome, error = "failed", {"code": getattr(exc, "code", "FORGE_FAILED"), "message": str(exc)}
@@ -767,6 +857,25 @@ class AssetForge:
         self._on_character(c.entity_id, manifest)
         job.results["entities"][c.entity_id] = manifest
         return {"expressions": list(manifest["expressions"]), "outfits": list(manifest["outfits"])}
+
+    async def _bgm(self, job: ForgeJob, b: BgmJob) -> dict[str, Any]:
+        tags = f"{b.tags}, instrumental, seamless loop, no vocals"
+        flac = await self.comfy.text_to_music(tags, seconds=b.duration_s, seed=b.seed, checkpoint=b.checkpoint or "",
+                                              prefix=f"{job.session_id[:8]}_bgm")
+        ogg, duration = await asyncio.to_thread(loop_to_ogg, flac)
+        track_id = f"bgm_{slug(b.cue)}"[:80]
+        file = f"{track_id}.ogg"
+        self.store.write(f"{job.session_id}/bgm/{file}", ogg)
+        entry = {"track_id": track_id, "title": b.cue, "file": file, "tags": b.tags,
+                 "tension_range": list(b.tension_range), "duration_s": round(duration, 2), "loopable": True,
+                 "source": "comfyui_ace_step" if "ace" in (b.checkpoint or "").lower() else "comfyui_audio",
+                 "seed": b.seed, "job_id": job.id}
+        if self._on_bgm is not None:
+            self._on_bgm(job.session_id, entry)
+        result = {**entry, "url": f"/assets/files/{job.session_id}/bgm/{file}?v={job.id}", "bytes": len(ogg),
+                  "checkpoint": b.checkpoint}
+        job.results["bgm"] = result
+        return {"track_id": track_id, "duration_s": entry["duration_s"], "bytes": len(ogg)}
 
     async def _decor(self, job: ForgeJob, d: DecorJob) -> dict[str, Any]:
         width, height = DECOR_SIZE

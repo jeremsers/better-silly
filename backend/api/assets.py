@@ -22,6 +22,7 @@ from backend.database import Database
 from backend.multimodal.comfy_bridge import (
     EXPRESSION_TAGS,
     AssetForge,
+    BgmJob,
     CharacterJob,
     ComfyUnavailableError,
     DecorJob,
@@ -50,21 +51,45 @@ class DecorForge(BaseModel):
     seed: int | None = Field(default=None, ge=0)
 
 
+class BgmForge(BaseModel):
+    """Boucle musicale d'ambiance (M7) forgée par ComfyUI (ACE-Step) pendant le Pause & Forge."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cue: str = Field(min_length=1, max_length=300)  # scène (`scene.cue`) que la musique accompagne
+    prompt_tags: str = Field(min_length=1, max_length=600)  # tags musicaux (anglais recommandé)
+    duration_s: float = Field(default=30.0, ge=5.0, le=120.0)
+    tension_range: tuple[float, float] = (0.0, 1.0)
+    seed: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "BgmForge":
+        low, high = self.tension_range
+        if not 0.0 <= low <= high <= 1.0:
+            raise ValueError("tension_range must satisfy 0 <= low <= high <= 1")
+        return self
+
+
 class PauseAndForgeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     session_id: str
     characters: list[CharacterForge] = Field(default_factory=list, max_length=8)
     decors: list[DecorForge] = Field(default_factory=list, max_length=8)
+    bgm: BgmForge | None = None
 
     @model_validator(mode="after")
     def _not_empty(self) -> "PauseAndForgeRequest":
-        if not self.characters and not self.decors:
-            raise ValueError("at least one character or decor is required")
+        if not self.characters and not self.decors and self.bgm is None:
+            raise ValueError("at least one character, decor or bgm is required")
         return self
 
 
 VISUALS_MODULE = "module_f_visuals"
+BGM_MODULE = "module_f_bgm"
+# Assets servis : images (sprites, décors) et pistes BGM de session (M7).
+ASSET_MEDIA_TYPES = {".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                     ".ogg": "audio/ogg", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac"}
 
 
 def _conflict(code: str, message: str, **extra: Any) -> HTTPException:
@@ -77,8 +102,11 @@ async def pause_and_forge(payload: PauseAndForgeRequest, request: Request) -> di
     forge: AssetForge = request.app.state.forge
     locks: TurnLocks = request.app.state.turn_pipeline.locks
     db.get_session(payload.session_id)  # 404 si inconnue
-    if not request.app.state.config.routing_matrix.is_enabled(VISUALS_MODULE):
+    matrix = request.app.state.config.routing_matrix
+    if (payload.characters or payload.decors) and not matrix.is_enabled(VISUALS_MODULE):
         raise HTTPException(503, detail={"code": "VISUALS_DISABLED", "message": "module_f_visuals is switched off"})
+    if payload.bgm is not None and not matrix.is_enabled(BGM_MODULE):
+        raise HTTPException(503, detail={"code": "BGM_DISABLED", "message": "module_f_bgm is switched off"})
 
     # 1. Verrou : aucun Sidecar en cours d'écriture (il perdrait son LLM), aucune session occupée.
     forge_guard(request)
@@ -113,12 +141,23 @@ async def pause_and_forge(payload: PauseAndForgeRequest, request: Request) -> di
         comfy = await forge.comfy.health()
     except ComfyUnavailableError as exc:
         raise HTTPException(503, detail={"code": exc.code, "message": str(exc)}) from exc
+    bgm = None
+    if payload.bgm is not None:
+        # Repli gracieux : sans modèle audio, une forge musicale seule est refusée avant d'arrêter le LLM ;
+        # combinée à des sprites / décors, l'étape musicale est simplement ignorée.
+        checkpoint = await forge.comfy.audio_checkpoint()
+        if checkpoint is None and not (characters or decors):
+            raise HTTPException(422, detail={"code": "AUDIO_MODEL_UNAVAILABLE", "message":
+                                             "no ACE-Step / Stable Audio checkpoint installed in ComfyUI"})
+        b = payload.bgm
+        bgm = BgmJob(b.cue.strip(), b.prompt_tags.strip(), b.duration_s, b.tension_range,
+                     b.seed if b.seed is not None else seed_for(payload.session_id, "bgm", b.cue), checkpoint)
     if not forge.lifecycle.relaunchable:
         raise HTTPException(503, detail={"code": "LLAMA_RELAUNCH_UNCONFIGURED", "message":
                                          "set LLAMA_SERVER_EXE and LLAMA_MODEL_PATH so llama-server can be relaunched"})
 
     # 4. Job en arrière-plan, verrou de la session tenu jusqu'à la relance du LLM.
-    job = forge.create(payload.session_id, characters, decors)
+    job = forge.create(payload.session_id, characters, decors, bgm)
     acquired = asyncio.Event()
 
     async def run() -> None:
@@ -152,16 +191,18 @@ async def forge_status(request: Request) -> dict[str, Any]:
         comfy: dict[str, Any] = {"available": True, **await forge.comfy.health()}
     except ComfyUnavailableError as exc:
         comfy = {"available": False, "message": str(exc)}
+    audio = await forge.comfy.audio_checkpoint() if comfy["available"] else None
     return {"comfyui": comfy, "llama": forge.lifecycle.status(), "running": forge.running,
-            "expressions": list(EXPRESSION_TAGS)}
+            "expressions": list(EXPRESSION_TAGS), "audio_checkpoint": audio}
 
 
 @router.get("/assets/files/{path:path}")
 def asset_file(path: str, request: Request) -> FileResponse:
     resolved = request.app.state.forge.store.resolve(path)
-    if resolved is None or resolved.suffix.lower() not in (".png", ".webp", ".jpg", ".jpeg"):
+    if resolved is None or resolved.suffix.lower() not in ASSET_MEDIA_TYPES:
         raise HTTPException(404, detail={"code": "ASSET_NOT_FOUND", "message": "asset not found"})
-    return FileResponse(resolved, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    return FileResponse(resolved, media_type=ASSET_MEDIA_TYPES[resolved.suffix.lower()],
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @router.get("/sessions/{session_id}/decors")

@@ -29,6 +29,7 @@ from backend.orchestrator.prompt_builder import PromptBuilder
 from backend.orchestrator.turn_pipeline import TurnLocks, carried_scene
 from backend.router.provider_router import ProviderRouter
 
+BGM_MODULE = "module_f_bgm"
 logger = logging.getLogger("orchestrator.sidecar")
 
 
@@ -38,8 +39,9 @@ def _ms(start: float) -> int:
 
 class SidecarRunner:
     def __init__(self, db: Database, router: ProviderRouter, builder: PromptBuilder, config: ConfigManager,
-                 locks: TurnLocks, memory: MemoryStore | None = None):
+                 locks: TurnLocks, memory: MemoryStore | None = None, bgm: Any | None = None):
         self._db = db
+        self.bgm = bgm  # BgmEngine (M7) : résolution de la musique d'ambiance après scène + tension
         self._builder = builder
         self._config = config
         self._locks = locks
@@ -47,6 +49,7 @@ class SidecarRunner:
         self.updater = WorldStateUpdater(router, builder)
         self.pacing = PacingController(router, builder, config)
         self._tasks: set[asyncio.Task] = set()
+        self._by_node: dict[str, asyncio.Task] = {}
 
     @property
     def needed(self) -> bool:
@@ -58,8 +61,26 @@ class SidecarRunner:
         """Lance le Sidecar en arrière-plan ; il attend le verrou de session (sérialisation par session)."""
         task = asyncio.create_task(self._guarded(node_id), name=f"sidecar:{node_id}")
         self._tasks.add(task)
+        self._by_node[node_id] = task
         task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(lambda _: self._by_node.pop(node_id, None))
         return task
+
+    def task_for(self, node_id: str) -> asyncio.Task | None:
+        """Sidecar en cours pour ce nœud (le TurnPipeline l'attend pour émettre `bgm_cue`)."""
+        return self._by_node.get(node_id)
+
+    def resolve_bgm(self, session_id: str, metadata: dict[str, Any], parent_metadata: dict[str, Any],
+                    scene_changed: bool) -> dict[str, Any]:
+        """Piste d'ambiance du nœud (M7) : `{"bgm": …}` à fusionner dans les métadonnées, vide si module coupé."""
+        if self.bgm is None or not self._config.routing_matrix.is_enabled(BGM_MODULE):
+            return {}
+        try:
+            resolved = self.bgm.resolve_for_state(session_id, metadata, parent_metadata.get("bgm"), scene_changed)
+        except Exception as exc:  # noqa: BLE001 — la musique ne doit jamais faire échouer l'état du monde
+            logger.warning("bgm resolution failed: %s", exc)
+            return {}
+        return {"bgm": resolved}
 
     async def drain(self) -> None:
         """Attend la fin de tous les Sidecars en cours (tests, arrêt propre)."""
@@ -115,13 +136,16 @@ class SidecarRunner:
                 prefix = await self._builder.build_prefix(node.parent_id, turn_input)
                 metadata["pacing"] = await self.pacing.plan(prefix, turn_input, node.assistant_output, metrics)
                 metadata["duration_ms"] = _ms(start)
+            metadata.update(self.resolve_bgm(node.session_id, metadata, parent_state.sidecar_metadata, False))
             return self._db.commit_node_state(node_id, parent_state.world_state, parent_state.npc_agendas, metadata)
 
         turn_input = node.user_sublimated_text or node.user_raw_input
         # Même préfixe (Blocs 1-4) que le tour : nœud parent T-1 + même requête RAG.
         prefix = await self._builder.build_prefix(node.parent_id, turn_input)
         try:
-            update, envelope, prompt = await self.updater.propose(prefix, turn_input, node.assistant_output)
+            current_scene = (parent_state.sidecar_metadata.get("scene") or {}).get("cue")
+            update, envelope, prompt = await self.updater.propose(prefix, turn_input, node.assistant_output,
+                                                                  current_scene)
         except WorldUpdateError as exc:
             extra = {"world_updater": _envelope_summary(exc.envelope)} if exc.envelope else {}
             return self._fail(node_id, exc.to_dict(), extra, start)
@@ -150,6 +174,8 @@ class SidecarRunner:
             "pacing": pacing,
             "duration_ms": _ms(start),
         }
+        scene_changed = bool(update.scene_changed and (update.new_scene_cue or "").strip())
+        metadata.update(self.resolve_bgm(node.session_id, metadata, parent_state.sidecar_metadata, scene_changed))
         return self._db.commit_node_state(node_id, applied.world_state, applied.npc_agendas, metadata)
 
     async def _index_memory(self, session_id: str, node_id: str, summary: str | None,

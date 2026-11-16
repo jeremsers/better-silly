@@ -23,7 +23,7 @@ from .conftest import EMPTY_WORLD_UPDATE, NO_STAGNATION, REPO_ROOT, drain_sideca
 NARRATION = "Julien essuie le comptoir sans lever les yeux."
 PASS = {"pass": True, "violations": [], "fix_directive": None}
 OPTIONAL = ["module_b_sublimator", "module_c_pacing", "module_d_critic", "module_e_world_updater",
-            "module_f_tts", "module_f_visuals"]
+            "module_f_tts", "module_f_visuals", "module_f_bgm"]
 ENTITY = {"name": "Julien", "initial_state": {"location": "Boutique", "inventaire": {"torche": {"qty": 1}}},
           "initial_agendas": {"vendre": {"objective": "Vendre la clé", "progress": 0.2, "threshold": 0.8}}}
 

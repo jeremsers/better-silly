@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     module_controls_path: Path = Path("data/module_controls.json")
     # Thèmes externes (THEME-05) : paquets JSON validés, servis par GET /config/themes
     themes_dir: Path = Path("data/themes")
+    # Moteur BGM adaptatif (M7) : seuil de similarité cosinus, hystérésis, attente du Sidecar pour `bgm_cue`
+    bgm_min_similarity: float = Field(default=0.50, ge=-1.0, le=1.0)
+    bgm_hysteresis: float = Field(default=0.08, ge=0.0, le=1.0)
+    bgm_cue_wait_s: float = Field(default=20.0, ge=0.0)
+    comfyui_audio_checkpoint: str = ""  # vide : détection automatique (ACE-Step / Stable Audio) via /object_info
     cloud_default_provider: Literal["openai", "openrouter", "anthropic", "gemini"] = "openrouter"
     cloud_default_model: str = "anthropic/claude-3-5-sonnet"
     # Disjoncteur par profil : après un échec de connexion, le profil est sauté pendant ce délai
@@ -238,6 +243,7 @@ MODULE_CATALOG: dict[str, ModuleSpec] = {spec.module_id: spec for spec in (
                grammar="json_merge_patch.gbnf"),
     ModuleSpec("module_f_tts", "F — TTS", optional=True, llm=False),
     ModuleSpec("module_f_visuals", "F — Visuals", optional=True, llm=False),
+    ModuleSpec("module_f_bgm", "F — BGM", optional=True, llm=False),
 )}
 OPTIONAL_MODULES: tuple[str, ...] = tuple(m for m, spec in MODULE_CATALOG.items() if spec.optional)
 

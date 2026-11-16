@@ -27,6 +27,7 @@ from backend.database import (
 from backend.memory.memory_store import MemoryStore, OnnxEmbedder
 from backend.modules.sidecar import SidecarRunner
 from backend.models.dag import EntityUpdate
+from backend.multimodal.bgm_engine import BgmEngine
 from backend.multimodal.comfy_bridge import AssetForge, AssetStore, ComfyBridge, ProcessLifecycleManager
 from backend.multimodal.tts_engine import KokoroSynthesizer, TtsEngine
 from backend.modules.sublimator import Sublimator
@@ -98,6 +99,10 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
         app.state.db = Database(manager.settings.database_path).initialize()
         app.state.memory = _init_memory(manager.settings)
         app.state.tts = _init_tts(manager)
+        # M7 : résolution BGM sur l'instance bge-m3 CPU du RAG (0 Mo VRAM) ; sans bge-m3, silence.
+        app.state.bgm = BgmEngine(lambda: manager.settings.assets_dir,
+                                  app.state.memory.embedder if app.state.memory is not None else None,
+                                  lambda: manager.settings)
         http_client = httpx.AsyncClient(transport=transport)
         settings = lambda: manager.settings  # noqa: E731 — résolu à chaque appel (hot-reload)
         llama = LlamaCppConnector(http_client, settings)
@@ -107,7 +112,7 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
         locks = TurnLocks()
         app.state.sublimator = Sublimator(app.state.router, app.state.prompt_builder, manager)
         app.state.sidecar = SidecarRunner(app.state.db, app.state.router, app.state.prompt_builder, manager, locks,
-                                          app.state.memory)
+                                          app.state.memory, app.state.bgm)
         app.state.turn_pipeline = TurnPipeline(
             app.state.db, app.state.router, app.state.prompt_builder, manager, locks, app.state.sidecar
         )
@@ -123,6 +128,7 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
         app.state.forge = AssetForge(
             lifecycle, ComfyBridge(http_client, settings), AssetStore(manager.settings.assets_dir),
             on_character=lambda entity_id, manifest: db.update_entity(entity_id, EntityUpdate(sprite_manifest=manifest)),
+            on_bgm=lambda session_id, entry: app.state.bgm.register_session_track(session_id, entry),
         )
         if manager.settings.llama_server_autostart:
             await _autostart_llama(lifecycle)

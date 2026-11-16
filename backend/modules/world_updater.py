@@ -124,10 +124,15 @@ class WorldStateUpdater:
         self._router = router
         self._builder = builder
 
-    async def propose(self, prefix: PromptPrefix, turn_input: str | None,
-                      candidate: str) -> tuple[WorldUpdate, ModuleEnvelope, AssembledPrompt]:
-        """Préfixe Blocs 1-4 partagé avec le tour ; le texte validé n'entre qu'au Bloc 7 (candidate_output)."""
-        prompt = await self._builder.assemble(prefix, Role.WORLD_UPDATER, turn_input, candidate_output=candidate)
+    async def propose(self, prefix: PromptPrefix, turn_input: str | None, candidate: str,
+                      current_scene: str | None = None) -> tuple[WorldUpdate, ModuleEnvelope, AssembledPrompt]:
+        """Préfixe Blocs 1-4 partagé avec le tour ; le texte validé n'entre qu'au Bloc 7 (candidate_output).
+
+        Le décor courant est rappelé en directive (Bloc 5) : sans décor établi, le premier lieu identifiable doit
+        ouvrir la scène (sinon une session qui commence sur place n'aurait jamais ni décor ni musique).
+        """
+        prompt = await self._builder.assemble(prefix, Role.WORLD_UPDATER, turn_input, candidate_output=candidate,
+                                              directives=[scene_directive(current_scene)])
         envelope = await self._router.dispatch(WORLD_UPDATER_MODULE, ModuleRequest(
             prompt=prompt.prompt, output_format="json", max_tokens=UPDATER_MAX_TOKENS,
         ))
@@ -143,3 +148,12 @@ class WorldStateUpdater:
         except ValueError as exc:
             raise WorldUpdateError("INVALID_PATCH", str(exc), envelope, envelope.data["text"][:500]) from exc
         return update, envelope, prompt
+
+
+def scene_directive(current_scene: str | None) -> str:
+    """Rappel du décor courant pour le World Updater (scene_changed / new_scene_cue)."""
+    if current_scene and current_scene.strip():
+        return (f"Décor courant : « {current_scene.strip()} ». scene_changed seulement si l'action quitte ce lieu "
+                "(new_scene_cue = nouveau libellé court).")
+    return ("Aucun décor n'est encore établi : si le tour se déroule dans un lieu identifiable, pose "
+            "scene_changed = true et new_scene_cue = libellé court de ce lieu (lieu, moment).")

@@ -47,6 +47,7 @@ def test_config_load_valid(config_env: Path) -> None:
         "module_e_world_updater",
         "module_f_tts",
         "module_f_visuals",  # Asset Factory ComfyUI (interrupteur F-Visuals, MVP-01)
+        "module_f_bgm",  # Moteur BGM adaptatif (M7)
     }
     assert isinstance(modules["module_a_forge"].primary, SotaManualExportProfile)
     updater = modules["module_e_world_updater"].primary

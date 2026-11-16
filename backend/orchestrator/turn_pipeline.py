@@ -33,6 +33,8 @@ from backend.router.provider_router import ProviderRouter, StreamDelta, StreamRe
 logger = logging.getLogger("orchestrator.turns")
 
 NARRATOR_MODULE = "module_c_narrator"
+BGM_MODULE = "module_f_bgm"
+BGM_FADE_MS = 2500
 
 # Multi-Roll : M=2 en local (--parallel 2), M=3 sur connecteur Cloud.
 DEFAULT_ROLLS_LOCAL = 2
@@ -134,6 +136,10 @@ class TurnPipeline:
         """
         if self.sidecar is None or not self.sidecar.needed:
             metadata = {**CARRY_OVER, **carried_scene(parent_state.sidecar_metadata)}
+            if self.sidecar is not None:  # BGM seul actif : résolution immédiate sur la scène reportée
+                metadata.update(self.sidecar.resolve_bgm(payload.session_id, {**parent_state.sidecar_metadata,
+                                                                              **metadata},
+                                                         parent_state.sidecar_metadata, False))
             node, _ = self._db.create_node_with_state(payload, parent_state.world_state, parent_state.npc_agendas,
                                                       metadata)
             return node
@@ -159,15 +165,46 @@ class TurnPipeline:
             # Module B désactivé (ou initiative PNJ) : user_sublimated_text reste nul, la saisie brute fait foi.
             request = request.model_copy(update={"user_sublimated_text": None})
         locked_run = aclosing(self._run_locked(request, parent.session_id))
+        committed: str | None = None
         async with self.locks.hold(parent.session_id, "turn"), locked_run as events:
             async for event in events:
                 if event.event == "_persist":
                     if is_disconnected is not None and await is_disconnected():
                         logger.info("client disconnected before commit: turn discarded")
                         return
-                    yield self._persist(request, parent.session_id, event.data)
+                    persisted = self._persist(request, parent.session_id, event.data)
+                    committed = persisted.data["node"]["node_id"]
+                    yield persisted
                 else:
                     yield event
+        # Verrou libéré : le Sidecar peut écrire l'état ; la musique suit (scène, palier de tension) — M7.
+        if committed is not None:
+            cue = await self._bgm_cue(committed, request.parent_node_id)
+            if cue is not None:
+                yield SseEvent("bgm_cue", cue)
+
+    async def _bgm_cue(self, node_id: str, parent_id: str) -> dict[str, Any] | None:
+        """`bgm_cue` si la piste recommandée du nœud diffère de celle du parent (attente bornée du Sidecar)."""
+        engine = getattr(self.sidecar, "bgm", None)
+        if not self._config.routing_matrix.is_enabled(BGM_MODULE) or engine is None or engine.embedder is None:
+            return None  # module coupé ou résolution impossible (bge-m3 absent) : le flux se ferme aussitôt
+        task = self.sidecar.task_for(node_id)
+        if task is not None:
+            try:
+                await asyncio.wait_for(asyncio.shield(task), timeout=self._config.settings.bgm_cue_wait_s)
+            except TimeoutError:
+                logger.info("bgm_cue skipped: sidecar still running for node %s", node_id)
+                return None
+            except Exception:  # noqa: BLE001 — Sidecar en échec : l'état T-1 est cloné, pas de nouvelle musique
+                return None
+        state, parent = self._db.get_node_state(node_id), self._db.get_node_state(parent_id)
+        bgm = state.sidecar_metadata.get("bgm") if state else None
+        previous = (parent.sidecar_metadata.get("bgm") or {}) if parent else {}
+        if not bgm or bgm.get("track_id") == previous.get("track_id"):
+            return None
+        return {"track_id": bgm["track_id"], "title": bgm["title"], "url": bgm["url"], "loop": True,
+                "fade_ms": BGM_FADE_MS, "tension_score": bgm.get("tension_score"),
+                "match_score": bgm.get("match_score"), "reason": bgm.get("reason"), "node_id": node_id}
 
     async def _run_locked(self, request: TurnRequest, session_id: str) -> AsyncIterator[SseEvent]:
         settings = self._config.settings
@@ -362,9 +399,8 @@ CARRY_OVER = {"mode": "carry_over", "reason": "Sidecar inactif (World Updater et
 
 
 def carried_scene(parent_metadata: dict[str, Any]) -> dict[str, Any]:
-    """Décor courant (MM-03) reporté tel quel depuis le parent."""
-    scene = parent_metadata.get("scene")
-    return {"scene": scene} if scene else {}
+    """Décor courant (MM-03) et musique d'ambiance (M7) reportés tels quels depuis le parent."""
+    return {key: parent_metadata[key] for key in ("scene", "bgm") if parent_metadata.get(key)}
 
 
 def _narrator_xray(attempt: _Attempt) -> dict[str, Any]:

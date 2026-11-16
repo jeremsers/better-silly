@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse
 from backend.config import ConfigManager
 from backend.database import Database
 from backend.models.dag import Node
+from backend.multimodal.bgm_engine import AUDIO_SUFFIXES, BgmEngine
 from backend.multimodal.tts_engine import TtsEngine, VoiceMapper
 
 router = APIRouter(tags=["audio"])
@@ -144,3 +145,55 @@ def cached_audio(key: str, request: Request) -> FileResponse:
     if not path.is_file():
         raise HTTPException(404, detail={"code": "AUDIO_NOT_FOUND", "message": "audio segment not in cache"})
     return FileResponse(path, media_type="audio/wav")
+
+
+# --------------------------------------------------------------------------- #
+# Musique d'ambiance adaptative (M7, spec § 5.5)
+# --------------------------------------------------------------------------- #
+BGM_MODULE = "module_f_bgm"
+_AUDIO_MEDIA = {".ogg": "audio/ogg", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac"}
+
+
+def bgm_enabled(request: Request) -> bool:
+    return request.app.state.config.routing_matrix.is_enabled(BGM_MODULE)
+
+
+def node_bgm(request: Request, node_id: str) -> dict[str, Any] | None:
+    """Piste du nœud : résolution persistée par le Sidecar, sinon calculée à la volée (Quick-Load, anciens nœuds)."""
+    if not bgm_enabled(request):
+        return None
+    db: Database = request.app.state.db
+    node = db.get_node(node_id)
+    state = db.get_node_state(node_id)
+    if state is None:
+        return None
+    if "bgm" in state.sidecar_metadata:
+        return state.sidecar_metadata["bgm"]
+    engine: BgmEngine = request.app.state.bgm
+    return engine.resolve_for_state(node.session_id, state.sidecar_metadata)
+
+
+@router.get("/sessions/{session_id}/bgm")
+def session_bgm(session_id: str, request: Request, node_id: str | None = None) -> dict[str, Any]:
+    """Catalogue (session puis bibliothèque globale) et piste recommandée pour `node_id`."""
+    db: Database = request.app.state.db
+    db.get_session(session_id)  # 404 si inconnue
+    engine: BgmEngine = request.app.state.bgm
+    active = None
+    if node_id is not None:
+        if db.get_node(node_id).session_id != session_id:
+            raise HTTPException(404, detail={"code": "NODE_NOT_IN_SESSION", "message": f"node {node_id} not in session"})
+        active = node_bgm(request, node_id)
+    return {"enabled": bgm_enabled(request), "matching": engine.embedder is not None,
+            "tracks": [t.public() for t in engine.catalog(session_id)], "active": active}
+
+
+@router.get("/assets/bgm/{path:path}")
+def global_bgm_file(path: str, request: Request) -> FileResponse:
+    """Fichier de la bibliothèque globale ; toute traversée de répertoire est refusée."""
+    engine: BgmEngine = request.app.state.bgm
+    root = engine.global_dir.resolve()
+    target = (root / path).resolve()
+    if root not in target.parents or not target.is_file() or target.suffix.lower() not in AUDIO_SUFFIXES:
+        raise HTTPException(404, detail={"code": "BGM_NOT_FOUND", "message": "no such track file"})
+    return FileResponse(target, media_type=_AUDIO_MEDIA[target.suffix.lower()])

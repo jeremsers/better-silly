@@ -4,6 +4,7 @@ import { useSession, type LiveTurn } from "../../store/sessionStore";
 import { layoutModeOf } from "../../themes/registry";
 import { StagePanel } from "../stage/VisualNovelStage";
 import { AudioPlayer } from "./AudioPlayer";
+import { BgmBar } from "./BgmBar";
 import { InputBar } from "./InputBar";
 import { MessageBubble, PlayerBubble, VnDialogue } from "./MessageBubble";
 import { MultiRollSelector } from "./MultiRollSelector";
@@ -88,6 +89,7 @@ export function FeedPanel() {
         </div>
       </div>
       <AudioPlayer />
+      <BgmBar />
       <InputBar />
     </div>
   );

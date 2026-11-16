@@ -407,6 +407,105 @@ isCustom? }`. L'état `(theme, mode)` est synchronisé dans `sessionStore` (`set
 - côté client, une feuille `:root[data-theme="<id>"]` est injectée dynamiquement et le thème est enregistré dans le
   registre avec `isCustom: true`.
 
+### 5.5 Moteur BGM Adaptatif & Forge Musicale (Jalon M7 — v1.2.0-bgm)
+
+> **Intégré à l'ouverture du sprint `v1.2.0-bgm` (2026-11-16)** depuis `specs_bgm_v1.2.0.md` (archivé dans
+> `tech_specs/M7_v1.2.0-bgm/`). Les valeurs retenues sont celles de l'ordre de sprint (Gate M6) lorsqu'elles diffèrent
+> du document de sprint : découpage des tickets, chemins des bibliothèques, ducking à 35 % (rampes 300 ms / 600 ms),
+> composants `bgmPlayer.ts` / `BgmBar.tsx`, noms des tests. La validation Playwright du document est conservée en 5e
+> ticket (BGM-05).
+
+**Objectif.** Le triptyque immersif devient Décor + Sprite + Musique, sans entamer l'enveloppe VRAM du LLM :
+- la piste est choisie sur CPU (bge-m3, 0 Mo de VRAM) à chaque changement de scène ou de palier de tension ;
+- elle est jouée par un canal WebAudio dédié, avec crossfade, boucle sans coupure et atténuation pendant le TTS ;
+- de nouvelles boucles se forgent à la demande pendant Pause & Forge (ComfyUI, ACE-Step).
+
+**Invariants.**
+1. Zéro VRAM en jeu : le moteur de résolution réutilise l'instance bge-m3 ONNX CPU de la mémoire RAG.
+2. Dégradation gracieuse : aucune piste au-dessus du seuil de similarité, bge-m3 absent ou ComfyUI sans modèle audio
+   ⇒ silence, sans bloquer le tour ni lever d'erreur bloquante.
+3. Module `module_f_bgm` (profil `local_cpu_onnx`), interrupteur à chaud du panneau de contrôle, coupé en mode pur.
+4. Portabilité : les pistes de session voyagent dans l'archive de campagne (MVP-02).
+
+**Bibliothèques.**
+- **Globale partagée** : `{ASSETS_DIR}/bgm/global/`, manifeste `index.json`. Fichiers servis par
+  `GET /assets/bgm/{path}`, avec contrôle anti-traversée.
+- **De session** : `{ASSETS_DIR}/{session_id}/bgm/`, manifeste `index.json`. Fichiers servis par
+  `GET /assets/files/{session_id}/bgm/{file}`. Ces pistes sont prioritaires à score égal.
+
+Formats acceptés : `.ogg`, `.wav`, `.mp3`, `.flac`.
+
+**Entrée de manifeste** (`BgmTrackMetadata`) :
+
+```json
+{
+  "track_id": "bgm_boutique_nuit_pluie",
+  "title": "Boutique de Julien — Pluie nocturne",
+  "file": "bgm_boutique_nuit_pluie.ogg",
+  "tags": "melancholic piano, soft rain ambience, nocturnal shop, calm mystery, instrumental loop",
+  "tension_range": [0.0, 0.45],
+  "duration_s": 32.0,
+  "loopable": true,
+  "source": "comfyui_ace_step",
+  "seed": 847291
+}
+```
+
+`file` est relatif au dossier du manifeste ; l'URL servie est calculée à l'exécution.
+
+**Résolution** (`backend/multimodal/bgm_engine.py`, `BgmEngine`).
+- **Requête.** La requête est `"{scene.cue} — ambiance {palier}"`, où `scene.cue` vient de
+  `sidecar_metadata.scene.cue`. Le palier découle de `tension_score` :
+  - `calm` si le score est < 0,35 ;
+  - `tense` s'il est < 0,70 ;
+  - `climax` au-delà.
+- **Score de tension.** `tension_score` (0 → 1) est calculé par le Directeur de Tension à partir de l'ampleur des
+  changements d'état récents. Il est exposé dans `pacing.metrics`.
+- **Score.** `0,75 × cos(requête, piste) + 0,25 × alignement(tension_score, tension_range)`. Les embeddings des pistes
+  (titre et tags) sont mis en cache, puis invalidés à la modification d'un manifeste.
+- **Seuil.** `BGM_MIN_SIMILARITY` : sous ce seuil de similarité, aucune piste n'est retenue.
+- **Hystérésis.** La piste du nœud parent est conservée si les trois conditions sont réunies : même scène, même
+  palier de tension, et score à moins de 0,08 de la meilleure candidate.
+- **Persistance.** La résolution est écrite dans `node_states.sidecar_metadata_json.bgm` :
+  `{track_id, title, url, match_score, tension_score, tier, reason, scope}`. Elle est reportée, comme la scène, par
+  le carry-over, le fork et l'override d'état.
+
+**Événement SSE `bgm_cue`.**
+- Il est émis après `turn_committed`, lorsque la piste recommandée change : changement de scène, franchissement de
+  palier ou première piste.
+- Le Sidecar calcule la résolution. Le `TurnPipeline` attend sa fin (une fois le verrou de session libéré, attente
+  bornée par `BGM_CUE_WAIT_S`) avant d'émettre ; en carry-over, l'émission est immédiate.
+- Contenu : `{track_id, title, url, loop: true, fade_ms: 2500, tension_score, match_score, reason}`.
+- Le frontend finalise le tour dès `turn_committed` et n'attend pas `bgm_cue`.
+
+**Endpoints.**
+- `GET /sessions/{id}/bgm?node_id=` : catalogue (session et globale) et piste recommandée pour le nœud.
+- `GET /assets/bgm/{path}` : fichiers de la bibliothèque globale.
+- `GET /nodes/{id}` : renvoie aussi `bgm`. La résolution est persistée ; à défaut, elle est calculée à la volée.
+  C'est ce qui synchronise la musique lors d'un Quick-Load.
+
+**Lecteur** (`frontend/src/utils/bgmPlayer.ts`, `frontend/src/components/feed/BgmBar.tsx`).
+- WebAudio à double canal : deux `AudioBufferSourceNode` en boucle, sans coupure, chacun avec son `GainNode`.
+- Crossfade de 2,5 s entre les canaux.
+- Gain maître = volume utilisateur × ducking. Pendant la lecture TTS, le gain descend à 35 % en 300 ms, puis remonte
+  à 100 % en 600 ms à la fin de la réplique.
+- Barre compacte dans le fil : lecture / pause, titre, volume indépendant du TTS, bascule de l'auto-ducking. Les
+  réglages sont persistés dans `localStorage`.
+- Autoplay bloqué par le navigateur : la piste est mise en attente et démarre au premier geste de l'utilisateur.
+
+**Forge musicale** (extension de MM-04).
+- Le payload accepte `bgm: {cue, prompt_tags, duration_s, tension_range, seed?}`.
+- Le modèle audio est détecté via `GET /object_info/CheckpointLoaderSimple`, à partir de `COMFYUI_AUDIO_CHECKPOINT`
+  ou d'un modèle ACE-Step / Stable Audio présent.
+- Graphe ACE-Step : `CheckpointLoaderSimple` → `TextEncodeAceStepAudio` (`[inst]`) / `ConditioningZeroOut` →
+  `EmptyAceStepLatentAudio` → `ModelSamplingSD3` → `KSampler` → `VAEDecodeAudio` → `SaveAudio`.
+- La sortie FLAC est rendue bouclable (fondu enchaîné de la queue vers la tête), puis encodée en OGG Vorbis sur CPU.
+  L'entrée est ajoutée à l'index de session, qui est réindexé immédiatement.
+- Aucun modèle audio :
+  - piste seule demandée ⇒ refus 422 `AUDIO_MODEL_UNAVAILABLE`, sans arrêter le LLM ;
+  - forge combinée ⇒ étape `bgm:*` ignorée, avec la raison.
+- Le dossier `bgm/` de la session est inclus dans l'archive de campagne (chemins, UUID et SHA-256).
+
 ---
 
 ## 6. Architecture d'Interopérabilité, Routage Hybride & Contrats d'Interface
@@ -759,8 +858,9 @@ Exemple de Matrice de Routage des Modules (`routing_matrix.json`) :
 
 Cette section présente le découpage exhaustif des travaux sous forme de jalons incrémentaux (Milestones M0 à M5) et de
 tickets atomiques pour piloter le développement itératif, le versionning strict et le suivi d'avancement jusqu'au MVP
-jouable. Le jalon M6 (`v1.1.0-themes`) ouvre les évolutions post-MVP par le système de thèmes ; le jalon M7 (Extensions
-Immersives) préfigure les évolutions ultérieures, notamment l'intégration d'un
+jouable. Le jalon M6 (`v1.1.0-themes`) ouvre les évolutions post-MVP par le système de thèmes, le jalon M7 (`v1.2.0-bgm`)
+ajoute la bande-son adaptative ; le jalon M8 (Extensions Immersives) préfigure les évolutions ultérieures, notamment
+l'intégration d'un
 moteur d'effets sonores environnementaux (SFX réactifs : bruits de pas, galop, chocs d'armes) pilotés dynamiquement par
 des balises scéniques.
 
@@ -828,7 +928,17 @@ des balises scéniques.
 | THEME-04 | Sélecteur UI & Audit Visuel Playwright Comparatif | Sélecteur `[Thème ▾] [☀ / ☾]` dans la barre supérieure ; `e2e/themes.spec.ts` (bascule à chaud + 4 captures 2×2 dans `tech_specs/v1.1.0-themes_ui_audit/`) ; `functional.spec.ts` 100 % vert sans changer de sélecteur. | [x] Terminé |
 | THEME-05 | Support des Thèmes Externes (`data/themes/`) | `GET /config/themes` (Pydantic `ThemePackageSchema`, paires `[clair, sombre]` → `light-dark()`, rejet journalisé), `themes/loader.ts` (injection CSS dynamique, enregistrement `isCustom`). | [x] Terminé |
 
-### 8.8 Jalon M7 — Post-MVP & Extensions Immersives (Backlog Futur v1.2+)
+### 8.8 Jalon M7 — Moteur BGM Adaptatif & Forge Musicale (v1.2.0-bgm)
+
+| ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
+|---|---|---|---|
+| BGM-01 | Indexation Sémantique CPU & Résolution BGM | `BgmEngine` (bge-m3 CPU, 0 Mo VRAM) : bibliothèques globale et de session, score cosinus + tension, seuil, hystérésis ; `GET /sessions/{id}/bgm`, `GET /assets/bgm/{path}` (anti-traversée). | [x] Terminé |
+| BGM-02 | Événements SSE `bgm_cue` & Intégration Pipeline / Sidecar | Résolution persistée par le Sidecar (`sidecar_metadata.bgm`), `bgm_cue` sur changement de scène ou de palier, synchronisation Quick-Load (`GET /nodes/{id}`), module `module_f_bgm` (toggle à chaud, mode pur). | [x] Terminé |
+| BGM-03 | Lecteur WebAudio Crossfade & Auto-Ducking | `bgmPlayer.ts` double canal, crossfade 2,5 s, boucle sans coupure, ducking 35 % (300 ms / 600 ms) pendant le TTS ; `BgmBar.tsx` (lecture / pause, titre, volume, ducking), thèmes clair / sombre. | [x] Terminé |
+| BGM-04 | Forge Musicale ComfyUI (Pause & Forge) & Export Campagne | Cible `bgm` du Pause & Forge (ACE-Step détecté via `/object_info`, repli gracieux), OGG Vorbis, indexation immédiate ; `ForgeModal` ; `bgm/` dans l'archive de campagne. | [x] Terminé |
+| BGM-05 | Validation E2E Playwright & Captures | `e2e/bgm.spec.ts` : `bgm_cue` au changement de scène, barre BGM en `classic` et `jrpg-vn`, forge d'une piste via la modale, 0 erreur console ; captures dans `tech_specs/v1.2.0-bgm_ui_audit/`. | [x] Terminé |
+
+### 8.9 Jalon M8 — Post-MVP & Extensions Immersives (Backlog Futur v1.3+)
 
 | ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
 |---|---|---|---|
@@ -1360,11 +1470,78 @@ Architecture et contrats : § 5.4.
   - Tests : `test_custom_theme_endpoint_validates_and_ignores_malformed` (pytest), `test_custom_theme_injected_in_registry`
     (Vitest).
 
-### 9.8 Jalon M7 — Post-MVP & Extensions Immersives (Backlog Futur v1.2+)
+### 9.8 Jalon M7 — Moteur BGM Adaptatif & Forge Musicale (v1.2.0-bgm)
+
+Architecture et contrats : § 5.5.
+
+#### BGM-01 — Indexation Sémantique CPU & Résolution BGM
+
+- **Jalon & Version cible** : M7 (v1.2.0-bgm) | **Dépendances amont** : CORE-04, MOD-E1.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `backend/multimodal/bgm_engine.py`, `backend/api/audio.py`, `backend/config.py`.
+  - `BgmEngine` réutilisant l'instance bge-m3 ONNX CPU ; manifestes `index.json` (bibliothèque globale
+    `{ASSETS_DIR}/bgm/global/` et `{ASSETS_DIR}/{session}/bgm/`) ; `resolve_bgm(session_id, scene_cue, tension_score)`
+    combinant similarité cosinus et alignement de tension, avec seuil minimal et hystérésis.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Manifeste malformé ou fichier audio manquant : entrée ignorée et journalisée. Aucune piste au-dessus du seuil :
+    résolution nulle (silence).
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - Tests pytest : `test_bgm_semantic_matching_cpu_zero_vram`, `test_bgm_hysteresis_avoids_thrashing`.
+
+#### BGM-02 — Événements SSE `bgm_cue` & Intégration Pipeline / Sidecar
+
+- **Jalon & Version cible** : M7 (v1.2.0-bgm) | **Dépendances amont** : BGM-01, ORCH-02, MVP-01.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `backend/modules/sidecar.py`, `backend/orchestrator/turn_pipeline.py`, `backend/api/nodes.py`,
+    `config/routing_matrix.json`, `ModuleControlPanel`.
+  - Résolution persistée dans `sidecar_metadata.bgm` ; événement SSE `bgm_cue` lorsque la piste recommandée change ;
+    `GET /nodes/{id}` renvoie `bgm` (Quick-Load) ; module `module_f_bgm`.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Module coupé (ou mode pur) : aucune résolution, aucun `bgm_cue`, flux SSE inchangé.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - Tests pytest : `test_sidecar_emits_bgm_cue_on_scene_change`, `test_bgm_respects_module_toggle_and_pure_mode`.
+
+#### BGM-03 — Lecteur WebAudio Crossfade & Auto-Ducking
+
+- **Jalon & Version cible** : M7 (v1.2.0-bgm) | **Dépendances amont** : BGM-02, MM-02, THEME-02.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `frontend/src/utils/bgmPlayer.ts`, `frontend/src/components/feed/BgmBar.tsx`,
+    `frontend/src/store/sessionStore.ts`.
+  - Double canal WebAudio, crossfade 2,5 s, boucle sans coupure ; ducking à 35 % (300 ms) pendant le TTS, retour à
+    100 % (600 ms) ; barre compacte : lecture / pause, titre, volume, bascule du ducking.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Autoplay refusé : piste en attente, démarrage au premier geste, aucune exception non capturée.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - Tests Vitest : `test_bgm_player_crossfades_on_cue_change`, `test_bgm_auto_ducking_lowers_volume_during_tts`.
+
+#### BGM-04 — Forge Musicale ComfyUI dans Pause & Forge & Export Campagne
+
+- **Jalon & Version cible** : M7 (v1.2.0-bgm) | **Dépendances amont** : MM-04, MVP-02, BGM-01.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `backend/multimodal/comfy_bridge.py`, `backend/api/assets.py`, `backend/orchestrator/campaign.py`,
+    `frontend/src/components/stage/ForgeModal.tsx`.
+  - Cible `bgm` du Pause & Forge (LLM arrêté, VRAM < 2,0 Gio) : modèle audio détecté via `/object_info`, graphe
+    ACE-Step, boucle rendue continue, OGG Vorbis CPU, index de session mis à jour ; `bgm/` dans l'archive de campagne.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Aucun modèle audio : refus 422 `AUDIO_MODEL_UNAVAILABLE` si la musique est la seule cible, étape ignorée sinon.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - Tests : `test_forge_bgm_workflow_and_fallback_when_no_audio_model`, `test_campaign_export_reimport_includes_bgm_assets`.
+
+#### BGM-05 — Validation E2E Playwright & Captures
+
+- **Jalon & Version cible** : M7 (v1.2.0-bgm) | **Dépendances amont** : BGM-03, BGM-04, THEME-04.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `frontend/e2e/bgm.spec.ts`.
+  - Parcours navigateur : `bgm_cue` au changement de scène, barre BGM en `classic` et `jrpg-vn`, forge d'une piste
+    via la modale Forge, 0 erreur console.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - `e2e/bgm.spec.ts` vert ; suites Playwright existantes vertes ; captures dans `tech_specs/v1.2.0-bgm_ui_audit/`.
+
+### 9.9 Jalon M8 — Post-MVP & Extensions Immersives (Backlog Futur v1.3+)
 
 #### EXT-01 — Moteur SFX Réactif (Bruitages Environnementaux)
 
-- **Jalon & Version cible** : M7 (v1.2+) | **Dépendances amont** : MM-01, MM-02.
+- **Jalon & Version cible** : M8 (v1.3+) | **Dépendances amont** : MM-01, MM-02.
 - **Spécification Technique & Fichiers Cibles** :
   - Fichiers : `backend/multimodal/sfx_engine.py`, `frontend/src/utils/audioMixer.ts`.
   - Extension du parseur pour prendre en charge les événements JSONL streamables contraints par la grammaire GBNF :
@@ -1378,7 +1555,7 @@ Architecture et contrats : § 5.4.
 
 #### EXT-02 — Forgeur d'Entités Multi-Agents Interne
 
-- **Jalon & Version cible** : M7 (v1.2+) | **Dépendances amont** : MOD-A1, MOD-D1.
+- **Jalon & Version cible** : M8 (v1.3+) | **Dépendances amont** : MOD-A1, MOD-D1.
 - **Spécification Technique & Fichiers Cibles** :
   - Fichiers : `backend/modules/entity_forge.py`.
   - Génération automatisée locale d'entités complexes en 3 passes : (1) Archétypes de base, (2) Contradictions

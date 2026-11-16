@@ -13,6 +13,7 @@ import {
 } from "../themes/registry";
 import type {
   AudioSegment,
+  BgmCue,
   DagNode,
   JsonObject,
   MetaPin,
@@ -109,6 +110,8 @@ export interface SessionState {
   updateModules(patch: Record<string, ModuleControlPatch>, reset?: boolean): Promise<void>;
   resetBreakers(): Promise<void>;
   /** Thème (`data-theme`) et polarité (`data-mode`) — axes orthogonaux, persistés dans localStorage (THEME-01). */
+  /** Piste d'ambiance du nœud actif (M7) — pilotée par `bgm_cue` et par la navigation (Quick-Load). */
+  bgm: BgmCue | null;
   theme: string;
   colorMode: ColorMode;
   themes: ThemeDefinition[]; // thèmes enregistrés (intégrés + externes)
@@ -137,6 +140,7 @@ const initialData = {
   assetsVersion: 0,
   modules: null,
   modulesError: null,
+  bgm: null,
   theme: DEFAULT_THEME,
   colorMode: DEFAULT_MODE,
   themes: listThemes(),
@@ -218,7 +222,10 @@ export function createSessionStore(api: Api = defaultApi) {
         const freshTree = tree?.map((n) =>
           n.node_id === nodeId ? { ...n, sidecar_status: status, actions_locked: status === "pending" } : n);
         // Mise à jour atomique : DAG, fil et X-Ray basculent dans le même rendu.
+        // Musique : celle du nœud ; tant que le Sidecar calcule l'état, la piste en cours continue.
+        const keepMusic = status === "pending" && !detail.bgm;
         set({ activeNodeId: nodeId, lineage: freshLineage, children, detail, loading: false,
+              ...(keepMusic ? {} : { bgm: detail.bgm ?? null }),
               ...(freshTree ? { tree: freshTree } : {}) });
         clearPendingTimer();
         if (detail.node.sidecar_status === "pending") {
@@ -244,11 +251,25 @@ export function createSessionStore(api: Api = defaultApi) {
         if (live) set({ live: { ...live, ...patch } });
       };
       let committed: string | null = null;
+      let finalized: Promise<void> | null = null;
+      // Le tour est terminé dès `turn_committed` : le flux peut rester ouvert pour `bgm_cue` (Sidecar), sans
+      // bloquer la saisie ni la lecture TTS.
+      const finalize = async (nodeId: string) => {
+        const released = get().live?.tts === "released";
+        await get().selectNode(nodeId, { refreshTree: true });
+        set({ live: null });
+        if (released && get().autoNarrate && moduleEnabled(get(), "module_f_tts")) void get().playNodeAudio(nodeId);
+      };
       try {
         const payload = sublimated
           ? { parent_node_id: parentNodeId, user_input: userInput, user_sublimated_text: sublimated }
           : { parent_node_id: parentNodeId, user_input: userInput };
         await api.executeTurn(payload, (event) => {
+          if (event.event === "bgm_cue") {
+            const target = String(event.data.node_id ?? committed);
+            if (target === committed || target === get().activeNodeId) set({ bgm: event.data as unknown as BgmCue });
+            return;
+          }
           const live = get().live;
           if (!live) return;
           switch (event.event) {
@@ -276,6 +297,7 @@ export function createSessionStore(api: Api = defaultApi) {
               break;
             case "turn_committed":
               committed = String((event.data.node as JsonObject).node_id);
+              finalized = finalize(committed);
               break;
             case "error":
               update({ error: String(event.data.message ?? event.data.code), criticPending: false });
@@ -285,13 +307,8 @@ export function createSessionStore(api: Api = defaultApi) {
       } catch (error) {
         update({ error: describe(error), criticPending: false });
       }
-      if (committed) {
-        // TTS strictement conditionné au verdict du Critic : seulement si tts_release a été reçu.
-        const released = get().live?.tts === "released";
-        await get().selectNode(committed, { refreshTree: true });
-        set({ live: null });
-        if (released && get().autoNarrate && moduleEnabled(get(), "module_f_tts")) void get().playNodeAudio(committed);
-      }
+      // TTS strictement conditionné au verdict du Critic : seulement si tts_release a été reçu (cf. finalize).
+      if (finalized) await finalized;
     },
 
     async forkNode(nodeId, branchLabel) {

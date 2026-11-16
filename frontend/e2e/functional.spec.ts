@@ -147,11 +147,11 @@ test("Test 3 — Panneau Modules : mode pur à chaud, tour sans Sidecar, réacti
 
   await page.getByRole("tab", { name: "Modules" }).click();
   const panel = page.getByTestId("module-control-panel");
-  await expect(panel).toContainText("6/6 modules optionnels actifs");
+  await expect(panel).toContainText("7/7 modules optionnels actifs");
   await panel.getByRole("button", { name: "Tout couper (mode pur)" }).click();
   await expect(panel.getByTestId("pure-mode")).toHaveText("Mode pur — Narrateur seul");
   for (const id of ["module_b_sublimator", "module_c_pacing", "module_d_critic", "module_e_world_updater",
-    "module_f_tts", "module_f_visuals"]) {
+    "module_f_tts", "module_f_visuals", "module_f_bgm"]) {
     await expect(panel.getByTestId(`module-${id}`)).toHaveAttribute("data-enabled", "false");
   }
   await expect(panel.getByTestId("module-module_c_narrator")).toHaveAttribute("data-enabled", "true");
@@ -176,7 +176,7 @@ test("Test 3 — Panneau Modules : mode pur à chaud, tour sans Sidecar, réacti
 
   // Réactivation à chaud : Stage, lecteur et Sublimateur reviennent.
   await panel.getByRole("button", { name: "Réinitialiser" }).click();
-  await expect(panel).toContainText("6/6 modules optionnels actifs");
+  await expect(panel).toContainText("7/7 modules optionnels actifs");
   await expect(page.getByTestId("vn-stage")).toBeVisible();
   await expect(page.getByTestId("audio-player")).toBeVisible();
   await expect(page.getByRole("button", { name: "✨ Sublimer" })).toBeVisible();

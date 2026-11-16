@@ -40,6 +40,9 @@ class PacingMetrics:
     recent_magnitudes: list[int] = field(default_factory=list)
     stagnation_score: float = 0.0
     stagnating: bool = False
+    # Intensité dramatique (0 → 1) : ampleur des changements d'état récents, le dernier tour pesant davantage.
+    # Pilote le palier musical du moteur BGM (M7 : calm < 0,35 ≤ tense < 0,70 ≤ climax).
+    tension_score: float = 0.0
 
     def as_directives(self) -> list[str]:
         return [
@@ -68,7 +71,8 @@ class PacingController:
         immobility = min(turns / self._stagnation_turns, 1.0)
         calm = 1.0 - min((sum(magnitudes) / len(magnitudes)) / 3.0, 1.0)
         score = round(0.6 * immobility + 0.4 * calm, 3)
-        return PacingMetrics(turns, magnitudes, score, score >= STAGNATION_THRESHOLD)
+        tension = round(min(1.0, 0.6 * (1.0 - calm) + 0.4 * min(magnitude / 4.0, 1.0)), 3)
+        return PacingMetrics(turns, magnitudes, score, score >= STAGNATION_THRESHOLD, tension)
 
     async def plan(self, prefix: PromptPrefix, turn_input: str | None, candidate: str,
                    metrics: PacingMetrics) -> dict[str, Any]:

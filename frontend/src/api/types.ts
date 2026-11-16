@@ -82,6 +82,23 @@ export interface NodeState {
 export interface NodeDetail {
   node: DagNode;
   state: NodeState | null;
+  /** Musique d'ambiance du nœud (M7) : résolution persistée ou calculée à la volée ; null = silence. */
+  bgm?: BgmCue | null;
+}
+
+/** Piste BGM recommandée (événement SSE `bgm_cue`, `GET /nodes/{id}.bgm`). */
+export interface BgmCue {
+  track_id: string;
+  title: string;
+  url: string;
+  loop?: boolean;
+  fade_ms?: number;
+  tension_score?: number | null;
+  match_score?: number | null;
+  reason?: string | null;
+  tier?: string;
+  scope?: string;
+  node_id?: string;
 }
 
 export interface SessionBootstrap {
@@ -92,6 +109,7 @@ export interface SessionBootstrap {
 
 export type TurnEventName =
   | "turn_started"
+  | "bgm_cue"
   | "stage_cue"
   | "text_chunk"
   | "sfx_cue"
@@ -233,6 +251,8 @@ export interface ForgeRequest {
   session_id: string;
   characters: ForgeCharacterRequest[];
   decors: { cue: string; prompt?: string }[];
+  /** Boucle musicale (M7, ComfyUI ACE-Step) ; omise si non demandée. */
+  bgm?: { cue: string; prompt_tags: string; duration_s?: number; tension_range?: [number, number] };
 }
 
 export interface ForgeStep {
@@ -256,6 +276,8 @@ export interface ForgeStatus {
   llama: { pid: number | null; owned: boolean; relaunchable: boolean };
   running: boolean;
   expressions: string[];
+  /** Modèle audio ComfyUI détecté (ACE-Step / Stable Audio) ; null = forge musicale indisponible. */
+  audio_checkpoint?: string | null;
 }
 
 /** Panneau de contrôle modulaire (MVP-01, GET/PATCH /config/modules). */

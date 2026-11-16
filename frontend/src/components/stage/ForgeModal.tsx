@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { Entity, ForgeJob, ForgeStatus } from "../../api/types";
-import { useSession } from "../../store/sessionStore";
+import { moduleEnabled, useSession } from "../../store/sessionStore";
 import { EXPRESSIONS, type StageCharacter } from "../../utils/stage";
 
 const POLL_MS = 1000;
@@ -13,9 +13,16 @@ const STEP_LABELS: Record<string, string> = {
   relaunch_llm: "Relance de llama-server",
 };
 
+const TENSION_PRESETS: Record<string, [number, number]> = {
+  calm: [0.0, 0.45],
+  tense: [0.35, 0.75],
+  climax: [0.65, 1.0],
+};
+
 function stepLabel(name: string): string {
   if (name.startsWith("character:")) return `Sprites — ${name.slice(10)}`;
   if (name.startsWith("decor:")) return `Décor — ${name.slice(6)}`;
+  if (name.startsWith("bgm:")) return `Musique — ${name.slice(4)}`;
   return STEP_LABELS[name] ?? name;
 }
 
@@ -67,6 +74,8 @@ export function ForgeModal({ sessionId, entities, cast, sceneCue, onClose }: For
   );
   const [expressions, setExpressions] = useState<string[]>([...EXPRESSIONS]);
   const [decor, setDecor] = useState({ checked: Boolean(sceneCue), cue: sceneCue ?? "", prompt: "" });
+  const [music, setMusic] = useState({ checked: false, cue: sceneCue ?? "", tags: "", duration: 30, tension: "calm" });
+  const bgmEnabled = useSession((s) => moduleEnabled(s, "module_f_bgm"));
   const [status, setStatus] = useState<ForgeStatus | null>(null);
   const [job, setJob] = useState<ForgeJob | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +99,8 @@ export function ForgeModal({ sessionId, entities, cast, sceneCue, onClose }: For
 
   const characters = active.filter((e) => rows[e.id]?.checked);
   const missingAppearance = characters.filter((e) => !rows[e.id].appearance.trim());
-  const canSubmit = !submitting && !job && (characters.length > 0 || (decor.checked && decor.cue.trim()))
+  const wantsMusic = bgmEnabled && music.checked && Boolean(music.cue.trim()) && Boolean(music.tags.trim());
+  const canSubmit = !submitting && !job && (characters.length > 0 || (decor.checked && decor.cue.trim()) || wantsMusic)
     && missingAppearance.length === 0 && status?.comfyui.available !== false;
 
   const submit = async () => {
@@ -108,6 +118,8 @@ export function ForgeModal({ sessionId, entities, cast, sceneCue, onClose }: For
         decors: decor.checked && decor.cue.trim()
           ? [{ cue: decor.cue.trim(), ...(decor.prompt.trim() ? { prompt: decor.prompt.trim() } : {}) }]
           : [],
+        ...(wantsMusic ? { bgm: { cue: music.cue.trim(), prompt_tags: music.tags.trim(), duration_s: music.duration,
+                                  tension_range: TENSION_PRESETS[music.tension] } } : {}),
       }));
     } catch (e) {
       setError(errorMessage(e));
@@ -195,6 +207,50 @@ export function ForgeModal({ sessionId, entities, cast, sceneCue, onClose }: For
                   </>
                 )}
               </fieldset>
+
+              {bgmEnabled && (
+                <fieldset data-testid="forge-bgm" className="space-y-1">
+                  <legend className="text-xs font-semibold uppercase tracking-wide text-muted">Musique d'ambiance (BGM)</legend>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={music.checked} disabled={status?.audio_checkpoint === null}
+                           onChange={(ev) => setMusic({ ...music, checked: ev.target.checked })} />
+                    Forger une boucle musicale pour la scène
+                  </label>
+                  {status?.audio_checkpoint === null && (
+                    <p className="text-xs text-muted">Aucun modèle audio ComfyUI (ACE-Step / Stable Audio) : forge musicale indisponible.</p>
+                  )}
+                  {status?.audio_checkpoint && <p className="text-xs text-muted">Modèle : {status.audio_checkpoint}</p>}
+                  {music.checked && (
+                    <>
+                      <input aria-label="Scène de la musique" className={input} value={music.cue}
+                             onChange={(ev) => setMusic({ ...music, cue: ev.target.value })} placeholder="Scène (scene.cue)" />
+                      <input aria-label="Style musical" className={input} value={music.tags}
+                             onChange={(ev) => setMusic({ ...music, tags: ev.target.value })}
+                             placeholder="Tags musicaux (anglais), ex. melancholic piano, soft rain, nocturnal" />
+                      <div className="flex gap-2 text-xs">
+                        <label className="flex items-center gap-1">
+                          Durée
+                          <select aria-label="Durée de la boucle" value={music.duration}
+                                  onChange={(ev) => setMusic({ ...music, duration: Number(ev.target.value) })}
+                                  className="rounded border border-line bg-canvas px-1">
+                            {[15, 30, 45, 60].map((d) => <option key={d} value={d}>{d} s</option>)}
+                          </select>
+                        </label>
+                        <label className="flex items-center gap-1">
+                          Tension
+                          <select aria-label="Tension de la musique" value={music.tension}
+                                  onChange={(ev) => setMusic({ ...music, tension: ev.target.value })}
+                                  className="rounded border border-line bg-canvas px-1">
+                            <option value="calm">calme</option>
+                            <option value="tense">tendue</option>
+                            <option value="climax">paroxysme</option>
+                          </select>
+                        </label>
+                      </div>
+                    </>
+                  )}
+                </fieldset>
+              )}
             </>
           )}
 
