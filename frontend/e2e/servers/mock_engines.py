@@ -13,6 +13,7 @@ import asyncio
 import itertools
 import json
 import os
+import re
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -71,10 +72,17 @@ async def completion(request: Request):
         return json_reply("Je pousse la porte de la boutique, le regard posé sur le comptoir.")
     if role == "WORLD_UPDATER":
         turn = next(counter)
+        # M8 : souvenir épisodique tiré de la saisie du joueur, avec témoins et projections colorées.
+        # Importance 0,68 : projections conservées (≥ 0,65) sans évolution d'arbitrage (< 0,70) — scénario stable.
+        spoken = re.search(r"Input joueur : (.*?)\n\nBrouillon candidat", body.get("prompt", ""), re.S)
+        said = spoken.group(1).strip() if spoken and spoken.group(1).strip() != "(initiative PNJ)" else None
         return json_reply({
             "state_merge_patch": {"chronique": {"tours": turn, "meteo": "pluie" if turn % 2 else "brume"}},
             "agenda_deltas": [], "scene_changed": True, "new_scene_cue": SCENE,
-            "episodic_summary": None, "importance": 0.2,
+            "episodic_summary": f"[[Julien]] entend le joueur : {said}" if said else None, "importance": 0.68,
+            "witnesses": ["Julien", "Mara"],
+            "perspective_notes": {"Julien": f"Il y voit une menace pour son commerce : {said}",
+                                  "Mara": f"Elle y voit une occasion : {said}"} if said else {},
         })
     lines = [json.dumps(line, ensure_ascii=False) + "\n" for line in NARRATOR_LINES]
     if not body.get("stream"):

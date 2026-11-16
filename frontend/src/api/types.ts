@@ -51,6 +51,7 @@ export interface DagNode {
   assistant_output: string;
   xray_metadata: XRayMetadata;
   created_at: string;
+  rag_trace?: Partial<RagTrace>; // M8 : `nodes.rag_trace_json` (vide hors `GET /nodes/{id}`)
 }
 
 export interface WorldState extends JsonObject {
@@ -84,6 +85,52 @@ export interface NodeDetail {
   state: NodeState | null;
   /** Musique d'ambiance du nœud (M7) : résolution persistée ou calculée à la volée ; null = silence. */
   bgm?: BgmCue | null;
+  /** Mémoire épistémique du nœud (M8) : trace RAG du tour, témoins indexés, consolidation de lignée. */
+  memory?: MemoryView | null;
+}
+
+/** Souvenir injecté au Bloc 3 pour ce tour (trace `nodes.rag_trace_json`, M8 COG-02). */
+export interface RagMemory {
+  node_id: string;
+  memory_id: string;
+  hop: 0 | 1;
+  score: number | null;
+  cosine: number | null;
+  lexical: number | null;
+  importance: number;
+  summary: string;
+  wikilinks: string[];
+  witnesses: string[];
+  perspectives: Record<string, string>; // projections colorées des seuls témoins présents
+  cooldown: boolean;
+  via: string | null; // wikilink du rebond Hop 1
+}
+
+export interface RagTrace {
+  injected_node_ids: string[];
+  hop0_ids: string[];
+  hop1_ids: string[];
+  evicted_bloc4_count: number;
+  cooldown_penalized_ids: string[];
+  defragmented_skipped_count: number;
+  unwitnessed_count?: number;
+  rejected_count?: number;
+  active_witnesses?: string[];
+  memories?: RagMemory[];
+}
+
+export interface DefragEntry {
+  node_id: string;
+  memory_id: string;
+  cosine: number;
+  witnesses?: string[];
+}
+
+export interface MemoryView {
+  rag_trace: Partial<RagTrace>;
+  indexed: { status?: string; memory_id?: string; importance?: number; reason?: string; message?: string } | null;
+  epistemic: { witnesses: string[]; perspectives: Record<string, string> } | null;
+  consolidation: { status: string; compared?: number; merged?: DefragEntry[]; arbitrage?: DefragEntry[] } | null;
 }
 
 /** Piste BGM recommandée (événement SSE `bgm_cue`, `GET /nodes/{id}.bgm`). */

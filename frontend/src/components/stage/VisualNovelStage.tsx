@@ -110,7 +110,7 @@ export function StagePanel() {
   }, [cue]);
   useEffect(() => setLastCue(null), [sessionId]);
 
-  const cast = useMemo(() => castFromLineage(lineage, liveEvents), [lineage, liveEvents]);
+  const cast = useMemo(() => castFromLineage(lineage, liveEvents, entities), [lineage, liveEvents, entities]);
   const currentCue = cue ?? lastCue;
   const background = currentCue ? { cue: currentCue, url: decorFor(decors, currentCue) } : null;
 

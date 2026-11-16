@@ -2,13 +2,14 @@ import { useMemo, useState } from "react";
 import { useSession } from "../../store/sessionStore";
 import { nodeLabel } from "../../utils/nodes";
 import { BranchDiffModal } from "./BranchDiffModal";
+import { EpistemicMemoryPanel } from "./EpistemicMemoryPanel";
 import { MetaPinsPanel } from "./MetaPinsPanel";
 import { ModuleControlPanel } from "./ModuleControlPanel";
 import { PromptViewer } from "./PromptViewer";
 import { SidecarSummary } from "./SidecarSummary";
 import { StateEditor } from "./StateEditor";
 
-type Tab = "prompt" | "state" | "pins" | "modules";
+type Tab = "prompt" | "state" | "memory" | "pins" | "modules";
 
 export function XRayPanel() {
   const detail = useSession((s) => s.detail);
@@ -29,7 +30,7 @@ export function XRayPanel() {
       role="tab"
       aria-selected={tab === id}
       onClick={() => setTab(id)}
-      className={`px-3 py-2 text-sm ${tab === id ? "border-b-2 border-accent font-medium" : "text-muted"}`}
+      className={`whitespace-nowrap px-2 py-2 text-sm ${tab === id ? "border-b-2 border-accent font-medium" : "text-muted"}`}
     >
       {label}
     </button>
@@ -55,6 +56,7 @@ export function XRayPanel() {
         <div role="tablist" className="mt-2 flex">
           {tabButton("prompt", "Prompt")}
           {tabButton("state", "World State")}
+          {tabButton("memory", "Mémoire")}
           {tabButton("pins", `Méta-Pins (${pinCount})`)}
           {tabButton("modules", "Modules")}
         </div>
@@ -66,6 +68,8 @@ export function XRayPanel() {
           <MetaPinsPanel />
         ) : !node ? null : tab === "prompt" ? (
           <PromptViewer prompt={node.xray_metadata.prompt} />
+        ) : tab === "memory" ? (
+          <EpistemicMemoryPanel node={node} state={detail.state} memory={detail.memory} />
         ) : (
           <>
             <SidecarSummary node={node} state={detail.state} />

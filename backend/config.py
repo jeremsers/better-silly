@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     generation_reserve_tokens: int = Field(default=1_024, gt=0)  # sortie du Narrateur
     tail_reserve_tokens: int = Field(default=1_536, gt=0)  # Blocs 5-7, candidate_output compris
     history_max_turns: int = Field(default=24, gt=0)
-    rag_top_k: int = Field(default=5, ge=0)
+    rag_top_k: int = Field(default=3, ge=0)  # M8 : Bloc 3 plafonné à 3 souvenirs (Hop 0 + Hop 1)
     critic_max_retries: int = Field(default=2, ge=0)
     sidecar_timeout_s: float = Field(default=120.0, gt=0.0)
     # TTS local CPU (MM-02) — Kokoro-82M ONNX

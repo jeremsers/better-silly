@@ -1,9 +1,11 @@
 # World Updater (MOD-E1) — contrat 3 (§7.4) étendu, JSON Merge Patch RFC 7396.
 # {"state_merge_patch": {…}, "agenda_deltas": [{"agenda_id": str, "progress_delta": number}],
-#  "scene_changed": bool, "new_scene_cue": str|null, "episodic_summary": str|null, "importance": number}
+#  "scene_changed": bool, "new_scene_cue": str|null, "episodic_summary": str|null, "importance": number,
+#  "witnesses": [str], "perspective_notes": {nom: str}}                      (M8 : témoins & projections)
 #
 # Invariant : `patch-value` n'admet AUCUN tableau — les collections mutables sont des dictionnaires
 # clé-valeur ; `null` supprime une clé (RFC 7396). Chaînes bornées : le patch tient dans le budget de tokens.
+# `witnesses` est une liste de noms (métadonnée mémorielle, hors état du monde) : elle n'entre jamais dans le patch.
 # (Parseur GBNF de llama.cpp : une règle sur plusieurs lignes doit être entre parenthèses.)
 
 root          ::= ( "{" ws "\"state_merge_patch\"" ws ":" ws patch-object ws
@@ -11,7 +13,9 @@ root          ::= ( "{" ws "\"state_merge_patch\"" ws ":" ws patch-object ws
                   "," ws "\"scene_changed\"" ws ":" ws boolean ws
                   "," ws "\"new_scene_cue\"" ws ":" ws ( cue | "null" ) ws
                   "," ws "\"episodic_summary\"" ws ":" ws ( summary | "null" ) ws
-                  "," ws "\"importance\"" ws ":" ws unit ws "}" )
+                  "," ws "\"importance\"" ws ":" ws unit ws
+                  "," ws "\"witnesses\"" ws ":" ws witnesses ws
+                  "," ws "\"perspective_notes\"" ws ":" ws perspectives ws "}" )
 
 patch-object  ::= "{" ws ( patch-member ( ws "," ws patch-member ){0,15} )? ws "}"
 patch-member  ::= key ws ":" ws patch-value
@@ -20,13 +24,19 @@ patch-value   ::= patch-object | value-string | number | boolean | "null"
 deltas        ::= "[" ws ( delta ( ws "," ws delta ){0,5} )? ws "]"
 delta         ::= "{" ws "\"agenda_id\"" ws ":" ws key ws "," ws "\"progress_delta\"" ws ":" ws number ws "}"
 
+witnesses     ::= "[" ws ( name ( ws "," ws name ){0,7} )? ws "]"
+perspectives  ::= "{" ws ( perspective ( ws "," ws perspective ){0,4} )? ws "}"
+perspective   ::= name ws ":" ws note
+name          ::= "\"" char{1,48} "\""
+note          ::= "\"" char{1,200} "\""
+
 boolean       ::= "true" | "false"
 unit          ::= "0" ( "." [0-9] [0-9]? )? | "1" ( ".0" "0"? )?
 number        ::= "-"? ( "0" | [1-9] [0-9]{0,6} ) ( "." [0-9] [0-9]? [0-9]? )?
 key           ::= "\"" char{1,64} "\""
 value-string  ::= "\"" char{0,160} "\""
 cue           ::= "\"" char{1,48} "\""  # libellé de décor court (MM-03 : clé de l'index des décors)
-summary       ::= "\"" char{1,300} "\""
+summary       ::= "\"" char{1,400} "\""  # wikilinks [[…]] compris
 char          ::= [^"\\\x7F\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" hex hex hex hex )
 hex           ::= [0-9a-fA-F]
 ws            ::= [ \t\n]?

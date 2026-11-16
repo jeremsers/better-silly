@@ -68,8 +68,8 @@ class FakeMemory:
     def __init__(self) -> None:
         self.added: list[tuple] = []
 
-    def add_memory(self, session_id: str, node_id: str, text: str, importance: float) -> str:
-        self.added.append((session_id, node_id, text, importance))
+    def add_memory(self, session_id: str, node_id: str, text: str, importance: float, **metadata) -> str:
+        self.added.append((session_id, node_id, text, importance))  # M8 : témoins / projections en mots-clés
         return f"mem-{len(self.added)}"
 
     def search_memories(self, session_id, ancestor_ids, query, top_k=5):

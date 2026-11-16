@@ -205,7 +205,8 @@ test("Test 4 — Export .zip réel et réimport de la campagne via CampaignManag
   await dialog.getByRole("button", { name: "Importer" }).click();
   const summary = dialog.getByTestId("campaign-imported");
   await expect(summary).toContainText(`Session « ${campaign.title} (import 2) » importée et ouverte.`);
-  await expect(summary).toContainText("3 nœuds · 2 entités · 0 méta-pins · 0 souvenirs · 6 assets");
+  // M8 : le faux World Updater indexe un souvenir par tour (témoins, projections) : 2 souvenirs exportés.
+  await expect(summary).toContainText("3 nœuds · 2 entités · 0 méta-pins · 2 souvenirs · 6 assets");
   await screenshot(page, "04_campaign_manager.png");
   await dialog.getByRole("button", { name: "Fermer" }).click();
 

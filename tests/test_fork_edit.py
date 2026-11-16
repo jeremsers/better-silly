@@ -132,7 +132,7 @@ def test_fork_creates_labeled_branch_anchor(client: TestClient) -> None:
         "node_id": None, "session_id": ids["session"], "parent_id": ids["t1"], "node_type": "state_override",
         "sidecar_status": "committed", "branch_label": "Test_Trahison", "user_raw_input": None,
         "user_sublimated_text": None, "assistant_output": "", "xray_metadata": {"fork": {"source_node_id": ids["t1"]}},
-        "created_at": None,
+        "created_at": None, "rag_trace": {},  # M8 : trace RAG (vide pour un ancrage de fork)
     }
     assert state["world_state"] == _snapshot(client, ids["t1"])["state"]["world_state"]  # Quick-Load de l'état exact
     # Le fork depuis la racine est permis (ce n'est pas un frère de la racine).

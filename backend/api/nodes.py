@@ -32,7 +32,15 @@ def get_node(node_id: str, request: Request) -> dict:
     state: NodeState | None = db.get_node_state(node_id)
     # M7 : la musique du nœud suit la navigation (Quick-Load) — persistée, sinon résolue à la volée.
     return {"node": node.model_dump(mode="json"), "state": state.model_dump(mode="json") if state else None,
-            "bgm": node_bgm(request, node_id)}
+            "bgm": node_bgm(request, node_id), "memory": _memory_view(node, state)}
+
+
+def _memory_view(node: Node, state: NodeState | None) -> dict[str, Any]:
+    """Télémétrie épistémique du nœud pour l'X-Ray (M8) : trace RAG du tour, témoins indexés, consolidation."""
+    metadata = state.sidecar_metadata if state else {}
+    indexed = metadata.get("memory") or {}
+    return {"rag_trace": node.rag_trace, "indexed": {k: v for k, v in indexed.items() if k != "defrag"} or None,
+            "epistemic": metadata.get("epistemic"), "consolidation": indexed.get("defrag")}
 
 
 def _stage_projection(node: Node) -> Node:
@@ -43,7 +51,7 @@ def _stage_projection(node: Node) -> Node:
     """
     events = node.xray_metadata.get("events") or []
     cues = [e for e in events if isinstance(e, dict) and e.get("event") == "stage_cue"]
-    return node.model_copy(update={"xray_metadata": {"events": cues} if cues else {}})
+    return node.model_copy(update={"xray_metadata": {"events": cues} if cues else {}, "rag_trace": {}})
 
 
 @router.get("/nodes/{node_id}/lineage", response_model=list[Node])
@@ -54,7 +62,7 @@ def get_lineage(node_id: str, request: Request) -> list[Node]:
 
 @router.get("/nodes/{node_id}/children", response_model=list[Node])
 def get_children(node_id: str, request: Request) -> list[Node]:
-    return [n.model_copy(update={"xray_metadata": {}}) for n in _db(request).get_children(node_id)]
+    return [n.model_copy(update={"xray_metadata": {}, "rag_trace": {}}) for n in _db(request).get_children(node_id)]
 
 
 class StateOverrideRequest(BaseModel):

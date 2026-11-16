@@ -276,7 +276,8 @@ class TurnPipeline:
                 "fix_directive": audit.verdict.fix_directive, "notice": "Correction de cohérence appliquée",
             })
 
-        yield SseEvent("_persist", {"attempts": attempts, "node_type": node_type, "critic_enabled": critic_enabled})
+        yield SseEvent("_persist", {"attempts": attempts, "node_type": node_type, "critic_enabled": critic_enabled,
+                                    "rag_trace": prefix.rag_trace})
 
     async def multi_roll(self, request: MultiRollRequest) -> dict[str, Any]:
         """M générations parallèles depuis le même état source (DAG-03).
@@ -322,7 +323,8 @@ class TurnPipeline:
                 node = self.persist_narrative_node(
                     NodeCreate(session_id=parent.session_id, parent_id=request.parent_node_id, node_type=node_type,
                                branch_label=request.branch_label, user_raw_input=request.user_input,
-                               assistant_output=roll.text, xray_metadata=xray),
+                               assistant_output=roll.text, xray_metadata=xray,
+                               rag_trace=prefix.rag_trace),  # préfixe commun : même trace pour chaque roll
                     parent_state,
                 )
                 nodes.append({
@@ -387,6 +389,7 @@ class TurnPipeline:
                 session_id=session_id, parent_id=request.parent_node_id, node_type=outcome["node_type"],
                 branch_label=request.branch_label, user_raw_input=request.user_input,
                 user_sublimated_text=request.user_sublimated_text, assistant_output=final.text, xray_metadata=xray,
+                rag_trace=outcome.get("rag_trace") or {},  # M8 : trace du Bloc 3 utilisé pour ce tour
             ),
             parent_state,
         )

@@ -6,7 +6,7 @@ chaque partie sous forme de **graphe de branches** : on revient en arrière, on 
 possibles sans rien perdre. Une couche multimédia locale s'ajoute au récit : voix de synthèse, scène Visual Novel avec
 sprites et décors générés, musique d'ambiance adaptative.
 
-Version actuelle : **v1.2.0-bgm**. La spécification de référence est dans
+Version actuelle : **v1.3.0-cognition**. La spécification de référence est dans
 [tech_specs/specs_v1.6.1.md](tech_specs/specs_v1.6.1.md).
 
 ---
@@ -15,6 +15,7 @@ Version actuelle : **v1.2.0-bgm**. La spécification de référence est dans
 
 1. [Installation](#1-installation)
    - [Prérequis](#11-prérequis)
+   - [Installation automatique](#installation-automatique-recommandée)
    - [Backend Python](#12-backend-python)
    - [Modèles à télécharger](#13-modèles-à-télécharger)
    - [llama-server](#14-llama-server-moteur-de-texte)
@@ -26,11 +27,12 @@ Version actuelle : **v1.2.0-bgm**. La spécification de référence est dans
 2. [Fonctionnement](#2-fonctionnement)
    - [Le récit et son graphe de branches](#21-le-récit-et-son-graphe-de-branches)
    - [L'équipe d'agents](#22-léquipe-dagents)
-   - [Personnages, agendas cachés et Hand-off](#23-personnages-agendas-cachés-et-hand-off)
-   - [L'inspecteur X-Ray](#24-linspecteur-x-ray)
-   - [Voix, scène et forge d'assets](#25-voix-scène-et-forge-dassets)
-   - [Musique d'ambiance adaptative](#26-musique-dambiance-adaptative)
-   - [Interface, modules et campagnes](#27-interface-modules-et-campagnes)
+   - [Mémoire des personnages : qui sait quoi](#23-mémoire-des-personnages--qui-sait-quoi)
+   - [Personnages, agendas cachés et Hand-off](#24-personnages-agendas-cachés-et-hand-off)
+   - [L'inspecteur X-Ray](#25-linspecteur-x-ray)
+   - [Voix, scène et forge d'assets](#26-voix-scène-et-forge-dassets)
+   - [Musique d'ambiance adaptative](#27-musique-dambiance-adaptative)
+   - [Interface, modules et campagnes](#28-interface-modules-et-campagnes)
 3. [Structure du dépôt](#3-structure-du-dépôt)
 
 ---
@@ -46,10 +48,40 @@ Version actuelle : **v1.2.0-bgm**. La spécification de référence est dans
 | RAM | 32 Go recommandés |
 | Python | **3.11+** |
 | Node.js | **20+** (pour le frontend) |
-| Disque | environ 30 Go (LLM ~14 Go, ACE-Step ~7,7 Go, Animagine XL ~6,5 Go, bge-m3 ~2,2 Go, Kokoro ~0,3 Go) |
+| Disque | environ 35 Go (LLM ~13,6 Go, ACE-Step ~7,7 Go, Animagine XL ~6,9 Go, PyTorch ~3 Go, bge-m3 ~2,3 Go, llama.cpp ~0,7 Go, Kokoro ~0,4 Go) |
 
-Les dossiers `models/`, `tools/` et `data/` sont exclus du dépôt (`.gitignore`). Il faut les remplir à la main, comme
-décrit ci-dessous.
+Les dossiers `models/`, `tools/` et `data/` sont exclus du dépôt (`.gitignore`). L'installeur automatique les remplit.
+Vous pouvez aussi les remplir à la main, comme décrit dans les sections 1.2 à 1.7.
+
+### Installation automatique (recommandée)
+
+Après le clonage, double-cliquez sur **`install.bat`**, ou lancez `.\install.ps1` depuis un terminal PowerShell.
+L'installeur :
+
+1. vérifie Python 3.11+, Node.js 20+, git et le GPU (VRAM, version CUDA du pilote) ;
+2. propose chaque composant à tour de rôle : bge-m3, LLM, llama.cpp, Kokoro, ComfyUI, checkpoint image, ACE-Step,
+   Chromium de test. Pour chacun, trois réponses sont possibles :
+   - **[O]** installer la version de référence, téléchargée automatiquement ;
+   - **[P]** un choix personnalisé : chemin local ou URL d'un autre GGUF, d'un autre checkpoint SDXL, d'un
+     `llama-server.exe` existant, d'un ComfyUI déjà installé ailleurs… Pour un LLM personnalisé, il demande aussi le
+     budget de contexte ;
+   - **[N]** ne pas installer : l'application désactive la fonction correspondante ;
+
+   Un composant déjà présent est conservé sans question. Si la VRAM est insuffisante pour le LLM de référence,
+   l'installeur le signale ;
+3. affiche le récapitulatif (tailles, espace disque libre) et **demande validation** ;
+4. installe l'environnement Python, les dépendances, le frontend et les téléchargements, puis écrit `.env`. Les
+   valeurs que vous aviez déjà saisies, comme les clés API, sont conservées.
+
+| Option | Effet |
+| --- | --- |
+| `-Yes` | Accepte tous les choix par défaut, sans question (installation de référence complète, ~35 Go) |
+| `-NoComfy` | Ignore ComfyUI et ses checkpoints : pas de Pause & Forge |
+
+Un téléchargement interrompu reprend là où il s'était arrêté quand on relance le script. Chaque fichier est vérifié à
+l'octet près. Pour un modèle Hugging Face soumis à accord, définissez d'abord `HF_TOKEN`.
+
+Lancez ensuite le jeu avec **`start.bat`** (voir § 1.8).
 
 ### 1.2 Backend Python
 
@@ -176,7 +208,24 @@ npx playwright install chromium   # uniquement pour les tests navigateur
 
 ### 1.8 Lancement
 
-Dans l'ordre :
+**En un clic :** double-cliquez sur **`start.bat`**, ou lancez `.\start.ps1`. Le lanceur :
+
+- démarre ComfyUI, puis le backend, qui lance llama-server ou adopte celui qui tourne déjà, puis le frontend ;
+- attend que chaque service réponde et ouvre le navigateur ;
+- réutilise tout service déjà lancé, repéré à son port occupé ;
+- écrit les journaux dans `data/logs/`.
+
+**Ctrl+C** dans sa fenêtre arrête tout ce qu'il a lancé, llama-server compris. Si un service s'arrête de lui-même, le
+lanceur affiche la fin de son journal et arrête les autres.
+
+| Option | Effet |
+| --- | --- |
+| `-NoComfy` | Sans ComfyUI (pas de Pause & Forge) |
+| `-NoLlama` | Sans llama-server local (usage Cloud) |
+| `-NoBrowser` | N'ouvre pas le navigateur |
+| `-Stop` | Arrête les services d'un lancement précédent, par exemple si la fenêtre a été fermée |
+
+**À la main**, dans l'ordre :
 
 ```bash
 # 1. (optionnel) ComfyUI, pour la forge
@@ -241,7 +290,7 @@ nouvelle branche, si bien qu'aucune version de l'histoire ne se perd.
 ### 2.2 L'équipe d'agents
 
 Derrière le narrateur, plusieurs agents interviennent à chaque tour. Chacun s'active ou se coupe à chaud dans le
-panneau Modules (§ 2.7).
+panneau Modules (§ 2.8).
 
 | Agent | Ce qu'il fait pour le joueur |
 | --- | --- |
@@ -250,9 +299,37 @@ panneau Modules (§ 2.7).
 | **Critic** | Relit chaque réponse avant validation. Il rejette les incohérences (contradiction avec le monde établi), le *godmoding* (le narrateur qui décide à votre place) et les personnages qui trahissent leurs intentions. En cas de rejet, la réponse est régénérée et le brouillon refusé reste consultable. La voix attend toujours son verdict avant de parler. |
 | **Gestionnaire du monde** | Après chaque tour, note ce qui a changé : lieux, objets, relations, blessures, changement de scène. Il travaille en arrière-plan sans bloquer la partie. |
 | **Directeur de Tension** | Mesure le rythme de l'histoire (calme, montée, climax) et glisse au narrateur des consignes pour relancer ou apaiser l'intrigue. Cette tension influence aussi la musique. |
-| **Mémoire** | Retrouve dans les tours passés les extraits pertinents pour la situation présente, comme un PNJ croisé il y a longtemps ou une promesse oubliée. Elle ne cherche **que dans la branche en cours** : un événement d'une branche abandonnée ne « fuit » jamais dans une autre. |
+| **Mémoire** | Retrouve dans les tours passés les extraits pertinents pour la situation présente, comme un PNJ croisé il y a longtemps ou une promesse oubliée. Elle ne cherche **que dans la branche en cours** : un événement d'une branche abandonnée ne « fuit » jamais dans une autre. Détails au § 2.3. |
 
-### 2.3 Personnages, agendas cachés et Hand-off
+### 2.3 Mémoire des personnages : qui sait quoi
+
+La mémoire ne se contente pas de retrouver ce qui ressemble à la situation : elle respecte **ce que chaque personnage a
+réellement vécu**.
+
+- **Témoins.** Chaque souvenir retient les personnages présents au moment des faits. Les présences sont déduites de la
+  scène elle-même (entrées, sorties, répliques), même si le gestionnaire du monde en oublie un. Un PNJ ne « se
+  souvient » que de ce dont il a été témoin. Exemple : Mara vous confie un secret dans la ruelle, en l'absence de
+  Julien. Si vous interrogez ensuite Julien seul dans sa boutique, ce secret ne lui revient jamais. Un événement public
+  reste connu de tous.
+- **Points de vue.** Pour un événement marquant, chaque PNJ présent en garde sa propre lecture, biaisée par ses
+  objectifs. Julien peut y voir une menace pour son commerce là où Mara y voit une occasion. Seuls les personnages en
+  scène font remonter leur point de vue : Julien n'a jamais accès à la lecture intime de Mara.
+- **Pas de bruit.** Un souvenir n'est rappelé que s'il est vraiment pertinent : proche par le sens, et partageant des
+  mots ou des noms avec la situation. Une question anodine (« quelle heure est-il ? ») ne fait remonter aucun souvenir
+  parasite. Les entités et objets clés sont reliés entre eux, si bien qu'un souvenir peut en appeler un autre qui lui
+  est directement lié.
+- **Pas de radotage.** Ce qui vient de se passer figure déjà dans l'historique récent : ce n'est jamais répété sous
+  forme de souvenir. Un souvenir qui vient d'être rappelé se met en sommeil pendant deux tours, sauf si vous le nommez
+  explicitement. Un PNJ ne ressasse donc pas la même rancœur à chaque réplique.
+- **Sommeil profond.** Quand deux souvenirs racontent la même chose, ils fusionnent en un seul, sans perdre de
+  détail. Quand un PNJ change d'avis sur un sujet marquant, sa mémoire garde la trace de cette évolution d'arbitrage :
+  avant, il pensait ceci ; maintenant, il pense cela. Ce ménage ne vaut que pour la branche où il a lieu : en revenant à
+  un point antérieur du graphe, on retrouve les souvenirs d'origine, intacts.
+
+Tout ce travail tourne sur le processeur et ne prend aucune mémoire à la carte graphique. Rien n'est à configurer à la
+création d'un personnage : témoins et points de vue apparaissent d'eux-mêmes en jouant.
+
+### 2.4 Personnages, agendas cachés et Hand-off
 
 **L'éditeur d'entités** sépare trois couches pour chaque personnage :
 
@@ -269,7 +346,7 @@ Le Critic veille à ce que le narrateur ne fasse jamais agir un personnage contr
 un arbre d'intrigues, refondre le lore. Pour celles-ci, un clic exporte un « paquet » de contexte prêt à être collé
 dans un assistant externe plus puissant. La réponse se réimporte ensuite dans le jeu, après validation de son format.
 
-### 2.4 L'inspecteur X-Ray
+### 2.5 L'inspecteur X-Ray
 
 La colonne de droite montre ce que le moteur « pense » :
 
@@ -277,12 +354,16 @@ La colonne de droite montre ce que le moteur « pense » :
   de tokens de chaque bloc ;
 - l'état du monde et les agendas des PNJ au nœud affiché ;
 - les verdicts du Critic et les brouillons rejetés ;
-- la trace des agents (changements apportés au monde, consigne de rythme, musique choisie).
+- la trace des agents (changements apportés au monde, consigne de rythme, musique choisie) ;
+- l'onglet **Mémoire** :
+  - les souvenirs rappelés pour ce tour, avec la raison de leur rappel (sens et mots partagés, ou lien vers une entité),
+    leur score et les points de vue des personnages présents ;
+  - combien de souvenirs ont été écartés parce qu'encore visibles dans l'historique, mis en sommeil ou fusionnés.
 
 L'état peut aussi y être **corrigé à la main** : rendre un objet, soigner un personnage, ajuster une jauge. Ces
 corrections créent un nouveau nœud, comme toute autre modification.
 
-### 2.5 Voix, scène et forge d'assets
+### 2.6 Voix, scène et forge d'assets
 
 - **Voix (TTS).** Chaque réplique est lue avec la voix associée à son personnage, et la narration avec la voix du
   narrateur. La synthèse est locale, sur le processeur, et n'occupe pas la carte graphique. Un lecteur permet de mettre
@@ -300,7 +381,7 @@ corrections créent un nouveau nœud, comme toute autre modification.
   direct. Une partie de 30 secondes de musique se forge en une dizaine de secondes. Avec le redémarrage du LLM, il faut
   compter environ 30 secondes au total.
 
-### 2.6 Musique d'ambiance adaptative
+### 2.7 Musique d'ambiance adaptative
 
 La musique suit l'histoire **sans intervention**.
 
@@ -321,7 +402,7 @@ La musique suit l'histoire **sans intervention**.
   La barre musique affiche le titre en cours et règle un volume indépendant de celui des voix, conservé d'une session à
   l'autre.
 
-### 2.7 Interface, modules et campagnes
+### 2.8 Interface, modules et campagnes
 
 - **Thèmes.** L'interface propose plusieurs thèmes, chacun en mode **clair** ou **sombre** :
   - **Classique**, sobre ;

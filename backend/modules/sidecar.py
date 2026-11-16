@@ -12,11 +12,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from functools import partial
 from typing import Any
 
 from backend.config import ConfigManager
 from backend.database import Database, InvalidStateTransitionError
+from backend.memory.defragmenter import LineageDefragmenter
 from backend.memory.memory_store import MemoryStore
+from backend.memory.witnesses import (
+    PERSPECTIVE_MIN_IMPORTANCE,
+    PUBLIC,
+    normalize_name,
+    normalize_witnesses,
+    turn_witnesses,
+)
+from backend.models.contracts import WorldUpdate
 from backend.models.dag import NodeState, SidecarStatus
 from backend.modules.pacing_controller import PacingController
 from backend.modules.world_updater import (
@@ -151,7 +161,9 @@ class SidecarRunner:
             return self._fail(node_id, exc.to_dict(), extra, start)
 
         applied = apply_world_update(parent_state.world_state, parent_state.npc_agendas, update)
-        memory = await self._index_memory(node.session_id, node_id, update.episodic_summary, update.importance)
+        witnesses, perspectives = self._epistemic_metadata(node, update)
+        memory = await self._index_memory(node.session_id, node_id, update.episodic_summary, update.importance,
+                                          witnesses, perspectives)
         previous = parent_state.sidecar_metadata.get("pacing", {}).get("metrics", {})
         metrics = self.pacing.measure(previous, update.scene_changed, applied.magnitude)
         pacing = await self.pacing.plan(prefix, turn_input, node.assistant_output, metrics)
@@ -171,6 +183,8 @@ class SidecarRunner:
             "overrides_released": applied.overrides_released,
             "agendas": applied.agendas,
             "memory": memory,
+            # M8 (COG-01) : témoins retenus (LLM ∪ Stage) et projections colorées conservées.
+            "epistemic": {"witnesses": witnesses, "perspectives": perspectives},
             "pacing": pacing,
             "duration_ms": _ms(start),
         }
@@ -178,19 +192,49 @@ class SidecarRunner:
         metadata.update(self.resolve_bgm(node.session_id, metadata, parent_state.sidecar_metadata, scene_changed))
         return self._db.commit_node_state(node_id, applied.world_state, applied.npc_agendas, metadata)
 
-    async def _index_memory(self, session_id: str, node_id: str, summary: str | None,
-                            importance: float) -> dict[str, Any]:
+    def _epistemic_metadata(self, node, update: WorldUpdate) -> tuple[list[str], dict[str, str]]:
+        """Témoins du tour (COG-01) : union déterministe des témoins du LLM et des présents sur le Stage.
+
+        Les projections colorées ne sont retenues que si importance >= 0,65, et seulement pour des témoins.
+        """
+        names = {e.id: e.name for e in self._db.list_entities(node.session_id, include_deleted=True)}
+        present = turn_witnesses(self._db.get_lineage(node.node_id), names)
+        witnesses = normalize_witnesses([*update.witnesses, *present], names)
+        if update.importance < PERSPECTIVE_MIN_IMPORTANCE:
+            return witnesses, {}
+        perspectives = {}
+        for name, note in update.perspective_notes.items():
+            key = normalize_name(names.get(name, name))
+            if key and (key in witnesses or PUBLIC in witnesses):
+                perspectives[key] = note
+        return witnesses, perspectives
+
+    async def _index_memory(self, session_id: str, node_id: str, summary: str | None, importance: float,
+                            witnesses: list[str] | None = None,
+                            perspectives: dict[str, str] | None = None) -> dict[str, Any]:
         if self._memory is None:
             return {"status": "disabled"}
         if not summary or not summary.strip():
             return {"status": "skipped", "reason": "no episodic_summary"}
         try:
-            memory_id = await asyncio.to_thread(self._memory.add_memory, session_id, node_id, summary.strip(),
-                                                importance)
+            memory_id = await asyncio.to_thread(partial(
+                self._memory.add_memory, session_id, node_id, summary.strip(), importance,
+                witnesses=witnesses or [], perspective_notes=perspectives or {},
+            ))
         except Exception as exc:  # noqa: BLE001 — l'indexation RAG n'invalide pas la mise à jour d'état
             logger.warning("episodic indexing failed for node %s: %s", node_id, exc)
             return {"status": "error", "message": str(exc)[:300]}
-        return {"status": "indexed", "memory_id": memory_id, "importance": importance}
+        indexed: dict[str, Any] = {"status": "indexed", "memory_id": memory_id, "importance": importance}
+        if isinstance(self._memory, MemoryStore):  # COG-03 : « sommeil profond » de lignée, sur CPU
+            try:
+                indexed["defrag"] = await asyncio.to_thread(
+                    LineageDefragmenter(self._memory).consolidate_branch_memories, session_id, node_id,
+                    self._db.get_ancestor_ids(node_id), {"memory_id": memory_id},
+                )
+            except Exception as exc:  # noqa: BLE001 — la défragmentation n'invalide jamais l'état du monde
+                logger.warning("lineage defragmentation failed for node %s: %s", node_id, exc)
+                indexed["defrag"] = {"status": "error", "message": str(exc)[:300]}
+        return indexed
 
     def _parent_scene(self, node_id: str) -> dict[str, Any]:
         """Un échec clone T-1 : le décor de T-1 est conservé lui aussi."""

@@ -35,7 +35,7 @@ from backend.models.dag import (
     make_excerpt,
 )
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # Migrations additives (ALTER TABLE) pour les bases créées par une version antérieure du schéma.
 # v2 (MOD-E1) : métadonnées du Sidecar, écrites dans la même transaction que l'état (nodes est immuable).
@@ -45,7 +45,30 @@ MIGRATIONS: dict[int, tuple[str, str, str]] = {
         " CHECK (json_valid(sidecar_metadata_json))"),
     # v3 (MOD-A1) : suppression logique des entités engagées dans des nœuds passés.
     3: ("entities", "deleted_at", "ALTER TABLE entities ADD COLUMN deleted_at TIMESTAMP"),
+    # v4 (COG-02) : trace RAG du tour (Bloc 3 injecté, évictions, cooldown), écrite à l'insertion du nœud.
+    4: ("nodes", "rag_trace_json",
+        "ALTER TABLE nodes ADD COLUMN rag_trace_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(rag_trace_json))"),
 }
+
+# Immuabilité du contenu d'un nœud (trace RAG comprise, v4) ; recréé lors de la migration v4.
+NODES_IMMUTABLE_TRIGGER = """
+CREATE TRIGGER IF NOT EXISTS trg_nodes_immutable
+BEFORE UPDATE ON nodes
+WHEN NEW.node_id IS NOT OLD.node_id
+  OR NEW.session_id IS NOT OLD.session_id
+  OR NEW.parent_id IS NOT OLD.parent_id
+  OR NEW.node_type IS NOT OLD.node_type
+  OR NEW.branch_label IS NOT OLD.branch_label
+  OR NEW.user_raw_input IS NOT OLD.user_raw_input
+  OR NEW.user_sublimated_text IS NOT OLD.user_sublimated_text
+  OR NEW.assistant_output IS NOT OLD.assistant_output
+  OR NEW.xray_metadata_json IS NOT OLD.xray_metadata_json
+  OR NEW.created_at IS NOT OLD.created_at
+  OR NEW.rag_trace_json IS NOT OLD.rag_trace_json
+BEGIN
+    SELECT RAISE(ABORT, 'IMMUTABLE_NODE: node content cannot be updated');
+END;
+"""
 
 # Export / import de campagne (MVP-02) : colonnes explicites, indépendantes de l'ordre physique
 # (les colonnes ajoutées par migration ALTER TABLE sont en fin de table sur les bases anciennes).
@@ -54,7 +77,7 @@ SNAPSHOT_COLUMNS: dict[str, tuple[str, ...]] = {
     "entities": ("id", "session_id", "name", "invariants_json", "initial_state_json", "initial_agendas_json",
                  "sprite_manifest_json", "deleted_at"),
     "nodes": ("node_id", "session_id", "parent_id", "node_type", "sidecar_status", "branch_label", "user_raw_input",
-              "user_sublimated_text", "assistant_output", "xray_metadata_json", "created_at"),
+              "user_sublimated_text", "assistant_output", "xray_metadata_json", "created_at", "rag_trace_json"),
     "node_states": ("node_id", "world_state_json", "npc_agendas_json", "committed_at", "sidecar_metadata_json"),
     "meta_pins": ("id", "session_id", "source_node_id", "extracted_fact", "is_active_in_prompt"),
 }
@@ -98,6 +121,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     assistant_output TEXT NOT NULL,
     xray_metadata_json TEXT NOT NULL CHECK (json_valid(xray_metadata_json)),
     created_at TIMESTAMP DEFAULT {_NOW_MS},
+    rag_trace_json TEXT NOT NULL DEFAULT '{{}}' CHECK (json_valid(rag_trace_json)),
     CHECK (node_type <> 'state_override' OR assistant_output = ''),
     CHECK (node_type <> 'npc_initiative' OR user_raw_input IS NULL)
 );
@@ -127,22 +151,6 @@ WHEN NEW.parent_id IS NOT NULL
  AND EXISTS (SELECT 1 FROM nodes WHERE node_id = NEW.parent_id AND session_id <> NEW.session_id)
 BEGIN
     SELECT RAISE(ABORT, 'PARENT_SESSION_MISMATCH: parent node belongs to another session');
-END;
-
-CREATE TRIGGER IF NOT EXISTS trg_nodes_immutable
-BEFORE UPDATE ON nodes
-WHEN NEW.node_id IS NOT OLD.node_id
-  OR NEW.session_id IS NOT OLD.session_id
-  OR NEW.parent_id IS NOT OLD.parent_id
-  OR NEW.node_type IS NOT OLD.node_type
-  OR NEW.branch_label IS NOT OLD.branch_label
-  OR NEW.user_raw_input IS NOT OLD.user_raw_input
-  OR NEW.user_sublimated_text IS NOT OLD.user_sublimated_text
-  OR NEW.assistant_output IS NOT OLD.assistant_output
-  OR NEW.xray_metadata_json IS NOT OLD.xray_metadata_json
-  OR NEW.created_at IS NOT OLD.created_at
-BEGIN
-    SELECT RAISE(ABORT, 'IMMUTABLE_NODE: node content cannot be updated');
 END;
 
 CREATE TRIGGER IF NOT EXISTS trg_nodes_sidecar_transition
@@ -285,12 +293,16 @@ class Database:
         with self.connection() as conn:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.execute("PRAGMA synchronous = NORMAL")
+            previous = conn.execute("PRAGMA user_version").fetchone()[0]
             conn.executescript(DDL)
             for version in sorted(MIGRATIONS):
                 table, column, statement = MIGRATIONS[version]
                 columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
                 if column not in columns:
                     conn.execute(statement)
+            if previous < 4:  # v4 : l'immuabilité couvre aussi la trace RAG
+                conn.execute("DROP TRIGGER IF EXISTS trg_nodes_immutable")
+            conn.executescript(NODES_IMMUTABLE_TRIGGER)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         return self
 
@@ -465,12 +477,12 @@ class Database:
     def _insert_node(conn: sqlite3.Connection, node_id: str, payload: NodeCreate) -> None:
         conn.execute(
             "INSERT INTO nodes (node_id, session_id, parent_id, node_type, sidecar_status, branch_label,"
-            " user_raw_input, user_sublimated_text, assistant_output, xray_metadata_json)"
-            " VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
+            " user_raw_input, user_sublimated_text, assistant_output, xray_metadata_json, rag_trace_json)"
+            " VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)",
             (
                 node_id, payload.session_id, payload.parent_id, payload.node_type, payload.branch_label,
                 payload.user_raw_input, payload.user_sublimated_text, payload.assistant_output,
-                _dumps(payload.xray_metadata),
+                _dumps(payload.xray_metadata), _dumps(payload.rag_trace),
             ),
         )
 
@@ -685,6 +697,7 @@ class Database:
             assistant_output=row["assistant_output"],
             xray_metadata=json.loads(row["xray_metadata_json"]),
             created_at=row["created_at"],
+            rag_trace=json.loads(row["rag_trace_json"] or "{}"),
         )
 
     @staticmethod

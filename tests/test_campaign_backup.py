@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.database import SNAPSHOT_COLUMNS
+from backend.database import SCHEMA_VERSION, SNAPSHOT_COLUMNS
 from backend.main import create_app
 from backend.memory.memory_store import EMBEDDING_DIM, MemoryStore
 from backend.models.dag import EntityUpdate, NodeCreate
@@ -168,7 +168,7 @@ def test_campaign_export_and_reimport_roundtrip(config_env: Path, tmp_path: Path
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             names = set(archive.namelist())
             manifest = json.loads(archive.read("manifest.json"))
-        assert manifest["format"] == "better-silly-campaign" and manifest["schema_version"] == 3
+        assert manifest["format"] == "better-silly-campaign" and manifest["schema_version"] == SCHEMA_VERSION  # v4 depuis M8
         assert manifest["counts"] == {"entities": 2, "nodes": 6, "node_states": 6, "meta_pins": 2, "memories": 2,
                                       "assets": 4}
         assert names == {"manifest.json", "session.sqlite", "memories.arrow", "assets/decors/index.json",

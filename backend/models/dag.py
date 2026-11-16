@@ -137,6 +137,7 @@ class NodeCreate(BaseModel):
     user_sublimated_text: str | None = None
     assistant_output: str = ""
     xray_metadata: dict[str, Any] = Field(default_factory=dict)
+    rag_trace: dict[str, Any] = Field(default_factory=dict)  # M8 (COG-02) : trace RAG du préfixe du tour
 
     @model_validator(mode="after")
     def _type_invariants(self) -> NodeCreate:
@@ -181,6 +182,7 @@ class Node(BaseModel):
     assistant_output: str
     xray_metadata: dict[str, Any]
     created_at: datetime
+    rag_trace: dict[str, Any] = Field(default_factory=dict)  # `nodes.rag_trace_json` (schéma v4, M8)
 
 
 class NodeState(BaseModel):

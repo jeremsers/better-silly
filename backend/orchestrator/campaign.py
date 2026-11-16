@@ -261,7 +261,7 @@ def read_archive(data: bytes) -> CampaignArchive:
 
     try:
         memories = feather.read_table(io.BytesIO(contents.pop(MEMORIES_FILE)))
-        memories = memories.select(MEMORY_SCHEMA.names).cast(MEMORY_SCHEMA)
+        memories = memory_store.upgrade_rows(memories)  # archives < v1.3 : colonnes M8 par défaut
     except (pa.ArrowException, KeyError, ValueError) as exc:
         raise CampaignError("ARCHIVE_CORRUPT", f"unreadable memories snapshot: {exc}", 400) from exc
     node_ids = {n["node_id"] for n in snapshot["nodes"]}
@@ -329,6 +329,11 @@ def import_archive(db: Database, memory_table: Any | None, assets_dir: Path, arc
         for column in ("session_id", "node_id"):
             values = [mapping.get(v, v) for v in memories.column(column).to_pylist()]
             memories = memories.set_column(memories.schema.get_field_index(column), column, pa.array(values, pa.string()))
+        # M8 : nœuds de consolidation (liste JSON) réalloués comme les autres identifiants.
+        consolidated = [json.dumps(sorted(mapping.get(n, n) for n in memory_store.superseders(v)))
+                        for v in memories.column("superseded_by_json").to_pylist()]
+        memories = memories.set_column(memories.schema.get_field_index("superseded_by_json"), "superseded_by_json",
+                                       pa.array(consolidated, pa.string()))
     if memories.num_rows and memory_table is None:
         raise CampaignError("MEMORY_UNAVAILABLE", "the archive holds RAG memories but LanceDB is unavailable", 503)
 

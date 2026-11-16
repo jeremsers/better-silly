@@ -59,6 +59,21 @@ class WorldUpdate(BaseModel):
     new_scene_cue: str | None = None
     episodic_summary: str | None = None
     importance: float = Field(default=0.5, ge=0.0, le=1.0)
+    # M8 (COG-01) — cloisonnement épistémique, optionnels (rétrocompatibles) :
+    # personnages présents et témoins directs du tour ("*" = événement public)…
+    witnesses: list[str] = Field(default_factory=list)
+    # … et projection colorée de chaque PNJ présent (une phrase), retenue seulement si importance >= 0.65.
+    perspective_notes: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("witnesses")
+    @classmethod
+    def _strip_witnesses(cls, names: list[str]) -> list[str]:
+        return [name.strip() for name in names if name.strip()]
+
+    @field_validator("perspective_notes")
+    @classmethod
+    def _strip_notes(cls, notes: dict[str, str]) -> dict[str, str]:
+        return {name.strip(): note.strip() for name, note in notes.items() if name.strip() and note.strip()}
 
     @field_validator("state_merge_patch")
     @classmethod

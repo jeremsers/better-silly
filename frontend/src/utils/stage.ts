@@ -71,13 +71,19 @@ function cuesOf(events: unknown): Record<string, unknown>[] {
  * Distribution à l'issue de la lignée (racine → nœud actif), puis des événements du tour en cours.
  * Les sorties des tours précédents sont retirées ; celles du dernier tour restent marquées `leaving`.
  */
-export function castFromLineage(lineage: DagNode[], liveEvents: TurnEvent[] | null = null): StageCharacter[] {
+export function castFromLineage(lineage: DagNode[], liveEvents: TurnEvent[] | null = null,
+                                entities: Entity[] = []): StageCharacter[] {
   const turns = lineage.map((n) => cuesOf(n.xray_metadata?.events));
   if (liveEvents) turns.push(cuesOf(liveEvents));
+  // Un LLM réel désigne parfois un personnage par son identifiant d'entité (lu au Bloc 1) : ramené à son nom.
+  const byId = new Map(entities.map((e) => [e.id, e.name]));
   let cast: StageCharacter[] = [];
   turns.forEach((cues, i) => {
     if (i > 0) cast = cast.filter((c) => !c.leaving);
-    for (const cue of cues) cast = applyStageCue(cast, cue);
+    for (const cue of cues) {
+      const char = typeof cue.char === "string" ? byId.get(cue.char.trim()) : undefined;
+      cast = applyStageCue(cast, char ? { ...cue, char } : cue);
+    }
   });
   return cast;
 }

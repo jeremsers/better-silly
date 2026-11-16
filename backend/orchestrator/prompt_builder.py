@@ -20,11 +20,14 @@ import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from functools import partial
 from typing import Any, Protocol
 
 from backend.config import Settings
 from backend.database import Database, InvalidStateTransitionError
-from backend.memory.memory_store import MemoryHit
+from backend.memory.graph_rag import strip_wikilinks
+from backend.memory.memory_store import MemoryHit, RecallResult, empty_trace
+from backend.memory.witnesses import active_witnesses, normalize_name
 from backend.models.dag import Node, NodeType
 from backend.orchestrator.merge_patch import effective_world_state
 from backend.orchestrator.tokens import TokenCount, TokenCounter
@@ -84,13 +87,18 @@ ROLE_INSTRUCTIONS = {
         "Tu es le World Updater. Extrais du brouillon validé (Bloc 7) et de l'input joueur les changements "
         "factuels du monde (lieux, états émotionnels, blessures, inventaires, relations). Réponds par un unique "
         'objet JSON : {"state_merge_patch": {…}, "agenda_deltas": [{"agenda_id": str, "progress_delta": float}], '
-        '"scene_changed": bool, "new_scene_cue": str | null, "episodic_summary": str | null, "importance": 0.0-1.0}. '
+        '"scene_changed": bool, "new_scene_cue": str | null, "episodic_summary": str | null, "importance": 0.0-1.0, '
+        '"witnesses": [str], "perspective_notes": {nom: str}}. '
         "Le patch suit RFC 7396 et s'applique au World State du Bloc 2 : dictionnaires clé-valeur uniquement "
         "(jamais de tableaux), null supprime une clé, n'écris que ce qui change. `scene_changed` n'est vrai que si "
         "l'action quitte le lieu courant (ou si le décor change radicalement) — un rebondissement dans le même lieu "
         "ne change pas la scène ; `new_scene_cue` est alors un court libellé de décor réutilisable, lieu puis "
         "moment, 2 à 6 mots (ex. « Boutique de Julien, nuit »), sans verbe ni action ; sinon null. "
-        "`episodic_summary` résume en une phrase factuelle ce qui mérite d'être mémorisé."
+        "`episodic_summary` résume en une phrase factuelle ce qui mérite d'être mémorisé ; entoure de doubles "
+        "crochets [[Nom]] les personnages, lieux et objets structurants. `\"witnesses\"` liste les noms des "
+        "personnages présents et témoins directs du tour (\"*\" seulement pour un événement public connu de tous). "
+        "`\"perspective_notes\"` : si et seulement si importance >= 0.65, une phrase par PNJ présent résumant sa "
+        "projection colorée (sa lecture biaisée de l'événement selon ses objectifs et ses traits) ; sinon {}."
     ),
     Role.PACING: (
         "Tu es le Directeur de Tension. À partir des métriques de rythme (Bloc 5) et du dernier tour (Bloc 7), "
@@ -148,6 +156,9 @@ class PromptPrefix:
     history_turns: int
     evicted_turns: int
     _turns: list[tuple[str, int]] = field(default_factory=list, repr=False)
+    # M8 (COG-02) : trace RAG du Bloc 3 (persistée dans `nodes.rag_trace_json` du nœud généré)
+    rag_trace: dict[str, Any] = field(default_factory=dict)
+    _turn_ids: list[str] = field(default_factory=list, repr=False)  # nœud de chaque tour candidat au Bloc 4
 
     @property
     def text(self) -> str:
@@ -246,23 +257,37 @@ class PromptBuilder:
         )
 
         query = user_input or _last_output(lineage) or session.title
-        hits = await self._search(node.session_id, [n.node_id for n in lineage], query)
         pins = self._db.list_active_meta_pins(node.session_id)
-        rag = ["Souvenirs pertinents (lignée active) :"]
-        rag += [f"- {h.summary_text}" for h in hits] or ["(aucun)"]
-        rag += ["Méta-connaissances épinglées :"]
-        rag += [f"- {p.extracted_fact}" for p in pins] or ["(aucune)"]
+        history = _history_turns(lineage)[-self._settings.history_max_turns:]
+        turn_ids = [turn_id for turn_id, _ in history]
+        turns = [(text, (await self._counter.count(text)).tokens) for _, text in history]
+        # M8 : témoins en scène (Stage), noms affichables, période réfractaire des deux derniers nœuds.
+        display = {normalize_name(e.name): e.name for e in entities}
+        # Les entités supprimées restent nommables : un `stage_cue` passé peut les désigner par identifiant.
+        all_names = {e.id: e.name for e in self._db.list_entities(node.session_id, include_deleted=True)}
+        present = active_witnesses(lineage, all_names)
+        recall_args = {"ancestor_ids": [n.node_id for n in lineage], "query": query, "active": present,
+                       "cooldown": _recent_injections(lineage),
+                       "names": [display.get(key, key) for key in present]}
 
-        fixed = [
-            await self._block(1, "\n".join(universe)),
-            await self._block(2, world),
-            await self._block(3, "\n".join(rag)),
-        ]
-        turns = [(text, (await self._counter.count(text)).tokens) for text in _history_turns(lineage)]
-        turns = turns[-self._settings.history_max_turns:]
-        prefix = PromptPrefix(node_id=node_id, session_id=node.session_id, blocks=fixed, budget=0,
-                              history_turns=0, evicted_turns=0, _turns=turns)
-        return await self._fit_history(prefix, tail_reserve or self._settings.tail_reserve_tokens)
+        async def prefix_for(recent: set[str]) -> PromptPrefix:
+            """Bloc 3 ∩ Bloc 4 = ∅ : les tours visibles au Bloc 4 (et le nœud de préfixe) sont exclus du RAG."""
+            recall = await self._search(node.session_id, exclude=recent | {node_id}, **recall_args)
+            fixed = [
+                await self._block(1, "\n".join(universe)),
+                await self._block(2, world),
+                await self._block(3, _rag_block(recall.hits, pins, display)),
+            ]
+            prefix = PromptPrefix(node_id=node_id, session_id=node.session_id, blocks=fixed, budget=0,
+                                  history_turns=0, evicted_turns=0, _turns=turns, rag_trace=recall.trace,
+                                  _turn_ids=turn_ids)
+            return await self._fit_history(prefix, tail_reserve or self._settings.tail_reserve_tokens)
+
+        prefix = await prefix_for(set(turn_ids))
+        if prefix.evicted_turns:
+            # Tours anciens évincés par le budget : ils ne sont plus « récents » et redeviennent rappelables.
+            prefix = await prefix_for(set(turn_ids[prefix.evicted_turns:]))
+        return prefix
 
     async def assemble(self, prefix: PromptPrefix, role: Role, user_input: str | None, *,
                        candidate_output: str | None = None, directives: Sequence[str] = ()) -> AssembledPrompt:
@@ -292,12 +317,23 @@ class PromptBuilder:
         key, title = BLOCK_TITLES[index]
         return PromptBlock(index=index, key=key, title=title, text=text, tokens=count.tokens, exact=count.exact)
 
-    async def _search(self, session_id: str, ancestor_ids: list[str], query: str) -> list[MemoryHit]:
-        if self._memory is None or self._settings.rag_top_k == 0:
-            return []
-        return await asyncio.to_thread(
-            self._memory.search_memories, session_id, ancestor_ids, query, self._settings.rag_top_k
-        )
+    async def _search(self, session_id: str, *, ancestor_ids: list[str], query: str, active: list[str],
+                      exclude: set[str], cooldown: set[str], names: list[str]) -> RecallResult:
+        """Rappel anti-bruit (COG-02) ; un `MemorySearcher` sans `recall` reste servi par `search_memories`."""
+        top_k = self._settings.rag_top_k
+        if self._memory is None or top_k == 0:
+            return RecallResult([], {})
+        recall = getattr(self._memory, "recall", None)
+        if recall is not None:
+            return await asyncio.to_thread(partial(
+                recall, session_id, ancestor_ids, query, top_k, active_witnesses=active, exclude_node_ids=exclude,
+                cooldown_node_ids=cooldown, entity_names=names,
+            ))
+        hits = await asyncio.to_thread(self._memory.search_memories, session_id, ancestor_ids, query, top_k)
+        hits = [h for h in hits if h.node_id not in exclude]  # invariant Bloc 3 ∩ Bloc 4 = ∅ quel que soit le store
+        trace = empty_trace(active)
+        trace.update(injected_node_ids=[h.node_id for h in hits], hop0_ids=[h.node_id for h in hits])
+        return RecallResult(hits, trace)
 
     async def _fit_history(self, prefix: PromptPrefix, tail_reserve: int) -> PromptPrefix:
         settings = self._settings
@@ -316,10 +352,12 @@ class PromptBuilder:
         return PromptPrefix(
             node_id=prefix.node_id, session_id=prefix.session_id, blocks=[*fixed, history], budget=budget,
             history_turns=len(kept), evicted_turns=len(prefix._turns) - len(kept), _turns=prefix._turns,
+            rag_trace=prefix.rag_trace, _turn_ids=prefix._turn_ids,
         )
 
 
-def _history_turns(lineage: list[Node]) -> list[str]:
+def _history_turns(lineage: list[Node]) -> list[tuple[str, str]]:
+    """Tours candidats au Bloc 4 : (node_id, texte), du plus ancien au plus récent."""
     turns = []
     for position, node in enumerate(lineage):
         if node.parent_id is None or node.node_type is NodeType.STATE_OVERRIDE:
@@ -329,8 +367,27 @@ def _history_turns(lineage: list[Node]) -> list[str]:
         else:
             lines = [f"[Tour {position}] Joueur : {node.user_sublimated_text or node.user_raw_input or ''}"]
         lines.append(f"[Tour {position}] Narration : {node.assistant_output}")
-        turns.append("\n".join(lines) + "\n")
+        turns.append((node.node_id, "\n".join(lines) + "\n"))
     return turns
+
+
+def _recent_injections(lineage: list[Node]) -> set[str]:
+    """Période réfractaire P38 : souvenirs injectés lors des 2 derniers tours de la branche (traces RAG)."""
+    return {node_id for node in lineage[-2:] for node_id in (node.rag_trace or {}).get("injected_node_ids", [])}
+
+
+def _rag_block(hits: list[MemoryHit], pins: list, display: dict[str, str]) -> str:
+    """Bloc 3 compact : souvenirs Hop 0 / Hop 1 et projections colorées des seuls personnages présents."""
+    rag = ["Souvenirs pertinents (lignée active) :"]
+    for hit in hits:
+        rag.append(f"- [Souvenir (Hop {hit.hop})] {strip_wikilinks(hit.summary_text)}")
+        for key, note in sorted(hit.active_perspectives.items()):
+            rag.append(f"  └─ [Projection de {display.get(key, key.title())}] : {strip_wikilinks(note)}")
+    if not hits:
+        rag.append("(aucun)")
+    rag += ["Méta-connaissances épinglées :"]
+    rag += [f"- {p.extracted_fact}" for p in pins] or ["(aucune)"]
+    return "\n".join(rag)
 
 
 def _last_output(lineage: list[Node]) -> str | None:

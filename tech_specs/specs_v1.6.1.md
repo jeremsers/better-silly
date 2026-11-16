@@ -506,6 +506,172 @@ Formats acceptés : `.ogg`, `.wav`, `.mp3`, `.flac`.
   - forge combinée ⇒ étape `bgm:*` ignorée, avec la raison.
 - Le dossier `bgm/` de la session est inclus dans l'archive de campagne (chemins, UUID et SHA-256).
 
+### 5.6 Mémoire Épistémique « Exocortex-Lite » (Jalon M8 — v1.3.0-cognition)
+
+> **Intégré à l'ouverture du sprint `v1.3.0-cognition` (2026-11-16)** depuis
+> `specs_v1.3.0_cognition.md`, archivé dans `tech_specs/M8_v1.3.0-cognition/`. Le document de sprint désigne des
+> fichiers absents de l'arborescence réelle : ils sont rattachés au code existant (tableau de réconciliation
+> ci-dessous). Le backlog EXT est reporté au jalon M9 (§ 8.10).
+
+**Problèmes résolus.**
+1. **Fuite épistémique.** Tous les souvenirs de la lignée sont globaux : un PNJ « se souvient » d'une scène où il
+   n'était pas (P34 *Double opacité*, P55 *Vérité locale*).
+2. **Bruit sémantique.** bge-m3 nu renvoie des similarités de 0,45 à 0,58 sur des textes hors sujet, qui polluent le
+   Bloc 3.
+3. **Overfitting narratif.**
+   - **Écho Bloc 3 / Bloc 4 :** le souvenir du tour T-1 est réinjecté alors qu'il figure déjà dans l'historique.
+   - **Radotage :** sans période réfractaire (P38) ni fusion des redondances (P26), un PNJ ressasse la même rancœur.
+
+**Invariants.**
+1. **0 Mo de VRAM supplémentaire.** bge-m3, recouvrement lexical, wikilinks, cosinus et défragmentation tournent sur
+   CPU / RAM système.
+2. **Zéro friction à la création d'entité.** Le contrat de création d'entité (MOD-A1 / MOD-A2) et
+   `EntityEditorModal` sont inchangés. Témoins et projections émergent en jeu, via le Contrat 3 du Sidecar.
+3. **Immuabilité du DAG (P53).** La défragmentation ne modifie que l'index vectoriel. Une branche ayant bifurqué avant
+   le nœud de consolidation voit toujours les souvenirs d'origine.
+4. **Bloc 3 ∩ Bloc 4 = ∅.** Un tour présent dans l'historique récent n'est jamais réinjecté en souvenir.
+
+**Témoins & projections colorées (COG-01).**
+- Contrat 3 (`WorldUpdate`) : deux champs optionnels.
+  - `witnesses: list[str]`, les personnages présents et témoins directs du tour ; `"*"` désigne un événement public.
+  - `perspective_notes: dict[str, str]`, une phrase par PNJ présent : sa lecture biaisée de l'événement (D10, P10).
+    Elle n'est conservée que si `importance >= 0,65`.
+- Le World Updater balise les entités, lieux et objets structurants en `[[Nom]]` dans `episodic_summary`.
+- **Présence garantie côté Python.** Le monde n'a pas de champ `active_characters`. La distribution de la scène est
+  reconstruite à partir des `stage_cue` de la lignée, selon les règles du Stage MM-03 :
+  - `enter` / `update` mettent en scène ;
+  - `exit` retire au tour suivant ;
+  - les locuteurs `dialogue` du tour sont présents.
+
+  Les témoins du tour N sont l'union des témoins du LLM et des présents pendant N, y compris ceux qui sortent pendant
+  N. Les identifiants d'entité sont convertis en noms.
+- **Normalisation.** Minuscules, accents retirés, espaces réduits.
+- **Témoins actifs d'une requête.** Ce sont les présents à l'issue du nœud de préfixe, sorties exclues.
+
+**Index LanceDB (`episodic_memories`).** Colonnes ajoutées, par migration transparente (`add_columns`) :
+
+| Colonne | Défaut | Rôle |
+| --- | --- | --- |
+| `witnesses_json` | `'["*"]'` | Témoins normalisés ; `*` = public (souvenirs antérieurs à M8) |
+| `perspective_json` | `'{}'` | `{témoin_normalisé: note subjective}` |
+| `wikilinks_json` | `'[]'` | Cibles `[[…]]` extraites du résumé et des notes |
+| `superseded_by_json` | `'[]'` | Liste JSON des nœuds de consolidation (vide = actif) |
+
+Les colonnes historiques (`memory_id`, `summary_text`, `importance_score`, `timestamp`, `vector[1024]`) sont
+conservées. Les archives de campagne antérieures sont complétées par les mêmes valeurs par défaut à l'import, et
+`superseded_by_json` suit la réallocation des UUID.
+
+**Filtrage épistémique dur.** `search_memories(…, active_witnesses=[…])` ne retient un souvenir de la lignée que si
+ses témoins contiennent `*` ou croisent les témoins actifs. `active_perspectives` ne contient que les notes des
+personnages présents : Julien ne lit jamais la projection de Mara en son absence.
+
+**Anti-bruit hybride (COG-02, `backend/memory/graph_rag.py`).**
+- `extract_wikilinks` : `[[Cible]]`, `[[Cible|Alias]]`, `[[Cible#Section]]`, dédupliqués.
+- `tokenize_significant` : tokens d'au moins 3 lettres, hors `STOPWORDS_SIGNIFICANT`. Cette liste couvre le français,
+  l'anglais et les mots narratifs ubiquitaires (joueur, tour, scène, dit, répond, regarde…).
+- Recouvrement lexical :
+  $S_{\text{lex}} = \min\!\left(1, \frac{|T_q \cap T_d| + 2\,|T_q \cap W_d|}{\sqrt{\max(1,|T_q|)\cdot\max(1,|T_d|)}}\right)$.
+  $W_d$ réunit les tokens des wikilinks du souvenir et des noms d'entités présentes.
+- Score hybride : $S_{\text{hybride}} = 0{,}70\,S_{\text{cos}} + 0{,}30\,S_{\text{lex}} + 0{,}10\,\text{importance}$.
+- **Admission Hop 0.** Un souvenir est rejeté dans deux cas :
+  - $S_{\text{cos}} < 0{,}62$ sans aucun token significatif partagé avec $T_d \cup W_d$ ;
+  - $S_{\text{hybride}} < 0{,}52$.
+- **Hop 1.** Un souvenir retenu peut faire remonter au plus `neighbor_k = 1` voisin, qui doit remplir quatre
+  conditions :
+  - appartenir à la même lignée ;
+  - avoir un témoin compatible ;
+  - n'être ni évincé ni consolidé ;
+  - partager un wikilink rare avec le souvenir retenu, c'est-à-dire présent dans au plus max(2, N/3) souvenirs
+    visibles de la lignée.
+
+  Le Bloc 3 est plafonné à `RAG_TOP_K = 3`, Hop 1 compris.
+- **Mode de `search_memories`.** Par défaut, il reste une recherche vectorielle filtrée : c'est le contrat CORE-04,
+  sur lequel reposent les tests d'isolation de M2. Le pipeline anti-bruit est activé par `hybrid=True`. `recall()`
+  l'utilise et renvoie en plus la trace RAG.
+
+**Anti-overfitting (COG-02).**
+- **Éviction Bloc 4.** `exclude_node_ids` contient les tours conservés dans l'historique récent et le nœud de
+  préfixe. Si le budget de contexte évince des tours anciens, la recherche est refaite en n'excluant que les tours
+  effectivement conservés, et le Bloc 3 est recalculé.
+- **Cooldown P38.** Les `injected_node_ids` des deux derniers nœuds de la lignée (le nœud de préfixe et son parent)
+  subissent une pénalité de −0,25 sur $S_{\text{hybride}}$. Exception : la requête nomme l'un de leurs wikilinks
+  ($|T_q \cap W_d| \ge 1$).
+- **Trace RAG.** Elle est persistée dans `nodes.rag_trace_json` (migration SQLite v4, idempotente), écrite à
+  l'insertion du nœud : la table `nodes` est immuable par trigger, et le RAG est calculé avant que le nœud n'existe.
+  - **Contenu :** `injected_node_ids`, `hop0_ids`, `hop1_ids`, `evicted_bloc4_count`, `cooldown_penalized_ids`,
+    `defragmented_skipped_count`, ainsi que le détail `memories` (score, cosinus, lexical, hop, wikilinks,
+    projections) destiné à l'X-Ray.
+  - **Valeur par nœud :** un Multi-Roll partage la trace de son préfixe ; la racine et les overrides d'état valent
+    `{}`.
+- **Format du Bloc 3.** Ligne `- [Souvenir (Hop 0|1)] <résumé>`, suivie de `  └─ [Projection de <Nom>] : <note>`
+  pour chaque personnage présent. Aucun texte parasite si rien ne franchit le seuil.
+
+**Sommeil profond de lignée (COG-03, `backend/memory/defragmenter.py`).** Le défragmenteur s'exécute en fin de
+Sidecar, sur CPU, après l'indexation du souvenir du nœud courant. Il compare ce souvenir aux souvenirs actifs de la
+même lignée qui partagent un témoin (`*` partage avec tous).
+- **Cas A, fusion (P26).** Conditions : cosinus ≥ 0,85 et au moins un token significatif partagé.
+  - Le souvenir courant devient la synthèse : résumé nouveau, plus « — Rappel : … » de l'ancien s'il apporte des
+    tokens absents, borné à 600 caractères et ré-encodé sur CPU.
+  - Témoins, wikilinks et projections sont réunis, la note la plus récente prévalant.
+  - $\text{importance} = \min(1, \max(I_{\text{old}}, I_{\text{new}}) + 0{,}05)$.
+  - Le nœud courant est ajouté au `superseded_by_json` de l'ancien.
+- **Cas B, évolution d'arbitrage (P49, P52, P53).** Conditions :
+  - cosinus dans [0,72 ; 0,85[ ;
+  - un témoin commun disposant d'une projection dans les deux souvenirs ;
+  - importance du nouveau souvenir ≥ 0,70.
+
+  Sa projection devient `[Évolution d'Arbitrage] (Avant : …) -> Maintenant : …`, et l'ancien est marqué consolidé.
+- **Masquage.** Un souvenir est masqué si l'un des nœuds de son `superseded_by_json` appartient à la lignée interrogée. Depuis une
+  branche antérieure, il redevient actif.
+- **Traçabilité.** Le résultat est exposé dans `sidecar_metadata.memory.defrag`.
+
+**Observabilité X-Ray (COG-03).** `GET /nodes/{id}` renvoie `node.rag_trace` et le résultat de défragmentation. Un
+onglet « Mémoire » de l'inspecteur affiche la section « Mémoire Épistémique & GraphRAG (M8) » :
+- les souvenirs injectés, avec leur badge `Hop 0 (Vecteur + BM25)` / `Hop 1 (Wikilink)`, leur score hybride et leurs
+  `[[wikilinks]]` ;
+- les projections `[Point de vue de <PNJ>]` et le badge `[Évolution d'Arbitrage]` ;
+- les compteurs : évictions Bloc 4, cooldown P38 et souvenirs consolidés.
+
+> **Précisions d'implémentation (livraison M8, 2026-11-16).**
+>
+> - `GET /nodes/{id}` agrège la télémétrie sous `memory` : `{rag_trace, indexed, epistemic, consolidation}`.
+> - Les témoins retenus et les projections conservées sont exposés dans `sidecar_metadata.epistemic`. Le contrat de
+>   `sidecar_metadata.memory` reste inchangé, à l'exception de `memory.defrag`.
+> - **Défaut révélé par l'essai réel.** gemma-4 désigne parfois un personnage par son identifiant d'entité dans un
+>   `stage_cue` (lu au Bloc 1). La reconstruction de la présence (`witnesses.py`) et le Stage (`castFromLineage`)
+>   résolvent désormais `id → nom`.
+> - La lignée (`/nodes/{id}/lineage`) et les enfants sont renvoyés avec `rag_trace` vidé (allègement du fil).
+
+> **Amendements actés en Gate M8 (2026-11-16).** Quatre choix d'implémentation sont retenus comme contrat :
+>
+> 1. **Présence dynamique.** La présence des personnages est reconstruite depuis l'historique de mise en scène
+>    (`stage_cue`) de la lignée, identifiants d'entité résolus en noms. Elle n'est pas stockée dans un champ
+>    `active_characters` du World State.
+> 2. **Consolidation multi-branches.** `superseded_by_json` est une liste JSON de nœuds de consolidation. Un même
+>    souvenir ancêtre peut être consolidé indépendamment dans des branches parallèles, sans écrasement ; il n'est
+>    masqué que dans les lignées qui contiennent l'un de ces nœuds.
+> 3. **Mode vectoriel par défaut.** `search_memories` reste une recherche vectorielle filtrée pour la rétrocompatibilité
+>    des appels internes. Le filtrage hybride anti-bruit et le cloisonnement épistémique sont activés par paramètre
+>    explicite : `hybrid=True` et `active_witnesses`, que le `PromptBuilder` passe via `recall()`.
+> 4. **Plafond du Bloc 3.** Le rappel est plafonné à `top_k = 3` souvenirs consolidés (`RAG_TOP_K`, au lieu de 5),
+>    pour préserver la densité du contexte.
+
+**Réconciliation document de sprint ↔ code réel.**
+
+| Document de sprint | Implémentation |
+| --- | --- |
+| `backend/updater/schemas.py` (`WorldStateUpdateOutput`) | `backend/models/contracts.py` (`WorldUpdate`, Contrat 3) + `grammars/json_merge_patch.gbnf` |
+| `backend/updater/world_state_updater.py` | `backend/modules/world_updater.py` (prompt du rôle) et `backend/modules/sidecar.py` (fusion des témoins, indexation, défragmentation) |
+| `backend/narrative/prompt_builder.py` | `backend/orchestrator/prompt_builder.py` |
+| `backend/database/db_manager.py` + `schema.sql` | `backend/database.py` (DDL, `MIGRATIONS`, `SCHEMA_VERSION = 4`) |
+| `active_characters` du `world_state_json` | Distribution du Stage reconstruite depuis les `stage_cue` (`backend/memory/witnesses.py`) |
+| `Contract 4` (`CharacterBootstrapOutput`) | Création d'entité MOD-A1 / package MOD-A2 : inchangés |
+| `frontend/src/components/XRayDrawer.tsx` | `frontend/src/components/xray/XRayPanel.tsx` (onglet « Mémoire ») + `EpistemicMemoryPanel.tsx` |
+| `GET /api/sessions/{sid}/nodes/{nid}` | `GET /nodes/{id}` (endpoint X-Ray existant) |
+| Colonnes `summary`, `importance` | Colonnes historiques `summary_text`, `importance_score` conservées |
+| `superseded_by` = un `node_id` | `superseded_by_json` : liste JSON de `node_id` ; une même source consolidée dans deux branches reste correcte |
+| `top_k = 3` | `RAG_TOP_K` passe de 5 à 3 par défaut |
+
 ---
 
 ## 6. Architecture d'Interopérabilité, Routage Hybride & Contrats d'Interface
@@ -938,7 +1104,17 @@ des balises scéniques.
 | BGM-04 | Forge Musicale ComfyUI (Pause & Forge) & Export Campagne | Cible `bgm` du Pause & Forge (ACE-Step détecté via `/object_info`, repli gracieux), OGG Vorbis, indexation immédiate ; `ForgeModal` ; `bgm/` dans l'archive de campagne. | [x] Terminé |
 | BGM-05 | Validation E2E Playwright & Captures | `e2e/bgm.spec.ts` : `bgm_cue` au changement de scène, barre BGM en `classic` et `jrpg-vn`, forge d'une piste via la modale, 0 erreur console ; captures dans `tech_specs/v1.2.0-bgm_ui_audit/`. | [x] Terminé |
 
-### 8.9 Jalon M8 — Post-MVP & Extensions Immersives (Backlog Futur v1.3+)
+### 8.9 Jalon M8 — Mémoire Épistémique « Exocortex-Lite » (v1.3.0-cognition)
+
+| ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
+|---|---|---|---|
+| COG-01 | Cloisonnement Épistémique & Projections Colorées | Contrat 3 `witnesses` / `perspective_notes` (GBNF), fusion déterministe avec la distribution du Stage, colonnes LanceDB migrées, filtrage dur `active_witnesses` ; un souvenir vécu par Mara seule n'est jamais rendu à Julien seul. | [x] Terminé |
+| COG-02 | Moteur Hybride BM25 / Vecteur / 1-Hop & Anti-Overfitting | `graph_rag.py` (wikilinks, S_lex, S_hybride, garde-fou 0,62 / 0,52, Hop 1) ; Bloc 3 ∩ Bloc 4 = ∅ ; cooldown P38 −0,25 ; `nodes.rag_trace_json` (migration v4) ; Bloc 3 avec projections des présents. | [x] Terminé |
+| COG-03 | Défragmentation de Lignée CPU, Évolution d'Arbitrage & X-Ray | `defragmenter.py` (fusion ≥ 0,85, arbitrage [0,72 ; 0,85[, `superseded_by_json` filtré par lignée) ; `rag_trace` exposé par `GET /nodes/{id}` ; onglet X-Ray « Mémoire » ; Vitest, Playwright, validation réelle llama-server, 0 Mo de VRAM. | [x] Terminé |
+
+Gate M8 validée le 2026-11-16 (tag `v1.3.0-cognition`) ; amendements actés au § 5.6.
+
+### 8.10 Jalon M9 — Post-MVP & Extensions Immersives (Backlog Futur v1.4+)
 
 | ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
 |---|---|---|---|
@@ -1537,11 +1713,63 @@ Architecture et contrats : § 5.5.
 - **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
   - `e2e/bgm.spec.ts` vert ; suites Playwright existantes vertes ; captures dans `tech_specs/v1.2.0-bgm_ui_audit/`.
 
-### 9.9 Jalon M8 — Post-MVP & Extensions Immersives (Backlog Futur v1.3+)
+### 9.9 Jalon M8 — Mémoire Épistémique « Exocortex-Lite » (v1.3.0-cognition)
+
+Architecture, formules, réconciliation et amendements actés en Gate M8 : § 5.6. Les trois sprints sont séquentiels ; chacun se clôt par sa suite
+pytest dédiée et la suite de non-régression complète à 100 % avant d'ouvrir le suivant.
+
+#### COG-01 — Cloisonnement Épistémique (`witnesses`) & Projections Colorées Émergentes
+
+- **Jalon & Version cible** : M8 (v1.3.0-cognition) | **Dépendances amont** : CORE-04, MOD-E1, MM-01, MM-03.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `backend/models/contracts.py`, `grammars/json_merge_patch.gbnf`, `backend/orchestrator/prompt_builder.py`
+    (consigne du rôle WORLD_UPDATER), `backend/memory/witnesses.py`, `backend/memory/memory_store.py`,
+    `backend/modules/sidecar.py`, `backend/orchestrator/campaign.py`.
+  - Contrat 3 étendu (`witnesses`, `perspective_notes` ; projections retenues si importance ≥ 0,65) ; témoins fusionnés
+    avec la distribution du Stage ; migration LanceDB (`witnesses_json`, `perspective_json`, `wikilinks_json`,
+    `superseded_by_json`) ; `add_memory(…, witnesses, perspective_notes, superseded_by)` ; `search_memories(…,
+    active_witnesses)` et `active_perspectives` limitées aux présents.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Souvenirs antérieurs à M8 : publics (`*`). Archive de campagne v1.2 sans colonnes M8 : complétée à l'import.
+  - Sortie LLM sans `witnesses` : les présents du Stage sont tout de même témoins.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - `tests/test_cog01_epistemic_witnesses.py` vert ; suite de non-régression complète verte (Gate 1).
+
+#### COG-02 — Moteur Anti-Bruit Hybride (BM25 + Vecteur + GraphRAG 1-Hop) & Anti-Overfitting
+
+- **Jalon & Version cible** : M8 (v1.3.0-cognition) | **Dépendances amont** : COG-01, ORCH-01.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `backend/memory/graph_rag.py`, `backend/memory/memory_store.py`, `backend/orchestrator/prompt_builder.py`,
+    `backend/orchestrator/turn_pipeline.py`, `backend/database.py`, `backend/models/dag.py`, `backend/config.py`.
+  - Score hybride et garde-fou ; Hop 1 sous isolation de lignée ; `exclude_node_ids` (Bloc 4 + nœud de préfixe) ;
+    cooldown P38 ; `nodes.rag_trace_json` (SQLite v4) écrit à l'insertion ; Bloc 3 compact avec projections.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Requête hors sujet : 0 souvenir et Bloc 3 « (aucun) ». Rappel explicite d'un wikilink : le cooldown est levé.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - `tests/test_cog02_hybrid_rag_antioverfit.py` vert ; suite de non-régression complète verte (Gate 2).
+
+#### COG-03 — « Sommeil Profond » de Lignée (Défragmentation CPU & Évolution d'Arbitrage) + X-Ray
+
+- **Jalon & Version cible** : M8 (v1.3.0-cognition) | **Dépendances amont** : COG-02, UI-02.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `backend/memory/defragmenter.py`, `backend/modules/sidecar.py`, `backend/api/nodes.py`,
+    `frontend/src/components/xray/XRayPanel.tsx`, `frontend/src/components/xray/EpistemicMemoryPanel.tsx`,
+    `frontend/src/api/types.ts`.
+  - `cosine_similarity` pur Python ; `LineageDefragmenter.consolidate_branch_memories` (Cas A fusion, Cas B
+    arbitrage) ; `superseded_by_json` filtré par lignée ; trace et défragmentation exposées en X-Ray.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Une branche antérieure au nœud de consolidation voit toujours le souvenir d'origine. Défragmentation en échec :
+    journalisée, sans invalider l'état du monde.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - `tests/test_cog03_defragmenter_xray.py`, tests Vitest de l'X-Ray, `frontend/e2e/cognition.spec.ts` verts ;
+    validation réelle sur llama-server (gemma-4-26B-A4B, 2 slots) : isolation entre deux PNJ, éviction Bloc 4,
+    cooldown, dérive VRAM nulle (`nvidia-smi`), captures X-Ray ; rapport `tech_specs/M8_v1.3.0-cognition/gate_review_m8.md`.
+
+### 9.10 Jalon M9 — Post-MVP & Extensions Immersives (Backlog Futur v1.4+)
 
 #### EXT-01 — Moteur SFX Réactif (Bruitages Environnementaux)
 
-- **Jalon & Version cible** : M8 (v1.3+) | **Dépendances amont** : MM-01, MM-02.
+- **Jalon & Version cible** : M9 (v1.4+) | **Dépendances amont** : MM-01, MM-02.
 - **Spécification Technique & Fichiers Cibles** :
   - Fichiers : `backend/multimodal/sfx_engine.py`, `frontend/src/utils/audioMixer.ts`.
   - Extension du parseur pour prendre en charge les événements JSONL streamables contraints par la grammaire GBNF :
@@ -1555,7 +1783,7 @@ Architecture et contrats : § 5.5.
 
 #### EXT-02 — Forgeur d'Entités Multi-Agents Interne
 
-- **Jalon & Version cible** : M8 (v1.3+) | **Dépendances amont** : MOD-A1, MOD-D1.
+- **Jalon & Version cible** : M9 (v1.4+) | **Dépendances amont** : MOD-A1, MOD-D1.
 - **Spécification Technique & Fichiers Cibles** :
   - Fichiers : `backend/modules/entity_forge.py`.
   - Génération automatisée locale d'entités complexes en 3 passes : (1) Archétypes de base, (2) Contradictions

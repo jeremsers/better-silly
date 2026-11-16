@@ -19,6 +19,7 @@ export const AUDIT_DIR = `${repo}tech_specs/v1.0.0-MVP_ui_audit`;
 
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: ["real/**"], // captures sur moteurs réels : playwright.real.config.ts (M8)
   timeout: 120_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,

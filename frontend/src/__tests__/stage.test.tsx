@@ -101,6 +101,15 @@ describe("Scène Visual Novel", () => {
     expect(resolveSprite(null, "tendu", null)).toMatchObject({ base: null, expression: null, fallback: true });
   });
 
+  it("test_stage_cue_naming_an_entity_by_id_resolves_to_its_name", () => {
+    // Défaut révélé par l'essai réel M8 : gemma-4 désigne parfois un personnage par son identifiant (Bloc 1).
+    const julien = { id: "12df1477-dadb", name: "Julien" } as Entity;
+    const n1 = makeNode("n1", "root", { xray_metadata: { events: [cue({ char: "12df1477-dadb", action: "update" })] } });
+    const n2 = makeNode("n2", "n1", { xray_metadata: { events: [cue({ char: "Julien", emotion: "tendu" })] } });
+    const cast = castFromLineage([n1, n2], null, [julien]);
+    expect(cast.map((c) => [c.char, c.emotion])).toEqual([["Julien", "tendu"]]); // un seul sprite, nommé
+  });
+
   it("test_stage_follows_lineage_scene_and_tts_speaker", async () => {
     mockBackend();
     vi.spyOn(api, "listEntities").mockResolvedValue(ENTITIES);

@@ -34,6 +34,8 @@ if __name__ == "__main__":
         "LLAMA_SERVER_URL": f"http://127.0.0.1:{os.environ.get('MOCK_LLAMA_PORT', '8091')}",
         "COMFYUI_URL": f"http://127.0.0.1:{os.environ.get('MOCK_COMFY_PORT', '8092')}",
         "LLAMA_SERVER_AUTOSTART": "false",
+        # M8 : fenêtre récente courte, pour que le rappel RAG (hors Bloc 4) se manifeste en quelques tours.
+        "HISTORY_MAX_TURNS": "2",
         "LLAMA_CHAT_TEMPLATE": "false",
         "CONFIG_WATCH_INTERVAL_S": "0",
         "LOG_LEVEL": "WARNING",
