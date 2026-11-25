@@ -21,6 +21,34 @@ from backend.cognitive.models import (
 
 SweepMode = Literal["ofat", "pairwise_2d", "latin_hypercube", "ablation", "ofat_and_2d"]
 EmbedderMode = Literal["mock", "bge_m3"]
+AuditKind = Literal["cognitive_probes", "civ_simulation"]
+
+
+def archive_generation(version: str) -> str:
+    """Normalise un identifiant de version vers le dossier racine d'archive (`v2.0.0-*` -> `v2`)."""
+    v = (version or "").strip()
+    if v.startswith("v2"):
+        return "v2"
+    if v.startswith("v1"):
+        return "v1"
+    return v or "v2"
+
+
+def infer_sprint_slug(
+    audit_id: str,
+    audit_kind: AuditKind = "cognitive_probes",
+    probes: list[str] | None = None,
+) -> str:
+    """Déduit le dossier canonique `sprint_X_<slug>` si `sprint_slug` n'est pas explicite dans le profil."""
+    aid = (audit_id or "").lower()
+    plist = [p.lower() for p in (probes or [])]
+    if audit_kind == "civ_simulation" or aid.startswith("sprint2") or "civ" in aid:
+        return "sprint_2_civ01"
+    if aid.startswith("sprint3") or "lazy" in aid or "sfx" in aid or "lazy_hydration" in plist:
+        return "sprint_3_lazy01_sfx01"
+    if aid.startswith("sprint4") or "ui02" in aid or "multimodal" in aid:
+        return "sprint_4_ui02_audit02"
+    return "sprint_1_tax01_audit01"
 
 
 class VnAdapterSwitches(BaseModel):
@@ -104,6 +132,8 @@ class AuditProfile(BaseModel):
 
     audit_id: str = Field(min_length=1, pattern=r"^[a-zA-Z0-9_\-]+$")
     version: str = Field(default="v2.0.0-civilizational-seed", min_length=1, pattern=r"^[a-zA-Z0-9._\-]+$")
+    sprint_slug: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_\-]+$")
+    audit_kind: AuditKind = "cognitive_probes"
     description: str = ""
     cpu_only: bool = True
     embedder_mode: EmbedderMode = "mock"
@@ -111,6 +141,10 @@ class AuditProfile(BaseModel):
     llama_server_url: str = "http://127.0.0.1:8080"
     output_root: str = "audits/runs"
     archive_root: str | None = "tech_specs/audit"
+    civ_founding_phrases: list[str] = Field(
+        default_factory=lambda: ["L'Empire du Sceau contre le Conclave des Cendres"]
+    )
+    civ_population_size: int = Field(default=28, ge=24, le=32)
     base_hyperparams: SimulationHyperparams = Field(default_factory=SimulationHyperparams)
     cognitive_modules: CognitiveModuleSwitches = Field(default_factory=CognitiveModuleSwitches)
     ablation_variants: list[AblationVariant] = Field(default_factory=list)
@@ -125,6 +159,12 @@ class AuditProfile(BaseModel):
         ]
     )
     sweep_config: SweepConfig = Field(default_factory=SweepConfig)
+
+    def resolved_archive_generation(self) -> str:
+        return archive_generation(self.version)
+
+    def resolved_sprint_slug(self) -> str:
+        return self.sprint_slug or infer_sprint_slug(self.audit_id, self.audit_kind, self.probes)
 
     @classmethod
     def from_file(cls, path: Path | str) -> AuditProfile:

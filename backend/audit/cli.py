@@ -32,7 +32,8 @@ ARCHIVE_ARTIFACTS = (
 
 
 def archive_campaign_reports(run_dir: Path, profile: AuditProfile) -> Path | None:
-    """Archive de manière NON-DESTRUCTIVE les livrables compacts sous `tech_specs/audit/<version>/<run_dir.name>/`.
+    """Archive de manière NON-DESTRUCTIVE les livrables compacts sous
+    `tech_specs/audit/<gen>/<sprint_slug>/<run_dir.name>/` (ex. `tech_specs/audit/v2/sprint_2_civ01/...`).
 
     L'horodatage `YYYYMMDD_HHMMSS_<audit_id>` (plus suffixe embedder si `bge_m3` en CPU pur)
     garantit qu'aucun rapport d'audit précédent n'est jamais écrasé.
@@ -42,7 +43,12 @@ def archive_campaign_reports(run_dir: Path, profile: AuditProfile) -> Path | Non
     folder_name = run_dir.name
     if profile.cpu_only and profile.embedder_mode != "mock" and not folder_name.endswith(f"_{profile.embedder_mode}"):
         folder_name = f"{folder_name}_{profile.embedder_mode}"
-    dest = Path(profile.archive_root) / profile.version / folder_name
+    dest = (
+        Path(profile.archive_root)
+        / profile.resolved_archive_generation()
+        / profile.resolved_sprint_slug()
+        / folder_name
+    )
     dest.mkdir(parents=True, exist_ok=True)
     for name in ARCHIVE_ARTIFACTS:
         src = run_dir / name
@@ -63,7 +69,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--embedder", choices=("mock", "bge_m3"), help="Surcharge le provider d'embeddings CPU.")
     parser.add_argument("--resume-dir", type=str, help="Dossier de campagne existant à reprendre au run N+1.")
     parser.add_argument("--output-root", type=str, help="Dossier racine des campagnes (défaut: audits/runs).")
-    parser.add_argument("--no-archive", action="store_true", help="Désactive la copie dans tech_specs/audit/<version>/.")
+    parser.add_argument(
+        "--no-archive",
+        action="store_true",
+        help="Désactive la copie dans tech_specs/audit/<gen>/<sprint_slug>/.",
+    )
     parser.add_argument("--compile-only", type=str, help="Re-agrège summary.json et régénère report.html sur un dossier.")
     parser.add_argument("--blind-queue-size", type=int, default=30, help="Nombre de cas dans l'Onglet 3 Blind A/B.")
     return parser

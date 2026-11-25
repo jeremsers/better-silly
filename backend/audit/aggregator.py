@@ -116,6 +116,49 @@ def classify_hyperparam(
 def _compute_paired_delta(run: dict[str, Any], ref: dict[str, Any]) -> dict[str, Any]:
     m = run["metrics"]
     r = ref["metrics"]
+    if run.get("audit_kind") == "civ_simulation" or ref.get("audit_kind") == "civ_simulation":
+        d_ent = float(m.get("mean_grid_entropy", 0.0)) - float(r.get("mean_grid_entropy", 0.0))
+        d_dup = float(m.get("duplicate_consecutive_rate", 0.0)) - float(r.get("duplicate_consecutive_rate", 0.0))
+        d_wvar = float(m.get("final_weight_variance", 0.0)) - float(r.get("final_weight_variance", 0.0))
+        d_wdrift = float(m.get("mean_weight_drift", 0.0)) - float(r.get("mean_weight_drift", 0.0))
+        d_aflip = float(m.get("alignment_flip_rate", 0.0)) - float(r.get("alignment_flip_rate", 0.0))
+        d_mile = float(m.get("milestone_density", 0.0)) - float(r.get("milestone_density", 0.0))
+        d_bif = float(m.get("epistemic_bifurcation_rate", 0.0)) - float(r.get("epistemic_bifurcation_rate", 0.0))
+
+        composite_signed = d_wdrift + 0.8 * d_ent + 0.8 * d_mile + 0.8 * d_bif + 1.5 * d_aflip - 0.6 * d_dup + 4.0 * d_wvar
+        composite_abs = max(
+            abs(d_wdrift),
+            abs(d_ent),
+            abs(d_mile),
+            abs(d_bif),
+            abs(d_aflip) * 2.0,
+            abs(d_dup),
+            abs(d_wvar) * 8.0,
+        )
+
+        milestone_flip = int(m.get("milestone_count", 0)) != int(r.get("milestone_count", 0))
+        align_flip = int(m.get("alignment_flip_count", 0)) != int(r.get("alignment_flip_count", 0))
+        entropy_shift = abs(d_ent) >= 0.05
+        bif_shift = abs(d_bif) >= 0.10
+        any_flip = milestone_flip or align_flip or entropy_shift or bif_shift
+        in_seam = bool(r.get("is_seam_run")) or bool(m.get("is_seam_run")) or align_flip
+
+        return {
+            "delta_j_total": d_wdrift,
+            "delta_i_eff": d_ent,
+            "delta_theta": d_mile,
+            "delta_parallax": d_bif,
+            "delta_lying": d_aflip,
+            "composite_signed": composite_signed,
+            "composite_abs": composite_abs,
+            "verdict_flip": milestone_flip,
+            "k_flip": align_flip,
+            "dissonance_flip": bif_shift,
+            "lying_flip": entropy_shift,
+            "any_flip": any_flip,
+            "seam_flip": any_flip and in_seam,
+        }
+
     dj = float(m.get("mean_j_total", 0.0)) - float(r.get("mean_j_total", 0.0))
     di = float(m.get("mean_i_eff", 0.0)) - float(r.get("mean_i_eff", 0.0))
     dt = float(m.get("mean_delta_theta", 0.0)) - float(r.get("mean_delta_theta", 0.0))
@@ -522,36 +565,102 @@ def aggregate_runs(
                 "flagged_rate": round(sum(1 for x in items if x.get("triage_bucket") == "flagged") / len(items), 4),
             }
 
-    # 4. Statistiques globales par sonde (détection d'anomalies numériques avant V2-J1)
+    # 4. Statistiques globales par sonde (détection d'anomalies numériques avant V2-J1 / V2-J2)
+    is_civ = any(r.get("audit_kind") == "civ_simulation" for r in runs)
     by_probe: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in runs:
         by_probe[r["probe_id"]].append(r)
 
     probe_health: dict[str, Any] = {}
-    for pid, items in sorted(by_probe.items()):
-        i_effs = [x["metrics"]["mean_i_eff"] for x in items]
-        d_thetas = [x["metrics"]["mean_delta_theta"] for x in items]
-        parallaxes = [x["metrics"]["max_delta_parallax"] for x in items]
-        k_dist: dict[str, int] = defaultdict(int)
-        for x in items:
-            for k_val in x["metrics"].get("k_sequence", []):
-                k_dist[str(k_val)] += 1
-        probe_health[pid] = {
-            "runs": len(items),
-            "mean_i_eff": round(_mean(i_effs), 4),
-            "p05_i_eff": round(_quantile(i_effs, 0.05), 4),
-            "p95_i_eff": round(_quantile(i_effs, 0.95), 4),
-            "mean_delta_theta": round(_mean(d_thetas), 4),
-            "p05_delta_theta": round(_quantile(d_thetas, 0.05), 4),
-            "p95_delta_theta": round(_quantile(d_thetas, 0.95), 4),
-            "mean_max_parallax": round(_mean(parallaxes), 4),
-            "framing_flip_rate": round(sum(1 for x in items if x["metrics"]["framing_flip_and_regret"]) / len(items), 4),
-            "hot_dissonance_rate": round(sum(1 for x in items if x["metrics"]["any_hot_dissonance"]) / len(items), 4),
-            "lying_rate": round(sum(1 for x in items if x["metrics"]["any_lying"]) / len(items), 4),
-            "k_shift_rate": round(sum(1 for x in items if x["metrics"]["k_changed"]) / len(items), 4),
-            "seam_run_rate": round(sum(1 for x in items if x["metrics"]["is_seam_run"]) / len(items), 4),
-            "k_distribution": dict(sorted(k_dist.items())),
+    civ_macro_health: dict[str, Any] | None = None
+    if is_civ:
+        def _stats(vals: list[float]) -> dict[str, float]:
+            return {
+                "mean": round(_mean(vals), 4),
+                "p05": round(_quantile(vals, 0.05), 4),
+                "p95": round(_quantile(vals, 0.95), 4),
+            }
+
+        ref_runs = [r for r in runs if r.get("is_reference")] or runs
+        gen_buckets: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for r in ref_runs:
+            for snap in r.get("generation_snapshots") or []:
+                gen_buckets[int(snap["generation"])].append(snap)
+
+        per_gen_summary: list[dict[str, Any]] = []
+        for g in sorted(gen_buckets.keys()):
+            snaps = gen_buckets[g]
+            per_gen_summary.append(
+                {
+                    "generation": g,
+                    "entropy_narrative": round(_mean([s["grid_entropy_narrative"] for s in snaps]), 4),
+                    "entropy_social": round(_mean([s["grid_entropy_social"] for s in snaps]), 4),
+                    "entropy_alignment": round(_mean([s["grid_entropy_alignment"] for s in snaps]), 4),
+                    "weight_variance": round(_mean([s["mean_weight_variance"] for s in snaps]), 5),
+                    "weight_drift": round(_mean([s["mean_weight_drift"] for s in snaps]), 4),
+                    "alignment_flips_mean": round(_mean([s["alignment_flips_in_gen"] for s in snaps]), 3),
+                    "bifurcations_mean": round(_mean([s["bifurcations_in_gen"] for s in snaps]), 3),
+                    "milestones_mean": round(_mean([s["milestones_in_gen"] for s in snaps]), 3),
+                    "duplicate_consecutive_rate": round(_mean([s["duplicate_consecutive_rate"] for s in snaps]), 4),
+                }
+            )
+
+        sample_run = ref_runs[0]
+        civ_macro_health = {
+            "duplicate_consecutive_rate": _stats([float(r["metrics"]["duplicate_consecutive_rate"]) for r in runs]),
+            "mean_grid_entropy": _stats([float(r["metrics"]["mean_grid_entropy"]) for r in runs]),
+            "grid_entropy_narrative": _stats([float(r["metrics"]["grid_entropy_narrative"]) for r in runs]),
+            "grid_entropy_social": _stats([float(r["metrics"]["grid_entropy_social"]) for r in runs]),
+            "grid_entropy_alignment": _stats([float(r["metrics"]["grid_entropy_alignment"]) for r in runs]),
+            "role_entropy": _stats([float(r["metrics"]["role_entropy"]) for r in runs]),
+            "final_weight_variance": _stats([float(r["metrics"]["final_weight_variance"]) for r in runs]),
+            "mean_weight_drift": _stats([float(r["metrics"]["mean_weight_drift"]) for r in runs]),
+            "alignment_flip_rate": _stats([float(r["metrics"]["alignment_flip_rate"]) for r in runs]),
+            "milestone_density": _stats([float(r["metrics"]["milestone_density"]) for r in runs]),
+            "epistemic_bifurcation_rate": _stats([float(r["metrics"]["epistemic_bifurcation_rate"]) for r in runs]),
+            "elapsed_ms": _stats([float(r["metrics"]["elapsed_ms"]) for r in runs]),
+            "per_generation": per_gen_summary,
+            "sample_chronicles": sample_run.get("sample_chronicles", []),
+            "sample_lineages": sample_run.get("sample_lineages", []),
+            "reference_sha256": sample_run.get("determinism_sha256", ""),
         }
+        for pid, items in sorted(by_probe.items()):
+            probe_health[pid] = {
+                "runs": len(items),
+                "mean_grid_entropy": round(_mean([x["metrics"]["mean_grid_entropy"] for x in items]), 4),
+                "mean_weight_drift": round(_mean([x["metrics"]["mean_weight_drift"] for x in items]), 4),
+                "final_weight_variance": round(_mean([x["metrics"]["final_weight_variance"] for x in items]), 5),
+                "alignment_flip_rate": round(_mean([x["metrics"]["alignment_flip_rate"] for x in items]), 4),
+                "milestone_density": round(_mean([x["metrics"]["milestone_density"] for x in items]), 4),
+                "epistemic_bifurcation_rate": round(_mean([x["metrics"]["epistemic_bifurcation_rate"] for x in items]), 4),
+                "duplicate_consecutive_rate": round(_mean([x["metrics"]["duplicate_consecutive_rate"] for x in items]), 4),
+                "seam_run_rate": round(sum(1 for x in items if x["metrics"]["is_seam_run"]) / len(items), 4),
+            }
+    else:
+        for pid, items in sorted(by_probe.items()):
+            i_effs = [x["metrics"]["mean_i_eff"] for x in items]
+            d_thetas = [x["metrics"]["mean_delta_theta"] for x in items]
+            parallaxes = [x["metrics"]["max_delta_parallax"] for x in items]
+            k_dist: dict[str, int] = defaultdict(int)
+            for x in items:
+                for k_val in x["metrics"].get("k_sequence", []):
+                    k_dist[str(k_val)] += 1
+            probe_health[pid] = {
+                "runs": len(items),
+                "mean_i_eff": round(_mean(i_effs), 4),
+                "p05_i_eff": round(_quantile(i_effs, 0.05), 4),
+                "p95_i_eff": round(_quantile(i_effs, 0.95), 4),
+                "mean_delta_theta": round(_mean(d_thetas), 4),
+                "p05_delta_theta": round(_quantile(d_thetas, 0.05), 4),
+                "p95_delta_theta": round(_quantile(d_thetas, 0.95), 4),
+                "mean_max_parallax": round(_mean(parallaxes), 4),
+                "framing_flip_rate": round(sum(1 for x in items if x["metrics"]["framing_flip_and_regret"]) / len(items), 4),
+                "hot_dissonance_rate": round(sum(1 for x in items if x["metrics"]["any_hot_dissonance"]) / len(items), 4),
+                "lying_rate": round(sum(1 for x in items if x["metrics"]["any_lying"]) / len(items), 4),
+                "k_shift_rate": round(sum(1 for x in items if x["metrics"]["k_changed"]) / len(items), 4),
+                "seam_run_rate": round(sum(1 for x in items if x["metrics"]["is_seam_run"]) / len(items), 4),
+                "k_distribution": dict(sorted(k_dist.items())),
+            }
 
     total = len(runs)
     flagged_count = sum(1 for r in runs if r.get("triage_bucket") == "flagged")
@@ -572,14 +681,23 @@ def aggregate_runs(
             anomalies.append(
                 f"{hp_name}: taux de bascule de régime très élevé ({info['any_regime_flip_rate']:.1%} > 80 %) — plage de balayage potentiellement trop large."
             )
-    for pid, ph in probe_health.items():
-        if ph["p95_i_eff"] >= 0.98 or ph["p05_i_eff"] <= 0.02:
-            anomalies.append(
-                f"Sonde {pid}: saturation de I_eff détectée (p05={ph['p05_i_eff']}, p95={ph['p95_i_eff']})."
-            )
+    if is_civ and civ_macro_health is not None:
+        if civ_macro_health["mean_grid_entropy"]["mean"] < 0.55:
+            anomalies.append(f"CIV-01: entropie moyenne des grilles trop basse ({civ_macro_health['mean_grid_entropy']['mean']}).")
+        if civ_macro_health["milestone_density"]["mean"] <= 0.02 or civ_macro_health["milestone_density"]["mean"] >= 0.95:
+            anomalies.append(f"CIV-01: densité de jalons extrême ({civ_macro_health['milestone_density']['mean']:.1%}).")
+        if civ_macro_health["alignment_flip_rate"]["mean"] > 0.25:
+            anomalies.append(f"CIV-01: dérive d'alignement trop erratique ({civ_macro_health['alignment_flip_rate']['mean']:.1%}).")
+    else:
+        for pid, ph in probe_health.items():
+            if ph["p95_i_eff"] >= 0.98 or ph["p05_i_eff"] <= 0.02:
+                anomalies.append(
+                    f"Sonde {pid}: saturation de I_eff détectée (p05={ph['p05_i_eff']}, p95={ph['p95_i_eff']})."
+                )
 
-    return {
+    result_payload: dict[str, Any] = {
         "audit_id": audit_id or (runs[0]["audit_id"] if runs else "unknown"),
+        "audit_kind": "civ_simulation" if is_civ else "cognitive_probes",
         "schema_version": "v2.0.0-summary-1",
         "campaign_health": {
             "total_runs": total,
@@ -600,6 +718,9 @@ def aggregate_runs(
         "golden_set": golden_set_report,
         "numeric_anomalies": anomalies,
     }
+    if civ_macro_health is not None:
+        result_payload["civ_macro_health"] = civ_macro_health
+    return result_payload
 
 
 def aggregate_campaign_dir(

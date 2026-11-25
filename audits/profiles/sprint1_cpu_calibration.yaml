@@ -1,5 +1,6 @@
 audit_id: sprint1_cpu_calibration
 version: v2.0.0-civilizational-seed
+sprint_slug: sprint_1_tax01_audit01
 archive_root: tech_specs/audit
 description: >-
   Première campagne de calibration CPU Sprint 1 (v2.0.0) : balayage OFAT sur les hyperparamètres

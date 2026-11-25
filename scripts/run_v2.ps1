@@ -26,13 +26,13 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("", "pytest", "audit-cpu", "audit-gemma4", "all", "dry-run", "export-md", "self-check")]
+    [ValidateSet("", "pytest", "audit-cpu", "audit-gemma4", "audit-civ01", "all", "dry-run", "export-md", "self-check")]
     [string]$Mode = "",
 
     [ValidateSet("mock", "bge_m3")]
     [string]$Embedder = "mock",
 
-    [string]$Version = "v2.0.0-civilizational-seed",
+    [string]$Version = "v2",
 
     [switch]$KeepServers,
     [switch]$NoOpenReport,
@@ -384,13 +384,18 @@ function Assert-Venv {
 
 function Invoke-PytestMode {
     Assert-Venv
-    Write-Step "Exécution pytest — Tests Sprint 1 (v2.0.0) avec couverture (0 Mo VRAM)"
-    & $Python -m pytest `
-        tests/test_v2_tax01_taxonomy_and_solver.py `
-        tests/test_v2_tax01_pipeline_and_transmission.py `
-        tests/test_v2_audit01_harness.py `
-        --cov=backend.cognitive --cov=backend.audit --cov-report=term-missing
-    if ($LASTEXITCODE -ne 0) { throw "Échec des tests Sprint 1 (code $LASTEXITCODE)." }
+    Write-Step "Exécution pytest — Tests v2.0.0 (Sprint 1 + Sprint 2 CIV-01) avec couverture (0 Mo VRAM)"
+    $v2Tests = @(
+        "tests/test_v2_tax01_taxonomy_and_solver.py",
+        "tests/test_v2_tax01_pipeline_and_transmission.py",
+        "tests/test_v2_audit01_harness.py"
+    )
+    $civTests = @(Get-ChildItem -Path (Join-Path $Root "tests") -Filter "test_v2_civ01_*.py" -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "tests/$($_.Name)" })
+    if (@($civTests).Count -gt 0) { $v2Tests += $civTests }
+
+    & $Python -m pytest @v2Tests `
+        --cov=backend.cognitive --cov=backend.civilization --cov=backend.forge --cov=backend.audit --cov-report=term-missing
+    if ($LASTEXITCODE -ne 0) { throw "Échec des tests v2.0.0 (code $LASTEXITCODE)." }
 
     Write-Step "Exécution pytest — Non-régression backend complète (0 Mo VRAM)"
     & $Python -m pytest -q --ignore=tests/e2e --ignore=tests/test_real_llama.py
@@ -457,13 +462,18 @@ function Invoke-AuditGemma4Mode([hashtable]$Registry) {
     Invoke-AuditCampaign "sprint1_gemma4_blind_ab.yaml" @("--llm")
 }
 
+function Invoke-AuditCiv01Mode {
+    Invoke-AuditCampaign "sprint2_civ01_audit.yaml" @("--cpu-only")
+}
+
 function Invoke-ExportMdMode {
     Assert-Venv
-    Write-Step "Génération du pack unique de transmission Markdown ($Version — 0 Mo VRAM)"
-    & $Python -m backend.audit.md_exporter --version $Version
+    $gen = if ($Version.StartsWith("v2")) { "v2" } elseif ($Version.StartsWith("v1")) { "v1" } else { $Version }
+    Write-Step "Génération du pack unique de transmission Markdown ($gen — 0 Mo VRAM)"
+    & $Python -m backend.audit.md_exporter --version $gen
     if ($LASTEXITCODE -ne 0) { throw "Échec de l'export Markdown (code $LASTEXITCODE)." }
 
-    $latestMd = Join-Path $Root "tech_specs\audit\$Version\TRANSMISSION_LATEST.md"
+    $latestMd = Join-Path $Root "tech_specs\audit\$gen\TRANSMISSION_LATEST.md"
     if (Test-Path $latestMd) {
         Write-Ok "Fichier unique prêt à transmettre : $latestMd"
         if (-not $NoOpenReport) {
@@ -553,24 +563,26 @@ HTTPServer(("127.0.0.1", $testPort), H).serve_forever()
 function Show-InteractiveMenu {
     Write-Host ""
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  LANCEUR ONE-CLICK v2.0.0 (civilizational-seed — Sprint 1) " -ForegroundColor Cyan
+    Write-Host "  LANCEUR ONE-CLICK v2.0.0 (civilizational-seed — Sprints 1-2)" -ForegroundColor Cyan
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  [1] pytest       - Tests Sprint 1 + non-régression (0 Mo VRAM)"
-    Write-Host "  [2] audit-cpu    - Calibration CPU + ouverture report.html (0 Mo VRAM)"
+    Write-Host "  [1] pytest       - Tests v2.0.0 (Sprint 1 + 2) + non-régression (0 Mo VRAM)"
+    Write-Host "  [2] audit-cpu    - Calibration CPU Sprint 1 + report.html (0 Mo VRAM)"
     Write-Host "  [3] audit-gemma4 - Auto llama-server + Blind A/B + report.html + arrêt propre"
-    Write-Host "  [4] all          - pytest (fail-fast) -> audit-cpu -> audit-gemma4 -> export-md"
-    Write-Host "  [5] dry-run      - Devis de tous les profils d'audit (< 1 s, 0 serveur)"
-    Write-Host "  [6] export-md    - Pack unique de transmission Markdown (0 Mo VRAM)"
+    Write-Host "  [4] audit-civ01  - Audit CPU multi-générationnel Sprint 2 CIV-01 (0 Mo VRAM)"
+    Write-Host "  [5] all          - pytest -> audit-cpu -> audit-civ01 -> audit-gemma4 -> export-md"
+    Write-Host "  [6] dry-run      - Devis de tous les profils d'audit (< 1 s, 0 serveur)"
+    Write-Host "  [7] export-md    - Pack unique de transmission Markdown (0 Mo VRAM)"
     Write-Host "  [Q] Quitter"
     Write-Host "------------------------------------------------------------" -ForegroundColor DarkGray
-    $choice = Read-Host "Votre choix [1-6 / Q]"
+    $choice = Read-Host "Votre choix [1-7 / Q]"
     switch ($choice.Trim().ToUpperInvariant()) {
         "1" { return "pytest" }
         "2" { return "audit-cpu" }
         "3" { return "audit-gemma4" }
-        "4" { return "all" }
-        "5" { return "dry-run" }
-        "6" { return "export-md" }
+        "4" { return "audit-civ01" }
+        "5" { return "all" }
+        "6" { return "dry-run" }
+        "7" { return "export-md" }
         "Q" { return "" }
         default {
             Write-Err "Choix invalide : $choice"
@@ -597,11 +609,13 @@ try {
         "dry-run"      { Invoke-DryRunMode }
         "audit-cpu"    { Invoke-AuditCpuMode }
         "audit-gemma4" { Invoke-AuditGemma4Mode $Registry }
+        "audit-civ01"  { Invoke-AuditCiv01Mode }
         "export-md"    { Invoke-ExportMdMode }
         "self-check"   { Invoke-SelfCheckMode $Registry }
         "all" {
             Invoke-PytestMode
             Invoke-AuditCpuMode
+            Invoke-AuditCiv01Mode
             Invoke-AuditGemma4Mode $Registry
             Invoke-ExportMdMode
         }

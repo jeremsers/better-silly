@@ -30,6 +30,7 @@ from typing import Any
 import yaml
 
 from backend.audit.aggregator import load_runs_jsonl
+from backend.audit.profile import archive_generation
 
 
 def _fmt(val: Any, digits: int = 3) -> str:
@@ -113,6 +114,7 @@ def _find_matching_raw_runs(cdir: Path, runs_root: Path | None) -> Path | None:
 def _render_campaign_section(
     cdir: Path,
     *,
+    sprint_slug: str | None = None,
     runs_root: Path | None = None,
     max_seam_cases: int = 8,
     max_dialogue_probes: int = 5,
@@ -129,9 +131,10 @@ def _render_campaign_section(
     label = _campaign_label(cdir, profile)
     cpu_only = bool(profile.get("cpu_only", True))
     embedder = str(profile.get("embedder_mode") or "mock")
+    sprint_tag = f" (`{sprint_slug}`)" if sprint_slug else ""
 
     lines: list[str] = []
-    lines.append(f"## Campagne : `{cdir.name}` — {label}")
+    lines.append(f"## Campagne : `{cdir.name}`{sprint_tag} — {label}")
     lines.append("")
     lines.append(
         f"- **Mode :** {'CPU pur (0 Mo VRAM)' if cpu_only else 'LLM réel (`gemma-4`)'} | "
@@ -208,9 +211,84 @@ def _render_campaign_section(
             )
         lines.append("")
 
-    # 4. Santé par sonde
+    # 4. Santé macroscopique CIV-01 OU Santé numérique par sonde
+    civ_health = summary.get("civ_macro_health")
+    if civ_health:
+        lines.append("### Santé Écologique & Dérive Multi-Générationnelle (`CIV-01`)")
+        lines.append("")
+        lines.append("| Métrique Macroscopique | `p05` | Moyenne | `p95` |")
+        lines.append("| :--- | :---: | :---: | :---: |")
+        for key, title in (
+            ("mean_grid_entropy", "Entropie moyenne des 3 grilles 3×3 (anti-effondrement)"),
+            ("grid_entropy_narrative", "Entropie grille Narrative"),
+            ("grid_entropy_social", "Entropie grille Sociale"),
+            ("grid_entropy_alignment", "Entropie grille Alignement"),
+            ("role_entropy", "Entropie des 4 rôles écologiques"),
+            ("duplicate_consecutive_rate", "Taux de doublons consécutifs (anti-clonage)"),
+            ("final_weight_variance", "Variance finale des poids après G générations"),
+            ("mean_weight_drift", "Dérive cumulée des poids (Gen 0 → Gen G)"),
+            ("alignment_flip_rate", "Fréquence des bascules d'alignement"),
+            ("milestone_density", "Densité de jalons civilisationnels"),
+            ("epistemic_bifurcation_rate", "Taux de bifurcations épistémiques (Pôle A vs B)"),
+            ("elapsed_ms", "Durée Passe 2 CPU (ms)"),
+        ):
+            st = civ_health.get(key) or {}
+            lines.append(
+                f"| {title} | {_fmt(st.get('p05'), 4)} | **{_fmt(st.get('mean'), 4)}** | {_fmt(st.get('p95'), 4)} |"
+            )
+        lines.append("")
+
+        # Verdict explicite sur weight_lr et alignment_lr à horizon long
+        if "weight_lr" in ofat or "alignment_lr" in ofat:
+            lines.append("#### Réévaluation Horizon Long : `weight_lr` & `alignment_lr`")
+            lines.append("")
+            for hp_k in ("weight_lr", "alignment_lr", "inheritance_ratio", "milestone_delta_threshold"):
+                if hp_k in ofat:
+                    v = ofat[hp_k]
+                    lines.append(
+                        f"- **`{hp_k}`** → **`{v['label']}`** (`{v['recommendation']}`) : "
+                        f"effet moy. `{_fmt(v['mean_abs_effect'], 4)}`, `p95={_fmt(v['p95_abs_effect'], 4)}`, "
+                        f"bascules `{_pct(v['any_regime_flip_rate'])}`, cohérence `{v['directional_ratio']}` (`SNR={_fmt(v['snr'], 2)}`)"
+                    )
+            lines.append("")
+
+        per_gen = civ_health.get("per_generation") or []
+        if per_gen:
+            lines.append("#### Évolution par Génération (référence)")
+            lines.append("")
+            lines.append("| Gén. | Entr. Narr. | Entr. Soc. | Entr. Align. | Var. Poids | Drift Poids | Flips Align. | Bifurc. | Jalons | Doublons |")
+            lines.append("| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
+            for g in per_gen:
+                lines.append(
+                    f"| G{g['generation']} | {_fmt(g['entropy_narrative'], 3)} | {_fmt(g['entropy_social'], 3)} | "
+                    f"{_fmt(g['entropy_alignment'], 3)} | {_fmt(g['weight_variance'], 4)} | {_fmt(g['weight_drift'], 3)} | "
+                    f"{_fmt(g['alignment_flips_mean'], 2)} | {_fmt(g['bifurcations_mean'], 2)} | "
+                    f"{_fmt(g['milestones_mean'], 2)} | {_fmt(g['duplicate_consecutive_rate'], 3)} |"
+                )
+            lines.append("")
+
+        chronicles = civ_health.get("sample_chronicles") or []
+        lineages = civ_health.get("sample_lineages") or []
+        if chronicles or lineages:
+            lines.append("#### Chronique Synthétique (Jalons & Lignées Marquantes — graine de référence)")
+            lines.append("")
+            if civ_health.get("reference_sha256"):
+                lines.append(f"- **Empreinte déterminisme SHA-256 :** `{civ_health['reference_sha256']}`")
+            for ch in chronicles[:3]:
+                lines.append(
+                    f"- **Jalon :** {ch.get('title')} (`Δ={_fmt(ch.get('delta_magnitude'), 2)}`, `gap={_fmt(ch.get('divergence_gap'), 2)}`)"
+                )
+                lines.append(f"  - *Pôle A :* {ch.get('pole_a')}")
+                lines.append(f"  - *Pôle B :* {ch.get('pole_b')}")
+            for lin in lineages[:3]:
+                scars = ", ".join(lin.get("notable_scars") or []) or "aucune cicatrice majeure"
+                lines.append(
+                    f"- **Lignée `{lin.get('surname')}`** (`{lin.get('faction_id')}`, {lin.get('generations_spanned')} gén.) : {scars}"
+                )
+            lines.append("")
+
     probes = summary.get("probe_health") or {}
-    if probes:
+    if probes and not civ_health:
         lines.append("### Santé Numérique par Sonde")
         lines.append("")
         lines.append("| Sonde | Runs | `I_eff` (p05 / moy / p95) | `Δθ` (p05 / moy / p95) | `ΔP` moy. | Cadrage | Diss. | Mensonge | Bascule K | Distribution `K` |")
@@ -383,12 +461,18 @@ def _git_metadata(repo_root: Path) -> dict[str, str]:
 
 
 def _extract_test_report_digest(repo_root: Path, version: str) -> str:
-    spec_dir = repo_root / "tech_specs" / version
-    if not spec_dir.exists():
+    gen = archive_generation(version)
+    candidates: list[Path] = []
+    gen_dir = repo_root / "tech_specs" / gen
+    if gen_dir.exists():
+        candidates.extend(gen_dir.glob("*/TEST_REPORT_*.md"))
+        candidates.extend(gen_dir.glob("TEST_REPORT_*.md"))
+    legacy_dir = repo_root / "tech_specs" / version
+    if legacy_dir != gen_dir and legacy_dir.exists():
+        candidates.extend(legacy_dir.glob("TEST_REPORT_*.md"))
+    if not candidates:
         return ""
-    reports = sorted(spec_dir.glob("TEST_REPORT_*.md"))
-    if not reports:
-        return ""
+    reports = sorted({p.resolve() for p in candidates}, key=lambda p: p.name)
     latest = reports[-1]
     keep: list[str] = []
     for ln in latest.read_text(encoding="utf-8").splitlines():
@@ -397,9 +481,12 @@ def _extract_test_report_digest(repo_root: Path, version: str) -> str:
         if any(
             k in ln
             for k in (
+                "Tests `v2.0.0`",
                 "Tests Sprint",
                 "Couverture nouveaux",
                 "Non-régression backend",
+                "Déterminisme `CIV-01`",
+                "Latence CPU Passe 2",
                 "Invariance VRAM",
                 "Outillage One-Click",
             )
@@ -408,11 +495,37 @@ def _extract_test_report_digest(repo_root: Path, version: str) -> str:
     if not keep:
         return ""
     header = "| Métrique | Valeur |\n| :--- | :--- |\n"
-    return f"### Synthèse Tests & Couverture (`{latest.name}`)\n\n" + header + "\n".join(keep) + "\n"
+    rel_name = f"{latest.parent.name}/{latest.name}" if latest.parent.name.startswith("sprint_") else latest.name
+    return f"### Synthèse Tests & Couverture (`{rel_name}`)\n\n" + header + "\n".join(keep) + "\n"
+
+
+def _discover_archived_campaigns(arch_dir: Path) -> list[tuple[str, Path, dict[str, Any], dict[str, Any]]]:
+    """Recense toutes les campagnes archivées sous `arch_dir/<sprint_slug>/<campaign>/` (et à plat en fallback)."""
+    found: list[tuple[str, Path, dict[str, Any], dict[str, Any]]] = []
+    if not arch_dir.exists():
+        return found
+    for child in sorted(arch_dir.iterdir()):
+        if not child.is_dir():
+            continue
+        if (child / "summary.json").exists():
+            prof = _load_profile_dict(child)
+            summ = json.loads((child / "summary.json").read_text(encoding="utf-8"))
+            slug = str(prof.get("sprint_slug") or "unscoped")
+            found.append((slug, child, prof, summ))
+        else:
+            # Dossier de sprint (`sprint_1_tax01_audit01`, `sprint_2_civ01`, ...)
+            for sub in sorted(child.iterdir()):
+                if sub.is_dir() and (sub / "summary.json").exists():
+                    prof = _load_profile_dict(sub)
+                    summ = json.loads((sub / "summary.json").read_text(encoding="utf-8"))
+                    found.append((child.name, sub, prof, summ))
+    # Tri chronologique strict par nom de dossier horodaté `YYYYMMDD_HHMMSS_...`
+    found.sort(key=lambda item: (item[1].name, item[0]))
+    return found
 
 
 def export_sprint_transmission_bundle(
-    version: str = "v2.0.0-civilizational-seed",
+    version: str = "v2",
     *,
     repo_root: Path | str = ".",
     archive_root: Path | str = "tech_specs/audit",
@@ -421,46 +534,45 @@ def export_sprint_transmission_bundle(
 ) -> tuple[Path, Path]:
     """Compile en UN SEUL fichier Markdown consolidé toutes les informations pertinentes de fin de sprint.
 
-    Retourne `(timestamped_path, latest_path)` :
+    Agrège automatiquement les campagnes de `tech_specs/audit/<gen>/*/` et écrit à la racine
+    `tech_specs/audit/<gen>/` :
     - `TRANSMISSION_<YYYYMMDD_HHMMSS>.md` (archive horodatée non-destructive),
-    - `TRANSMISSION_LATEST.md` (pointeur vers la dernière transmission de la version).
+    - `TRANSMISSION_LATEST.md` (pointeur global vers la dernière transmission).
     """
     root = Path(repo_root).resolve()
-    arch_dir = (root / archive_root / version) if not Path(archive_root).is_absolute() else (Path(archive_root) / version)
+    gen = archive_generation(version)
+    arch_dir = (root / archive_root / gen) if not Path(archive_root).is_absolute() else (Path(archive_root) / gen)
     rroot = (root / runs_root) if not Path(runs_root).is_absolute() else Path(runs_root)
     out_dir = Path(output_dir) if output_dir else arch_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Recense toutes les campagnes archivées contenant un summary.json
-    all_campaigns: list[tuple[Path, dict[str, Any], dict[str, Any]]] = []
-    if arch_dir.exists():
-        for sub in sorted(arch_dir.iterdir()):
-            if sub.is_dir() and (sub / "summary.json").exists():
-                prof = _load_profile_dict(sub)
-                summ = json.loads((sub / "summary.json").read_text(encoding="utf-8"))
-                all_campaigns.append((sub, prof, summ))
+    # Recense toutes les campagnes archivées sous tech_specs/audit/<gen>/*/
+    all_campaigns = _discover_archived_campaigns(arch_dir)
 
-    # Sélectionne la campagne la plus récente par canal (CPU mock, CPU bge_m3, LLM gemma-4, etc.)
-    latest_by_channel: dict[str, tuple[Path, dict[str, Any], dict[str, Any]]] = {}
+    # Sélectionne la campagne la plus récente par canal (CPU mock, CPU bge_m3, LLM gemma-4, CIV-01, etc.)
+    latest_by_channel: dict[str, tuple[str, Path, dict[str, Any], dict[str, Any]]] = {}
     for item in all_campaigns:
-        cdir, prof, _summ = item
+        _slug, cdir, prof, _summ = item
         ch = _campaign_channel_key(cdir, prof)
-        latest_by_channel[ch] = item  # sorted(iterdir) -> le dernier horodatage gagne
+        latest_by_channel[ch] = item  # tri chronologique -> le dernier horodatage gagne
 
     git_info = _git_metadata(root)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    display_version = "v2.0.0-civilizational-seed" if gen == "v2" else version
+    sprints_seen = sorted({slug for slug, *_ in all_campaigns})
 
     md: list[str] = []
-    md.append(f"# PACK DE TRANSMISSION D'AUDIT CONSOLIDÉ — `{version}`")
+    md.append(f"# PACK DE TRANSMISSION D'AUDIT CONSOLIDÉ — `{display_version}` (`{gen}`)")
     md.append("")
     md.append("> Fichier unique autonome généré automatiquement pour transmission à un auditeur humain ou IA (0 dépendance externe).")
     md.append("")
     md.append("| Métadonnée | Valeur |")
     md.append("| :--- | :--- |")
-    md.append(f"| **Version / Jalon** | `{version}` |")
+    md.append(f"| **Version / Génération** | `{display_version}` (`tech_specs/audit/{gen}/`) |")
+    md.append(f"| **Sprints agrégés** | `{', '.join(sprints_seen) if sprints_seen else 'aucun'}` |")
     md.append(f"| **Généré le** | `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}` |")
     md.append(f"| **Branche / Commit Git** | `{git_info['branch']}` @ `{git_info['commit']}` ({git_info['dirty']}) |")
-    md.append(f"| **Campagnes archivées dans la version** | `{len(all_campaigns)}` (historique complet conservé, zéro écrasement) |")
+    md.append(f"| **Campagnes archivées dans `{gen}`** | `{len(all_campaigns)}` (historique complet conservé, zéro écrasement) |")
     md.append(f"| **Campagnes actives détaillées ci-dessous** | `{len(latest_by_channel)}` (dernière passe de chaque canal) |")
     md.append("")
 
@@ -472,21 +584,28 @@ def export_sprint_transmission_bundle(
     md.append("## 1. Chronologie & Comparatif Avant / Après (toutes les passes archivées)")
     md.append("")
     if not all_campaigns:
-        md.append("_Aucune campagne archivée trouvée pour cette version._")
+        md.append("_Aucune campagne archivée trouvée pour cette génération._")
         md.append("")
     else:
-        md.append("| Dossier archivé | Canal / Mode | Runs | `flagged_rate` | Coutures | Sonde 1 `Δθ` | `K=3` (tours) | Anomalies |")
-        md.append("| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |")
-        for cdir, prof, summ in all_campaigns:
+        md.append("| Sprint | Dossier archivé | Canal / Mode | Runs | `flagged_rate` | Coutures | Repère clé (Sonde 1 `Δθ` / CIV Entropie) | `K=3` / Drift `w` | Anomalies |")
+        md.append("| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |")
+        for slug, cdir, prof, summ in all_campaigns:
             h = summ.get("campaign_health", {})
             ph = summ.get("probe_health", {})
-            s1_dth = ph.get("anti_sycophancy", {}).get("mean_delta_theta")
-            k3_total = sum(int((p.get("k_distribution") or {}).get("3", 0)) for p in ph.values())
+            civ = summ.get("civ_macro_health")
             anom_n = len(summ.get("numeric_anomalies") or [])
+            if civ:
+                key_metric = f"ent={_fmt(civ['mean_grid_entropy']['mean'], 3)}"
+                second_metric = f"drift={_fmt(civ['mean_weight_drift']['mean'], 3)}"
+            else:
+                s1_dth = ph.get("anti_sycophancy", {}).get("mean_delta_theta")
+                k3_total = sum(int((p.get("k_distribution") or {}).get("3", 0)) for p in ph.values())
+                key_metric = f"Δθ={_fmt(s1_dth, 2)}"
+                second_metric = f"K3:{k3_total}"
             md.append(
-                f"| `{cdir.name}` | {_campaign_label(cdir, prof)} | {h.get('total_runs', 0)} | "
+                f"| `{slug}` | `{cdir.name}` | {_campaign_label(cdir, prof)} | {h.get('total_runs', 0)} | "
                 f"**{_pct(h.get('mechanical_flag_rate'))}** | {_pct(h.get('seam_run_rate'))} | "
-                f"{_fmt(s1_dth, 2)} | `{k3_total}` | `{anom_n}` |"
+                f"`{key_metric}` | `{second_metric}` | `{anom_n}` |"
             )
         md.append("")
 
@@ -495,8 +614,8 @@ def export_sprint_transmission_bundle(
     md.append("")
     md.append("## 2. Détail Complet des Dernières Campagnes Actives")
     md.append("")
-    for _ch, (cdir, _prof, _summ) in sorted(latest_by_channel.items()):
-        md.append(_render_campaign_section(cdir, runs_root=rroot, max_seam_cases=8, max_dialogue_probes=5))
+    for _ch, (slug, cdir, _prof, _summ) in sorted(latest_by_channel.items()):
+        md.append(_render_campaign_section(cdir, sprint_slug=slug, runs_root=rroot, max_seam_cases=8, max_dialogue_probes=5))
         md.append("---")
         md.append("")
 
@@ -513,7 +632,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="python -m backend.audit.md_exporter",
         description="Génère un fichier Markdown unique de transmission d'audit.",
     )
-    p.add_argument("--version", type=str, default="v2.0.0-civilizational-seed", help="Version d'archive à consolider.")
+    p.add_argument("--version", type=str, default="v2", help="Génération/version d'archive à consolider (ex: v2).")
     p.add_argument("--campaign", type=str, help="Exporte uniquement un dossier de campagne précis (transmission.md).")
     p.add_argument("--archive-root", type=str, default="tech_specs/audit", help="Racine des archives versionnées.")
     p.add_argument("--runs-root", type=str, default="audits/runs", help="Racine des runs bruts (pour extraits LLM).")

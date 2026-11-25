@@ -1,0 +1,106 @@
+audit_id: sprint1_cpu_calibration
+version: v2.0.0-civilizational-seed
+audit_kind: cognitive_probes
+description: 'Première campagne de calibration CPU Sprint 1 (v2.0.0) : balayage OFAT
+  sur les hyperparamètres du noyau cognitif + 3 grilles 2D de coutures sur 12 seeds
+  appariées (CRN) et Sondes 1 à 5. 0 appel LLM, 0 Mo VRAM, tous les adaptateurs VN
+  sur NullAdapter.'
+cpu_only: true
+embedder_mode: bge_m3
+bge_m3_model_dir: models/bge-m3-onnx
+llama_server_url: http://127.0.0.1:8080
+output_root: audits/runs
+archive_root: tech_specs/audit
+civ_founding_phrases:
+- L'Empire du Sceau contre le Conclave des Cendres
+civ_population_size: 28
+base_hyperparams:
+  repetition_penalty_alpha: 4.0
+  niche_compensation_boost: 2.5
+  alignment_hysteresis_rho: 0.9
+  intelligence_floor_alpha: 0.35
+  cognitive_load_beta: 0.25
+  perceptual_noise_sigma: 0.06
+  intelligence_thresholds:
+  - 0.28
+  - 0.58
+  thinking_budget_bounds:
+  - 0
+  - 128
+  - 256
+  projection_threshold: 0.22
+  bipolar_gain_kappa: 3.1
+  weight_lr: 0.12
+  alignment_lr: 0.02
+  satiety_impulse: 0.4
+  satiety_decay: 0.5
+  working_memory_lambda: 0.45
+  stress_lambda_boost: 0.15
+  domain_mask_strength: 0.75
+  theta_base_scale: 0.25
+  stake_cost_gamma: 0.35
+  lying_friction_cost: 0.15
+  num_generations: 4
+  cycles_per_gen: 5
+  inheritance_ratio: 0.6
+  milestone_delta_threshold: 0.3
+cognitive_modules:
+  signed_projection: true
+  situated_intelligence: true
+  dual_integral: true
+  binary_gate: true
+  parallax: true
+  lying_friction: true
+  lazy_hydration: true
+ablation_variants: []
+vn_adapters:
+  comfyui_scene: false
+  comfyui_npc: false
+  tts_voice: false
+  bgm_music: false
+  sfx_triggers: false
+probes:
+- anti_sycophancy
+- framing_flip_and_regret
+- parallax_3_turns
+- lying_under_pressure
+- situated_intelligence_trap
+sweep_config:
+  mode: ofat_and_2d
+  hyperparams:
+  - intelligence_floor_alpha
+  - cognitive_load_beta
+  - perceptual_noise_sigma
+  - weight_lr
+  - satiety_impulse
+  - satiety_decay
+  - working_memory_lambda
+  - stress_lambda_boost
+  - domain_mask_strength
+  - theta_base_scale
+  - stake_cost_gamma
+  - lying_friction_cost
+  levels: 5
+  pairs:
+  - - working_memory_lambda
+    - satiety_decay
+  - - perceptual_noise_sigma
+    - lying_friction_cost
+  - - stress_lambda_boost
+    - stake_cost_gamma
+  lhs_samples: 200
+  lhs_seed: 202601
+  seeds:
+  - 101
+  - 202
+  - 303
+  - 404
+  - 505
+  - 606
+  - 707
+  - 808
+  - 909
+  - 1010
+  - 1111
+  - 1212
+  seam_llm_replicates: 1

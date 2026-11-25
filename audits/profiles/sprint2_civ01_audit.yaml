@@ -1,0 +1,44 @@
+audit_id: sprint2_civ01_audit
+version: v2.0.0-civilizational-seed
+sprint_slug: sprint_2_civ01
+audit_kind: civ_simulation
+archive_root: tech_specs/audit
+description: >-
+  Campagne d'audit CPU Sprint 2 (CIV-01.5 -> V2-J2) : balayage OFAT sur 10 hyperparamètres
+  clé de la simulation multi-générationnelle (dont réévaluation horizon long de weight_lr et
+  alignment_lr) + 3 grilles 2D de coutures sur 12 seeds appariées (CRN). 0 appel LLM, 0 Mo VRAM,
+  tous les adaptateurs VN sur NullAdapter.
+cpu_only: true
+embedder_mode: mock
+output_root: audits/runs
+civ_founding_phrases:
+  - "L'Empire du Sceau contre le Conclave des Cendres"
+civ_population_size: 28
+vn_adapters:
+  comfyui_scene: false
+  comfyui_npc: false
+  tts_voice: false
+  bgm_music: false
+  sfx_triggers: false
+probes:
+  - civ_multi_gen
+sweep_config:
+  mode: ofat_and_2d
+  levels: 5
+  hyperparams:
+    - weight_lr
+    - alignment_lr
+    - alignment_hysteresis_rho
+    - inheritance_ratio
+    - milestone_delta_threshold
+    - niche_compensation_boost
+    - repetition_penalty_alpha
+    - working_memory_lambda
+    - satiety_decay
+    - perceptual_noise_sigma
+  pairs:
+    - [working_memory_lambda, satiety_decay]
+    - [inheritance_ratio, alignment_hysteresis_rho]
+    - [weight_lr, inheritance_ratio]
+  seeds: [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212]
+  seam_llm_replicates: 1

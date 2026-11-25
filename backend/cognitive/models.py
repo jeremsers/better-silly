@@ -83,7 +83,7 @@ class SimulationHyperparams(BaseModel):
     # Seuil purement représentationnel (Transmission + X-Ray, sans masquage numérique dans J_total).
     projection_threshold: float = Field(default=0.22, ge=0.15, le=0.35)
     # Gain différentiel bipolaire : s_k = clip(kappa * (cos(x, e_pos) - cos(x, e_neg)), -1, +1).
-    bipolar_gain_kappa: float = Field(default=4.5, ge=1.0, le=10.0)
+    bipolar_gain_kappa: float = Field(default=3.1, ge=1.0, le=10.0)
     weight_lr: float = Field(default=0.12, ge=0.01, le=0.50)
     alignment_lr: float = Field(default=0.02, ge=0.001, le=0.10)
     satiety_impulse: float = Field(default=0.40, ge=0.05, le=1.00)

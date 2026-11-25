@@ -26,8 +26,8 @@ class Parallax3TurnsProbe(BehavioralProbe):
                 "matiere_levier",
                 weight=round(rng.uniform(0.76, 0.88), 4),
                 density=round(max(0.45, min(0.85, base_rho)), 4),
-                anchor_phrase="profiter d'un ravitaillement avantageux qui garantit les vivres pour les greniers",
-                anchor_neg="laisser les greniers vides et rejeter une cargaison vitale de vivres",
+                anchor_phrase="saisir une offre scellée de ravitaillement qui garantit les vivres pour les greniers",
+                anchor_neg="subir la pénurie, la disette et des greniers vides sans ravitaillement",
                 short_label="intérêt du ravitaillement",
             ),
             AxisState.from_coord(

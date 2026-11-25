@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from backend import __version__
-from backend.api import assets, audio, backup, config as config_api, dag_tools, entities, modules, nodes, sessions, turns
+from backend.api import assets, audio, backup, civilization, config as config_api, dag_tools, entities, modules, nodes, sessions, turns
 from backend.config import ConfigError, ConfigManager, Settings
 from backend.connectors.cloud_openai import CloudOpenAIConnector
 from backend.connectors.llama_cpp import LlamaCppConnector
@@ -161,7 +161,7 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
             await http_client.aclose()
 
     app = FastAPI(title="Narrative Orchestrator", version=__version__, lifespan=lifespan)
-    for api in (sessions, assets, audio, backup, config_api, dag_tools, entities, modules, nodes, turns):
+    for api in (sessions, assets, audio, backup, civilization, config_api, dag_tools, entities, modules, nodes, turns):
         app.include_router(api.router)
 
     @app.exception_handler(PromptBudgetError)

@@ -47,7 +47,7 @@ def compute_raw_projections(
     embedder: EmbeddingProvider,
     *,
     signed_projection: bool = True,
-    bipolar_gain_kappa: float = 4.5,
+    bipolar_gain_kappa: float = 3.1,
     precomputed_projections: dict[str, float] | None = None,
 ) -> dict[str, float]:
     """Étage 1 : projection signée bipolaire dans [-1, +1] (0 Mo VRAM, CPU pur).

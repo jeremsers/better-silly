@@ -22,7 +22,11 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 5. **Sérialisation & Observabilité :** Chaque état intermédiaire produit par le pipeline CPU est sérialisable en JSON sans perte afin d'alimenter directement le `.jsonl` d'audit et l'inspecteur X-Ray.
 6. **Couverture de tests :** Tests unitaires `pytest` verts pour le backend Python ; typage TypeScript strict sans erreur (`tsc --noEmit`) pour le frontend.
 7. **Invariant Outillage One-Click :** Tout nouveau serveur, service multimodal (`ComfyUI`, `TTS`, `BGM`, `Backend`, `Frontend`), profil d'audit ou suite de tests (y compris Playwright E2E en Sprint 4) ajouté dans un sprint DOIT être branché dans `scripts/run_v2.ps1` et exposé dans `RUN_V2_AUDIT.bat` avant la clôture du sprint.
-8. **Archivage non-destructif & Pack de transmission Markdown unique :** Chaque campagne d'audit est archivée dans un dossier horodaté `tech_specs/audit/<version>/<YYYYMMDD_HHMMSS>_<audit_id>/` (aucun rapport antérieur n'est jamais écrasé). À chaque fin de sprint ou de boucle de correction, `EXPORT_AUDIT_MD.bat` (`RUN_V2_AUDIT.bat -Mode export-md`) DOIT être exécuté afin de produire le fichier unique consolidé `TRANSMISSION_<YYYYMMDD_HHMMSS>.md` (+ `TRANSMISSION_LATEST.md`) regroupant chronologie avant/après, KPI, diagnostics OFAT/2D/ablations, santé par sonde, coutures et extraits LLM.
+8. **Arborescence granulaire par sprint, archivage non-destructif & Pack de transmission Markdown unique :**
+   * La documentation de clôture de chaque sprint est rangée sous **`tech_specs/v2/<sprint_slug>/`** (`SPRINT_X_RUNDOWN.md`, `TEST_REPORT_SPRINT_X.md`, `BACKLOG_SPRINT_X_ARCHIVE.md`) ; l'historique `v1.x` (`M0..M9` et audits UI) est archivé sous `tech_specs/v1/`.
+   * Slugs canoniques `v2` : `sprint_1_tax01_audit01`, `sprint_2_civ01`, `sprint_3_lazy01_sfx01`, `sprint_4_ui02_audit02`.
+   * Chaque campagne d'audit est archivée de manière non-destructive sous **`tech_specs/audit/v2/<sprint_slug>/<YYYYMMDD_HHMMSS>_<audit_id>/`** (aucun rapport antérieur n'est jamais écrasé).
+   * À chaque fin de sprint ou de boucle de correction, `EXPORT_AUDIT_MD.bat` (`RUN_V2_AUDIT.bat -Mode export-md`) DOIT être exécuté afin d'agréger `tech_specs/audit/v2/*/` et produire le fichier unique consolidé **`tech_specs/audit/v2/TRANSMISSION_<YYYYMMDD_HHMMSS>.md`** (+ pointeur global **`tech_specs/audit/v2/TRANSMISSION_LATEST.md`**).
 
 ---
 
@@ -30,8 +34,8 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 | Sprint | Code | Périmètre principal | Tickets | Statut | Jalon Go/No-Go |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **Sprint 1** | `TAX-01` + `AUDIT-01` | Noyau cognitif pur ($7$ étages CPU), Transmission différentielle & Banc d'audit Niveau 1 (VN sur `NullAdapter`) | $10$ | **Implémenté (prêt pour revue `V2-J1`)** | **`V2-J1`** — Validation Blind A/B du noyau pur (Sondes 1 à 5) |
-| **Sprint 2** | `CIV-01` | Genèse en $1$ phrase, simulation silencieuse multi-générationnelle, bifurcations épistémiques, LanceDB & pré-seeding décors | $5$ | À faire | **`V2-J2`** — Audit de dérive générationnelle ($9\,000$ runs CPU + 2D Coutures) |
+| **Sprint 1** | `TAX-01` + `AUDIT-01` | Noyau cognitif pur ($7$ étages CPU), Transmission différentielle & Banc d'audit Niveau 1 (VN sur `NullAdapter`) | $10$ | **Validé (`V2-J1`, tag `v2.0.0-V2-J1`)** | **`V2-J1`** — Validation Blind A/B du noyau pur (Sondes 1 à 5) |
+| **Sprint 2** | `CIV-01` | Genèse en $1$ phrase, simulation silencieuse multi-générationnelle, bifurcations épistémiques, LanceDB & pré-seeding décors | $5$ | **Implémenté (prêt pour revue `V2-J2`)** | **`V2-J2`** — Audit de dérive générationnelle (CPU + 2D Coutures) |
 | **Sprint 3** | `LAZY-01` + `SFX-01` | Hydratation paresseuse par mention (`[[wikilinks]]`), RAG modulé par $I_{\text{eff}}$ & garde-fous audio/SFX | $5$ | À faire | **`V2-J3`** — Validation Sonde 6 (`LAZY-01`) & conformité silence SFX |
 | **Sprint 4** | `UI-02` + `AUDIT-02` | Modale Genèse, Registre, bouton *Forge* situé, X-Ray géométrique, Audits multimodaux « Fancy » & E2E | $5$ | À faire | **`V2-J4`** — Release Candidate `v2.0.0-civilizational-seed` |
 
@@ -261,7 +265,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `CIV-01.1` — Passe 1 : Cristallisation Macroscopique en 1 Phrase + `seed`
+### [x] `CIV-01.1` — Passe 1 : Cristallisation Macroscopique en 1 Phrase + `seed`
 * **Priorité :** Critique | **Complexité :** M | **Dépendances :** `V2-J1` | **Budget VRAM :** $0\text{ Mo}$ supp. (Slot 0 existant)
 * **Objectif fonctionnel :** Transformer une phrase fondatrice unique (ex. *« L'Empire contre le Royaume des Saints »*) et un `seed` entier en une topologie macro-civilisationnelle structurée.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -279,7 +283,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `CIV-01.2` — Passe 2 : Peuplement ($24\text{--}32$ PNJ) & Simulation Silencieuse Multi-Générationnelle CPU
+### [x] `CIV-01.2` — Passe 2 : Peuplement ($24\text{--}32$ PNJ) & Simulation Silencieuse Multi-Générationnelle CPU
 * **Priorité :** Critique | **Complexité :** L | **Dépendances :** `CIV-01.1`, `TAX-01.4` | **Budget VRAM :** $0\text{ Mo}$
 * **Objectif fonctionnel :** Faire évoluer numériquement une civilisation sur $G$ générations avant l'arrivée du joueur ($100\%$ CPU, $0$ appel LLM, $< 50\text{ ms}$) afin de fabriquer un passé réel, des cicatrices et des bifurcations épistémiques.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -297,7 +301,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `CIV-01.3` — Chroniques Historiques LanceDB & Passe 3 (Atterrissage PJ + `civilization_registry`)
+### [x] `CIV-01.3` — Chroniques Historiques LanceDB & Passe 3 (Atterrissage PJ + `civilization_registry`)
 * **Priorité :** Critique | **Complexité :** M | **Dépendances :** `CIV-01.2` | **Budget VRAM :** $0\text{ Mo}$ supp. (Slot 0 existant)
 * **Objectif fonctionnel :** Extraire les bascules majeures de la simulation pour peupler la mémoire historique du monde, générer la scène d'ouverture et archiver les $20+$ PNJ dormants.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -314,7 +318,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `CIV-01.4` — Pré-Seeding Procédural des Archétypes de Décors, Aliasing Déterministe & Contrat *Forge*
+### [x] `CIV-01.4` — Pré-Seeding Procédural des Archétypes de Décors, Aliasing Déterministe & Contrat *Forge*
 * **Priorité :** Haute | **Complexité :** M | **Dépendances :** `CIV-01.1`, `CIV-01.2` | **Budget VRAM :** $0\text{ Mo}$
 * **Objectif fonctionnel :** Pré-calculer dès la création de campagne l'ossature des décors par territoire et facettes afin d'éliminer la latence surprise en session tout en préparant l'actualisation située au clic sur *Forge*.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -330,7 +334,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `CIV-01.5` — Campagne d'Audit de Dérive Générationnelle (Balayage CPU Massif + 2D Coutures)
+### [x] `CIV-01.5` — Campagne d'Audit de Dérive Générationnelle (Balayage CPU Massif + 2D Coutures)
 * **Priorité :** Haute | **Complexité :** M | **Dépendances :** `CIV-01.2`, `AUDIT-01.3` | **Budget VRAM :** $0\text{ Mo}$
 * **Objectif fonctionnel :** Calibrer les hyperparamètres de `CIV-01` et vérifier que la simulation multi-générationnelle ne s'effondre ni vers l'uniformité ni vers le chaos sur des milliers de runs CPU.
 * **Spécifications détaillées & Fichiers cibles :**

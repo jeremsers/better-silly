@@ -103,7 +103,7 @@ def test_simulation_hyperparams_roundtrip_yaml_json_and_hash() -> None:
     default_hp = SimulationHyperparams()
     assert default_hp.intelligence_thresholds == (0.28, 0.58)
     assert default_hp.perceptual_noise_sigma == pytest.approx(0.06)
-    assert default_hp.bipolar_gain_kappa == pytest.approx(4.5)
+    assert default_hp.bipolar_gain_kappa == pytest.approx(3.1)
 
     hp = SimulationHyperparams(working_memory_lambda=0.55, stake_cost_gamma=0.42)
     j = hp.to_json()

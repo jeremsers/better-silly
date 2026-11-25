@@ -600,28 +600,50 @@ button.btn-reject {{ background: rgba(239,91,91,0.2); color: var(--red); border-
       html += `</tbody></table></div>`;
     }}
 
-    // Santé par sonde
-    const probes = Object.entries(s.probe_health || {{}});
-    html += `<div class="card"><h2>Santé Numérique par Sonde Comportementale</h2><table><thead><tr>
-      <th>Sonde</th><th>Runs</th><th>I_eff (p05 / moy / p95)</th><th>Δθ (p05 / moy / p95)</th>
-      <th>Parallaxe Moy.</th><th>Cadrage→Regret</th><th>Dissonance</th><th>Mensonge</th><th>Bascule K</th><th>Distribution K</th>
-    </tr></thead><tbody>`;
-    for (const [pid, ph] of probes) {{
-      const kstr = Object.entries(ph.k_distribution || {{}}).map(([k, n]) => `K=${{k}}:${{n}}`).join(" ");
-      html += `<tr>
-        <td class="mono"><strong>${{esc(pid)}}</strong></td>
-        <td>${{ph.runs}}</td>
-        <td class="mono">${{fmt(ph.p05_i_eff, 2)}} / ${{fmt(ph.mean_i_eff, 2)}} / ${{fmt(ph.p95_i_eff, 2)}}</td>
-        <td class="mono">${{fmt(ph.p05_delta_theta, 2)}} / ${{fmt(ph.mean_delta_theta, 2)}} / ${{fmt(ph.p95_delta_theta, 2)}}</td>
-        <td class="mono">${{fmt(ph.mean_max_parallax, 3)}}</td>
-        <td class="mono">${{pct(ph.framing_flip_rate)}}</td>
-        <td class="mono">${{pct(ph.hot_dissonance_rate)}}</td>
-        <td class="mono">${{pct(ph.lying_rate)}}</td>
-        <td class="mono">${{pct(ph.k_shift_rate)}}</td>
-        <td class="small mono">${{esc(kstr)}}</td>
-      </tr>`;
+    // Santé macroscopique CIV-01 ou Santé par sonde
+    if (s.civ_macro_health) {{
+      const ch = s.civ_macro_health;
+      const rows = [
+        ["Entropie moyenne grilles 3×3", ch.mean_grid_entropy],
+        ["Entropie rôles écologiques", ch.role_entropy],
+        ["Doublons consécutifs", ch.duplicate_consecutive_rate],
+        ["Variance finale des poids", ch.final_weight_variance],
+        ["Dérive cumulée des poids", ch.mean_weight_drift],
+        ["Fréquence bascules alignement", ch.alignment_flip_rate],
+        ["Densité jalons historiques", ch.milestone_density],
+        ["Taux bifurcations épistémiques", ch.epistemic_bifurcation_rate],
+        ["Durée Passe 2 CPU (ms)", ch.elapsed_ms],
+      ];
+      html += `<div class="card"><h2>Santé Écologique & Dérive Générationnelle (CIV-01)</h2><table><thead><tr>
+        <th>Métrique</th><th>p05</th><th>Moyenne</th><th>p95</th>
+      </tr></thead><tbody>`;
+      for (const [lbl, st] of rows) {{
+        html += `<tr><td><strong>${{esc(lbl)}}</strong></td><td class="mono">${{fmt(st && st.p05, 4)}}</td><td class="mono"><strong>${{fmt(st && st.mean, 4)}}</strong></td><td class="mono">${{fmt(st && st.p95, 4)}}</td></tr>`;
+      }}
+      html += `</tbody></table></div>`;
+    }} else {{
+      const probes = Object.entries(s.probe_health || {{}});
+      html += `<div class="card"><h2>Santé Numérique par Sonde Comportementale</h2><table><thead><tr>
+        <th>Sonde</th><th>Runs</th><th>I_eff (p05 / moy / p95)</th><th>Δθ (p05 / moy / p95)</th>
+        <th>Parallaxe Moy.</th><th>Cadrage→Regret</th><th>Dissonance</th><th>Mensonge</th><th>Bascule K</th><th>Distribution K</th>
+      </tr></thead><tbody>`;
+      for (const [pid, ph] of probes) {{
+        const kstr = Object.entries(ph.k_distribution || {{}}).map(([k, n]) => `K=${{k}}:${{n}}`).join(" ");
+        html += `<tr>
+          <td class="mono"><strong>${{esc(pid)}}</strong></td>
+          <td>${{ph.runs}}</td>
+          <td class="mono">${{fmt(ph.p05_i_eff, 2)}} / ${{fmt(ph.mean_i_eff, 2)}} / ${{fmt(ph.p95_i_eff, 2)}}</td>
+          <td class="mono">${{fmt(ph.p05_delta_theta, 2)}} / ${{fmt(ph.mean_delta_theta, 2)}} / ${{fmt(ph.p95_delta_theta, 2)}}</td>
+          <td class="mono">${{fmt(ph.mean_max_parallax, 3)}}</td>
+          <td class="mono">${{pct(ph.framing_flip_rate)}}</td>
+          <td class="mono">${{pct(ph.hot_dissonance_rate)}}</td>
+          <td class="mono">${{pct(ph.lying_rate)}}</td>
+          <td class="mono">${{pct(ph.k_shift_rate)}}</td>
+          <td class="small mono">${{esc(kstr)}}</td>
+        </tr>`;
+      }}
+      html += `</tbody></table></div>`;
     }}
-    html += `</tbody></table></div>`;
 
     // Anomalies numériques
     const anoms = s.numeric_anomalies || [];
