@@ -23,6 +23,43 @@ _ROOT_RULE = re.compile(r"^\s*root\s*::=", re.MULTILINE)
 _SENTINEL = "<<<ORCHESTRATOR_PROMPT>>>"
 TEMPLATE_RETRY_S = 30.0
 
+# Canaux de réflexion Gemma 4 (`<|channel>thought ... <channel|>`) et DeepSeek/Qwen (`<think> ... </think>`)
+_GEMMA_THOUGHT_CLOSED_RE = re.compile(r"<\|channel>thought\b(.*?)<channel\|>", re.DOTALL | re.IGNORECASE)
+_THINK_CLOSED_RE = re.compile(r"<think>(.*?)</think>", re.DOTALL | re.IGNORECASE)
+_OPEN_THOUGHT_RE = re.compile(r"(<\|channel>thought\b|<think>)", re.IGNORECASE)
+
+
+def extract_thought_channel(text: str) -> tuple[str, str, bool]:
+    """Sépare strictement le canal de réflexion du texte parlé final.
+
+    Retourne `(reply_text, thinking_text, unclosed_thought)`.
+    """
+    if not text:
+        return "", "", False
+
+    thoughts: list[str] = []
+    remaining = text
+
+    def _collect(match: re.Match[str]) -> str:
+        thoughts.append(match.group(1).strip())
+        return ""
+
+    remaining = _GEMMA_THOUGHT_CLOSED_RE.sub(_collect, remaining)
+    remaining = _THINK_CLOSED_RE.sub(_collect, remaining)
+
+    unclosed = False
+    open_match = _OPEN_THOUGHT_RE.search(remaining)
+    if open_match is not None:
+        unclosed = True
+        dangling = remaining[open_match.end() :].strip()
+        if dangling:
+            thoughts.append(dangling)
+        remaining = remaining[: open_match.start()]
+
+    clean_reply = remaining.strip()
+    thinking_text = "\n\n".join(t for t in thoughts if t).strip()
+    return clean_reply, thinking_text, unclosed
+
 
 class LlamaCppConnector:
     def __init__(self, client: httpx.AsyncClient, settings: Callable[[], Settings]):
@@ -106,25 +143,109 @@ class LlamaCppConnector:
             body["grammar"] = self.load_grammar(profile.gbnf_grammar)
         n_predict = request.max_tokens or profile.max_tokens
         if n_predict:
-            body["n_predict"] = n_predict
+            # Budget additif : le budget de réflexion ne cannibalise jamais la réponse parlée.
+            if request.thinking_budget is not None:
+                body["n_predict"] = n_predict + request.thinking_budget
+            else:
+                body["n_predict"] = n_predict
         if request.thinking_budget is not None:
             body["reasoning_budget"] = request.thinking_budget
         if request.stop:
             body["stop"] = request.stop
         return body
 
-    async def complete(self, profile: LocalLlamaServerProfile, request: ModuleRequest) -> CompletionResult:
+    def build_chat_body(self, profile: LocalLlamaServerProfile, request: ModuleRequest) -> dict:
+        """Construit le payload `POST /v1/chat/completions` qui applique réellement `reasoning_budget`
+        et sépare `message.reasoning_content` / `message.content` dans llama-server (b12032+)."""
+        temperature = request.temperature if request.temperature is not None else profile.temperature
+        if request.thinking_budget is not None:
+            temperature = min(temperature, 0.85)
+        messages: list[dict[str, str]] = []
+        if request.system:
+            messages.append({"role": "system", "content": request.system})
+        messages.append({"role": "user", "content": request.prompt})
+
+        reply_budget = request.max_tokens or profile.max_tokens or 320
+        thinking_budget = int(request.thinking_budget or 0)
+        body: dict = {
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": reply_budget + thinking_budget,
+            "cache_prompt": True,
+            "stream": False,
+            # `llama-server` b12032 applique `reasoning_budget_tokens` / `thinking_budget_tokens`
+            # par requête sur `/v1/chat/completions` (`reasoning_budget` seul y est ignoré).
+            "reasoning_budget_tokens": thinking_budget,
+            "thinking_budget_tokens": thinking_budget,
+            "reasoning_budget": thinking_budget,
+            "chat_template_kwargs": {"enable_thinking": thinking_budget > 0},
+        }
+        if thinking_budget > 0:
+            body["reasoning_budget_message"] = (
+                "\nFin de la réflexion. Donne maintenant uniquement ta réplique finale en français."
+            )
+        if profile.slot is not None and not request.dynamic_slot:
+            body["id_slot"] = profile.slot
+        if profile.gbnf_grammar:
+            body["grammar"] = self.load_grammar(profile.gbnf_grammar)
+        if request.stop:
+            body["stop"] = request.stop
+        return body
+
+    async def complete_chat(self, profile: LocalLlamaServerProfile, request: ModuleRequest) -> CompletionResult:
+        """Appel `/v1/chat/completions` avec enforcement réel de `reasoning_budget` et séparation thinking/reply."""
         settings = self._settings()
-        enable_thinking = (request.thinking_budget > 0) if request.thinking_budget is not None else None
-        wrapped = await self.wrap_prompt(self.raw_prompt(request), enable_thinking=enable_thinking)
+        body = self.build_chat_body(profile, request)
+        data = await post_json(
+            self._client, f"{settings.llama_server_url.rstrip('/')}/v1/chat/completions", body, settings.http_timeout_s
+        )
+        choices = data.get("choices") or []
+        if not choices or not isinstance(choices[0], dict):
+            raise ConnectorError("BAD_RESPONSE", "llama-server chat response has no choices")
+        choice = choices[0]
+        msg = choice.get("message") or {}
+        raw_content = str(msg.get("content") or "")
+        server_reasoning = str(msg.get("reasoning_content") or "").strip()
+        finish = choice.get("finish_reason")
+
+        # Défense en profondeur : extrait toute balise <|channel>thought ou <think> résiduelle dans content.
+        clean_reply, extracted_thought, unclosed = extract_thought_channel(raw_content)
+        combined_thinking = "\n\n".join(p for p in (server_reasoning, extracted_thought) if p).strip()
+
+        # Si le modèle a consommé tout max_tokens dans la réflexion sans émettre de réponse parlée
+        if (request.thinking_budget or 0) > 0 and not clean_reply and combined_thinking:
+            unclosed = True
+
+        usage = data.get("usage") or {}
+        return CompletionResult(
+            text=clean_reply,
+            thinking_text=combined_thinking,
+            unclosed_thought=unclosed,
+            tokens_prompt=int(usage.get("prompt_tokens") or 0),
+            tokens_completion=int(usage.get("completion_tokens") or 0),
+            finish_reason=str(finish) if finish is not None else None,
+            raw={"id_slot": data.get("id_slot"), "timings": data.get("timings"), "endpoint": "/v1/chat/completions"},
+        )
+
+    async def complete(self, profile: LocalLlamaServerProfile, request: ModuleRequest) -> CompletionResult:
+        # En régime cognitif piloté (thinking_budget défini), passe par `/v1/chat/completions` pour que
+        # llama-server coupe réellement `<|channel>thought` au budget demandé et sépare `reasoning_content`.
+        if request.thinking_budget is not None:
+            return await self.complete_chat(profile, request)
+
+        settings = self._settings()
+        wrapped = await self.wrap_prompt(self.raw_prompt(request))
         body = self.build_body(profile, request, wrapped)
         data = await post_json(
             self._client, f"{settings.llama_server_url.rstrip('/')}/completion", body, settings.http_timeout_s
         )
         if not isinstance(data.get("content"), str):
             raise ConnectorError("BAD_RESPONSE", "llama-server response has no 'content' field")
+        clean_reply, thinking_text, unclosed = extract_thought_channel(data["content"])
         return CompletionResult(
-            text=data["content"],
+            text=clean_reply,
+            thinking_text=thinking_text,
+            unclosed_thought=unclosed,
             tokens_prompt=int(data.get("tokens_evaluated") or 0),
             tokens_completion=int(data.get("tokens_predicted") or 0),
             finish_reason=_finish_reason(data),

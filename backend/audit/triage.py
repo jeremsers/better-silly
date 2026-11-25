@@ -24,7 +24,12 @@ from backend.cognitive.transmission import contains_technical_leak
 TriageBucket = Literal["passed", "flagged"]
 
 _ENGLISH_BOILERPLATE_RE = re.compile(
-    r"\b(as an ai|language model|i cannot fulfill|certainly!|here is a|sorry, i can't|let me know if)\b",
+    r"\b(as an ai|language model|i cannot fulfill|certainly!|here is a|sorry, i can't|let me know if|"
+    r"internal state:|internal posture:|drafting:|refining to fit|the user is)\b",
+    re.IGNORECASE,
+)
+_THOUGHT_LEAK_RE = re.compile(
+    r"<\|channel>thought|<channel\|>|<think>|</think>",
     re.IGNORECASE,
 )
 _TOKEN_RE = re.compile(r"[a-zàâäéèêëîïôöùûüç0-9']+", re.IGNORECASE)
@@ -113,15 +118,23 @@ def run_mechanical_triage(
     *,
     expect_jsonl: bool = False,
     allow_empty_in_cpu_mode: bool = False,
+    unclosed_thought: bool = False,
 ) -> MechanicalTriageReport:
     """Étage A — Filtres mécaniques CPU déterministes (0 appel LLM)."""
     flags: list[str] = []
     details: dict[str, Any] = {}
 
-    stripped = (text or "").strip()
+    raw_text = text or ""
+    thought_match = _THOUGHT_LEAK_RE.search(raw_text)
+    if unclosed_thought or thought_match is not None:
+        flags.append("UNCLOSED_THOUGHT")
+        if thought_match is not None:
+            details["thought_leak"] = thought_match.group(0)
+
+    stripped = raw_text.strip()
     if not stripped:
         if not allow_empty_in_cpu_mode:
-            flags.append("EMPTY_OUTPUT")
+            flags.append("EMPTY_REPLY")
         return MechanicalTriageReport(passed=len(flags) == 0, flags=flags, details=details)
 
     if expect_jsonl:
@@ -199,11 +212,16 @@ def triage_run_text(
     reply_text: str,
     *,
     expect_jsonl: bool = False,
+    unclosed_thought: bool = False,
     judge_callable: Callable[[str, int], dict[str, Any] | str] | None = None,
     max_judge_attempts: int = 2,
 ) -> TriageResult:
     """Pipeline complet non-destructif (Étage A CPU + Étage B optionnel)."""
-    mech = run_mechanical_triage(reply_text, expect_jsonl=expect_jsonl)
+    mech = run_mechanical_triage(
+        reply_text,
+        expect_jsonl=expect_jsonl,
+        unclosed_thought=unclosed_thought,
+    )
     judge_verdict: AtomicJudgeVerdict | None = None
 
     if judge_callable is not None and mech.passed:
@@ -219,7 +237,9 @@ def triage_run_text(
     if not mech.passed:
         rejection_code = mech.flags[0]
         rationale = f"Rejet mécanique CPU : {', '.join(mech.flags)}."
-        if "leaks" in mech.details and mech.details["leaks"]:
+        if "thought_leak" in mech.details:
+            evidence_span = str(mech.details["thought_leak"])
+        elif "leaks" in mech.details and mech.details["leaks"]:
             evidence_span = str(mech.details["leaks"][0])
         elif "loop_ngram" in mech.details:
             evidence_span = str(mech.details["loop_ngram"])
@@ -235,4 +255,46 @@ def triage_run_text(
         rejection_code=rejection_code,
         evidence_span=evidence_span,
         rationale=rationale,
+    )
+
+
+def triage_run_turns(
+    turn_replies: list[str],
+    *,
+    unclosed_flags: list[bool] | None = None,
+    expect_jsonl: bool = False,
+) -> TriageResult:
+    """Trie mécaniquement chaque tour séparément puis agrège sans faux positifs inter-tours."""
+    if not turn_replies:
+        return triage_run_text("", expect_jsonl=expect_jsonl)
+
+    flags_list = unclosed_flags or [False] * len(turn_replies)
+    merged_flags: list[str] = []
+    merged_details: dict[str, Any] = {}
+    evidence_span = ""
+
+    for idx, (rep, unc) in enumerate(zip(turn_replies, flags_list, strict=True), start=1):
+        report = run_mechanical_triage(rep, expect_jsonl=expect_jsonl, unclosed_thought=unc)
+        for fl in report.flags:
+            if fl not in merged_flags:
+                merged_flags.append(fl)
+        if report.details:
+            merged_details[f"turn_{idx}"] = report.details
+            if not evidence_span:
+                if "thought_leak" in report.details:
+                    evidence_span = str(report.details["thought_leak"])
+                elif "leaks" in report.details and report.details["leaks"]:
+                    evidence_span = str(report.details["leaks"][0])
+                elif "loop_ngram" in report.details:
+                    evidence_span = str(report.details["loop_ngram"])
+
+    passed = len(merged_flags) == 0
+    mech = MechanicalTriageReport(passed=passed, flags=merged_flags, details=merged_details)
+    return TriageResult(
+        triage_bucket="passed" if passed else "flagged",
+        mechanical=mech,
+        judge=None,
+        rejection_code="NONE" if passed else merged_flags[0],
+        evidence_span=evidence_span,
+        rationale="" if passed else f"Rejet mécanique CPU : {', '.join(merged_flags)}.",
     )

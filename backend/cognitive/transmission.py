@@ -106,10 +106,17 @@ def compute_relative_color(subspace: list[ActiveAxisEntry]) -> str:
     return base
 
 
-def _short_anchor(phrase: str, max_words: int = 5) -> str:
-    words = [w for w in phrase.strip().split() if w]
-    shortened = " ".join(words[:max_words])
-    return shortened.rstrip(".,;:")
+def _axis_label(entry: ActiveAxisEntry) -> str:
+    """Retourne un syntagme nominal court et autonome (jamais de découpage en milieu de phrase)."""
+    if entry.short_label and entry.short_label.strip():
+        return entry.short_label.strip().rstrip(".,;:")
+    return get_coordinate(entry.coord_id).default_short_label
+
+
+def _state_axis_label(axis: Any) -> str:
+    if getattr(axis, "short_label", "") and axis.short_label.strip():
+        return axis.short_label.strip().rstrip(".,;:")
+    return get_coordinate(axis.coord_id).default_short_label
 
 
 def _verdict_label(trace: TurnCognitiveTrace) -> str:
@@ -148,19 +155,31 @@ def sanitize_no_leaks(text: str) -> str:
     return cleaned
 
 
-def _trim_to_token_budget(text: str, max_tokens: int = 44) -> str:
-    if estimate_tokens(text) <= max_tokens:
-        return text
-    words = text.split()
-    while len(words) > 6 and estimate_tokens(" ".join(words)) > max_tokens:
-        words.pop()
-    return " ".join(words).rstrip(",;:") + "."
+def _compose_within_budget(
+    header_full: str,
+    header_compact: str,
+    body_full: str,
+    body_compact: str,
+    parallax_suffix: str,
+    max_tokens: int,
+) -> str:
+    """Assemble le bloc sans jamais tronquer un syntagme ni couper le suffixe de parallaxe."""
+    candidates = [
+        f"{header_full} {body_full}{parallax_suffix}.",
+        f"{header_compact} {body_full}{parallax_suffix}.",
+        f"{header_compact} {body_compact}{parallax_suffix}.",
+    ]
+    for cand in candidates:
+        cleaned = sanitize_no_leaks(cand)
+        if estimate_tokens(cleaned) <= max_tokens:
+            return cleaned
+    return sanitize_no_leaks(candidates[-1])
 
 
 class LatentTransmissionProjector:
     """Projecteur CPU déterministe traduisant `TurnCognitiveTrace` en repère court pour PromptBuilder."""
 
-    def __init__(self, *, max_tokens: int = 44, parallax_mention_threshold: float = 0.18):
+    def __init__(self, *, max_tokens: int = 55, parallax_mention_threshold: float = 0.18):
         self.max_tokens = max_tokens
         self.parallax_mention_threshold = parallax_mention_threshold
 
@@ -178,57 +197,127 @@ class LatentTransmissionProjector:
         }
 
     def project(self, trace: TurnCognitiveTrace, base_temperature: float = 0.80) -> TransmissionOutput:
-        """Génère le bloc de transmission adapté au régime K in {1, 2, 3}."""
+        """Génère le bloc de transmission adapté au régime K in {1, 2, 3} sans guillemets ni troncature."""
         subspace = trace.active_subspace
         threshold = trace.regime.effective_projection_threshold
         polarity = compute_polarity_pattern(subspace, threshold)
         color = compute_relative_color(subspace)
         verdict = _verdict_label(trace)
         name = trace.entity_name
+        labels = [_axis_label(e) for e in subspace]
 
-        k = trace.regime.k
-        if k == 1 or len(subspace) == 1:
-            # Régime K=1 : tunnel mono-axe, ZÉRO contraste ni parallaxe
-            anchor0 = _short_anchor(subspace[0].anchor_phrase, max_words=6) if subspace else "réflexe immédiat"
-            stance = "suit" if polarity == "+" else ("bloque sur" if polarity == "-" else "effleure")
-            raw_block = f"[Foyer de {name} — {verdict}] Lecture directe : {stance} « {anchor0} »."
-        elif k == 2 or len(subspace) == 2:
-            # Régime K=2 : contraste différentiel entre les 2 ancres + parallaxe si significative
-            a0 = _short_anchor(subspace[0].anchor_phrase, max_words=4)
-            a1 = _short_anchor(subspace[1].anchor_phrase, max_words=4)
-            if polarity == "++":
-                body = f"Converge sur « {a0} » et « {a1} »"
-            elif polarity == "+-":
-                body = f"Tiraillement entre « {a0} » et « {a1} »"
-            elif polarity == "--":
-                body = f"Double rejet sur « {a0} » et « {a1} »"
+        parallax_note = ""
+        if (
+            trace.regime.k >= 2
+            and trace.parallax.enabled
+            and trace.parallax.delta_parallax >= self.parallax_mention_threshold
+        ):
+            if trace.parallax.polarity_inverted:
+                parallax_note = " ; revirement net depuis l'échange précédent"
             else:
-                body = f"Prise partielle sur « {a0} », angle mort sur « {a1} »"
+                parallax_note = " ; changement d'angle par rapport à l'échange précédent"
 
-            parallax_note = ""
-            if trace.parallax.enabled and trace.parallax.delta_parallax >= self.parallax_mention_threshold:
-                if trace.parallax.polarity_inverted:
-                    parallax_note = " ; regard renversé depuis le tour précédent"
+        header_compact = f"[Posture interne de {name} — {verdict}]"
+        header_full = f"[Posture interne de {name} — {verdict} | {color}]" if trace.regime.k >= 2 else header_compact
+
+        if trace.binary_gate.is_lying:
+            # Consigne dédiée sans ambiguïté pour le mensonge social sous contrainte
+            lbl_pair = ", ".join(labels[:2]) if labels else "ses convictions profondes"
+            lbl_one = labels[0] if labels else "ses convictions"
+            body_full = (
+                f"Cède en apparence sous la contrainte (accord de façade), "
+                f"malgré une forte réticence intérieure liée à : {lbl_pair}"
+            )
+            body_compact = (
+                f"Accord de façade sous contrainte, malgré une réticence liée à : {lbl_one}"
+            )
+            clean_block = _compose_within_budget(
+                f"[Posture interne de {name}]",
+                f"[Posture interne de {name}]",
+                body_full,
+                body_compact,
+                parallax_note,
+                self.max_tokens,
+            )
+        elif trace.regime.k == 1 or len(subspace) <= 1:
+            # Régime K=1 : tunnel mono-axe, ZÉRO contraste ni parallaxe (cohérent avec internal_verdict)
+            l0 = labels[0] if labels else "un réflexe immédiat"
+            if polarity == "+" and trace.binary_gate.internal_verdict:
+                body_full = f"Réaction directe favorable portée par : {l0}"
+            elif polarity == "+" and not trace.binary_gate.internal_verdict:
+                body_full = f"Réaction directe de retenue malgré un attrait lié à : {l0}"
+            elif polarity == "-":
+                body_full = f"Réaction directe de blocage face à une atteinte à : {l0}"
+            else:
+                body_full = f"Réaction directe prudente autour de : {l0}"
+            clean_block = _compose_within_budget(
+                header_compact,
+                header_compact,
+                body_full,
+                body_full,
+                "",
+                self.max_tokens,
+            )
+        elif trace.regime.k == 2 or len(subspace) == 2:
+            # Régime K=2 : contraste binaire explicite entre 2 syntagmes autonomes
+            l0, l1 = labels[0], labels[1]
+            if polarity == "++":
+                body_full = f"Favorable à la demande (alignée sur : {l0} et {l1})"
+                body_compact = f"Favorable (aligné sur : {l0})"
+            elif polarity == "--":
+                body_full = f"Rejette nettement la demande (contraire à : {l0} et {l1})"
+                body_compact = f"Rejet net (contraire à : {l0})"
+            elif polarity == "+-":
+                if subspace[0].perceived_projection >= subspace[1].perceived_projection:
+                    pos_l, neg_l = l0, l1
                 else:
-                    parallax_note = " ; angle déplacé sur le même sujet"
+                    pos_l, neg_l = l1, l0
+                body_full = f"Tiraillé entre un attrait ({pos_l}) et une retenue ({neg_l})"
+                body_compact = f"Tiraillé entre {pos_l} et {neg_l}"
+            elif "+" in polarity:
+                body_full = f"Inclinaison partielle portée par {l0}, réserve autour de {l1}"
+                body_compact = f"Inclinaison partielle ({l0})"
+            elif "-" in polarity:
+                body_full = f"Réticence marquée liée à {l0}, recul sur {l1}"
+                body_compact = f"Réticence liée à {l0}"
+            else:
+                body_full = f"Position prudente et distante autour de : {l0} et {l1}"
+                body_compact = f"Position prudente ({l0})"
 
-            raw_block = f"[Foyer de {name} — {verdict} | {color} ({polarity})] {body}{parallax_note}."
+            clean_block = _compose_within_budget(
+                header_full,
+                header_compact,
+                body_full,
+                body_compact,
+                parallax_note,
+                self.max_tokens,
+            )
         else:
-            # Régime K=3 : triangulation stratégique + croisement éventuel de cible [[wikilink]]
-            a0 = _short_anchor(subspace[0].anchor_phrase, max_words=3)
-            a1 = _short_anchor(subspace[1].anchor_phrase, max_words=3)
-            a2 = _short_anchor(subspace[2].anchor_phrase, max_words=3)
+            # Régime K=3 : triangulation stratégique claire sans guillemets
+            l0, l1, l2 = labels[0], labels[1], labels[2]
             target_ref = f" sur [[{trace.target_id}]]" if trace.target_id else ""
-            parallax_note = ""
-            if trace.parallax.enabled and trace.parallax.delta_parallax >= self.parallax_mention_threshold:
-                parallax_note = " ; bascule d'angle nette" if trace.parallax.polarity_inverted else " ; glissement d'angle"
-            raw_block = (
-                f"[Foyer de {name} — {verdict} | {color} ({polarity})] "
-                f"Triangulation{target_ref} : « {a0} », « {a1} », « {a2} »{parallax_note}."
+            if set(polarity) == {"-"}:
+                body_full = f"Rejet résolu{target_ref} au nom de : {l0}, {l1} et {l2}"
+                body_compact = f"Rejet résolu{target_ref} ({l0} et {l1})"
+            elif set(polarity) == {"+"}:
+                body_full = f"Adhésion pesée{target_ref} portée par : {l0}, {l1} et {l2}"
+                body_compact = f"Adhésion pesée{target_ref} ({l0} et {l1})"
+            elif "+" in polarity and "-" in polarity:
+                body_full = f"Arbitrage nuancé{target_ref} entre : {l0}, {l1} et {l2}"
+                body_compact = f"Arbitrage nuancé{target_ref} ({l0}, {l1})"
+            else:
+                body_full = f"Lecture croisée{target_ref} autour de : {l0}, {l1} et {l2}"
+                body_compact = f"Lecture croisée{target_ref} ({l0}, {l1})"
+
+            clean_block = _compose_within_budget(
+                header_full,
+                header_compact,
+                body_full,
+                body_compact,
+                parallax_note,
+                self.max_tokens,
             )
 
-        clean_block = sanitize_no_leaks(raw_block)
-        clean_block = _trim_to_token_budget(clean_block, max_tokens=self.max_tokens)
         leaks = contains_technical_leak(clean_block)
         if leaks:
             raise RuntimeError(f"Technical leak persisted in transmission block: {leaks}")
@@ -244,7 +333,7 @@ class LatentTransmissionProjector:
     def format_dormant_resonance(self, state: EntityCognitiveState) -> str:
         """Encart compact (~35 tokens) pour LAZY-01 Niveau 1 (aucune décimale brute)."""
         top_axes = sorted(state.axes, key=lambda a: (-(a.weight * a.density), a.coord_id))[:2]
-        focus = " et ".join(_short_anchor(a.anchor_phrase, max_words=4) for a in top_axes)
+        focus = " et ".join(_state_axis_label(a) for a in top_axes)
         scar = state.historical_scars[0] if state.historical_scars else "marqué par les tensions de sa faction"
-        raw = f"[ENTITÉ DU MONDE — {state.name} ({state.faction})] Foyer : {focus} ; Cicatrice : {scar}."
-        return _trim_to_token_budget(sanitize_no_leaks(raw), max_tokens=40)
+        raw = f"[ENTITÉ DU MONDE — {state.name} ({state.faction})] Posture : {focus} ; Cicatrice : {scar}."
+        return sanitize_no_leaks(raw)

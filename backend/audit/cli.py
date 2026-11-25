@@ -16,18 +16,33 @@ from pathlib import Path
 
 from backend.audit.aggregator import aggregate_campaign_dir
 from backend.audit.html_compiler import compile_campaign_html
+from backend.audit.md_exporter import export_campaign_markdown
 from backend.audit.planner import AuditPlanner
 from backend.audit.profile import AuditProfile
 from backend.audit.runner import AuditRunner
 
-ARCHIVE_ARTIFACTS = ("profile.yaml", "summary.json", "seam_cases_sample.jsonl", "pytest_summary.txt", "report.html")
+ARCHIVE_ARTIFACTS = (
+    "profile.yaml",
+    "summary.json",
+    "seam_cases_sample.jsonl",
+    "pytest_summary.txt",
+    "transmission.md",
+    "report.html",
+)
 
 
 def archive_campaign_reports(run_dir: Path, profile: AuditProfile) -> Path | None:
-    """Copie les livrables compacts d'audit dans `tech_specs/audit/<version>/<audit_id>/`."""
+    """Archive de manière NON-DESTRUCTIVE les livrables compacts sous `tech_specs/audit/<version>/<run_dir.name>/`.
+
+    L'horodatage `YYYYMMDD_HHMMSS_<audit_id>` (plus suffixe embedder si `bge_m3` en CPU pur)
+    garantit qu'aucun rapport d'audit précédent n'est jamais écrasé.
+    """
     if not profile.archive_root:
         return None
-    dest = Path(profile.archive_root) / profile.version / profile.audit_id
+    folder_name = run_dir.name
+    if profile.cpu_only and profile.embedder_mode != "mock" and not folder_name.endswith(f"_{profile.embedder_mode}"):
+        folder_name = f"{folder_name}_{profile.embedder_mode}"
+    dest = Path(profile.archive_root) / profile.version / folder_name
     dest.mkdir(parents=True, exist_ok=True)
     for name in ARCHIVE_ARTIFACTS:
         src = run_dir / name
@@ -62,8 +77,10 @@ def main(argv: list[str] | None = None) -> int:
         cdir = Path(args.compile_only)
         summary, seam_cases = aggregate_campaign_dir(cdir)
         report_path = compile_campaign_html(cdir, blind_queue_size=args.blind_queue_size)
+        md_path = export_campaign_markdown(cdir)
         print(f"Agrégation terminée : {cdir / 'summary.json'} ({summary['campaign_health']['total_runs']} runs)")
         print(f"Coutures extraites  : {cdir / 'seam_cases_sample.jsonl'} ({len(seam_cases)} cas)")
+        print(f"Transmission MD     : {md_path}")
         print(f"Rapport HTML généré : {report_path}")
         return 0
 
@@ -97,6 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     summary, seam_cases = aggregate_campaign_dir(result.run_dir)
     report_path = compile_campaign_html(result.run_dir, blind_queue_size=args.blind_queue_size)
+    md_path = export_campaign_markdown(result.run_dir)
     archived_dir = None if args.no_archive else archive_campaign_reports(result.run_dir, profile)
 
     print(f"Campagne terminée : {result.run_dir}")
@@ -111,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  - {result.run_dir / 'runs.jsonl'}")
     print(f"  - {result.run_dir / 'summary.json'}")
     print(f"  - {result.run_dir / 'seam_cases_sample.jsonl'} ({len(seam_cases)} cas)")
+    print(f"  - {md_path}")
     print(f"  - {report_path}")
     if archived_dir is not None:
         print(f"Archive versionnée : {archived_dir}")

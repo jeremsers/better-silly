@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Orchestrateur One-Click v2.0.0 (serveurs, tests, campagnes d'audit, rapports HTML).
 
@@ -26,11 +26,13 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("", "pytest", "audit-cpu", "audit-gemma4", "all", "dry-run", "self-check")]
+    [ValidateSet("", "pytest", "audit-cpu", "audit-gemma4", "all", "dry-run", "export-md", "self-check")]
     [string]$Mode = "",
 
     [ValidateSet("mock", "bge_m3")]
     [string]$Embedder = "mock",
+
+    [string]$Version = "v2.0.0-civilizational-seed",
 
     [switch]$KeepServers,
     [switch]$NoOpenReport,
@@ -455,6 +457,21 @@ function Invoke-AuditGemma4Mode([hashtable]$Registry) {
     Invoke-AuditCampaign "sprint1_gemma4_blind_ab.yaml" @("--llm")
 }
 
+function Invoke-ExportMdMode {
+    Assert-Venv
+    Write-Step "Génération du pack unique de transmission Markdown ($Version — 0 Mo VRAM)"
+    & $Python -m backend.audit.md_exporter --version $Version
+    if ($LASTEXITCODE -ne 0) { throw "Échec de l'export Markdown (code $LASTEXITCODE)." }
+
+    $latestMd = Join-Path $Root "tech_specs\audit\$Version\TRANSMISSION_LATEST.md"
+    if (Test-Path $latestMd) {
+        Write-Ok "Fichier unique prêt à transmettre : $latestMd"
+        if (-not $NoOpenReport) {
+            Start-Process "explorer.exe" -ArgumentList "/select,`"$latestMd`""
+        }
+    }
+}
+
 function Invoke-SelfCheckMode([hashtable]$Registry) {
     Write-Step "Self-Check du lanceur One-Click (0 Mo VRAM)"
     Assert-Venv
@@ -541,17 +558,19 @@ function Show-InteractiveMenu {
     Write-Host "  [1] pytest       - Tests Sprint 1 + non-régression (0 Mo VRAM)"
     Write-Host "  [2] audit-cpu    - Calibration CPU + ouverture report.html (0 Mo VRAM)"
     Write-Host "  [3] audit-gemma4 - Auto llama-server + Blind A/B + report.html + arrêt propre"
-    Write-Host "  [4] all          - pytest (fail-fast) -> audit-cpu -> audit-gemma4"
+    Write-Host "  [4] all          - pytest (fail-fast) -> audit-cpu -> audit-gemma4 -> export-md"
     Write-Host "  [5] dry-run      - Devis de tous les profils d'audit (< 1 s, 0 serveur)"
+    Write-Host "  [6] export-md    - Pack unique de transmission Markdown (0 Mo VRAM)"
     Write-Host "  [Q] Quitter"
     Write-Host "------------------------------------------------------------" -ForegroundColor DarkGray
-    $choice = Read-Host "Votre choix [1-5 / Q]"
+    $choice = Read-Host "Votre choix [1-6 / Q]"
     switch ($choice.Trim().ToUpperInvariant()) {
         "1" { return "pytest" }
         "2" { return "audit-cpu" }
         "3" { return "audit-gemma4" }
         "4" { return "all" }
         "5" { return "dry-run" }
+        "6" { return "export-md" }
         "Q" { return "" }
         default {
             Write-Err "Choix invalide : $choice"
@@ -578,11 +597,13 @@ try {
         "dry-run"      { Invoke-DryRunMode }
         "audit-cpu"    { Invoke-AuditCpuMode }
         "audit-gemma4" { Invoke-AuditGemma4Mode $Registry }
+        "export-md"    { Invoke-ExportMdMode }
         "self-check"   { Invoke-SelfCheckMode $Registry }
         "all" {
             Invoke-PytestMode
             Invoke-AuditCpuMode
             Invoke-AuditGemma4Mode $Registry
+            Invoke-ExportMdMode
         }
     }
     Write-Host "`n[TERMINE] Mode '$Mode' exécuté avec succès." -ForegroundColor Green

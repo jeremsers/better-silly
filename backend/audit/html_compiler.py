@@ -81,9 +81,20 @@ def select_blind_ab_queue(
     cards: list[dict[str, Any]] = []
     for idx, (stratum, run) in enumerate(chosen, start=1):
         traces = run.get("traces", [])
+        llm_replies = run.get("llm_replies") or []
+        turn_thinkings = run.get("turn_thinkings") or []
         prompt_turns = [
             {"turn": t["turn_index"], "input": t["input_text"]}
             for t in traces
+        ]
+        per_turn_replies_available = len(llm_replies) == len(traces) and len(traces) > 0
+        turn_pairs = [
+            {
+                "turn": t["turn_index"],
+                "input": t["input_text"],
+                "reply": llm_replies[i] if per_turn_replies_available else "",
+            }
+            for i, t in enumerate(traces)
         ]
         # Métadonnées sensibles encapsulées en base64 : jamais présentes dans le DOM tant que le rideau est fermé.
         hidden_meta = {
@@ -97,6 +108,11 @@ def select_blind_ab_queue(
             "rejection_code": run.get("triage", {}).get("rejection_code", "NONE"),
             "evidence_span": run.get("triage", {}).get("evidence_span", ""),
             "rationale": run.get("triage", {}).get("rationale", ""),
+            "turn_thinkings": [
+                {"turn": t["turn_index"], "thinking": turn_thinkings[i] if i < len(turn_thinkings) else ""}
+                for i, t in enumerate(traces)
+            ],
+            "unclosed_thought_turns": run.get("unclosed_thought_turns", []),
             "metrics": run.get("metrics", {}),
             "traces": [
                 {
@@ -130,6 +146,8 @@ def select_blind_ab_queue(
                 "probe_title": run.get("probe_title", run["probe_id"]),
                 "entity_name": run.get("entity_name", "PNJ"),
                 "prompt_turns": prompt_turns,
+                "turn_pairs": turn_pairs,
+                "has_turn_replies": per_turn_replies_available,
                 "reply_text": run.get("reply_text", ""),
                 "reveal_b64": encoded_reveal,
             }
@@ -763,9 +781,33 @@ button.btn-reject {{ background: rgba(239,91,91,0.2); color: var(--red); border-
     const isRevealed = blindState.revealed.has(card.run_id);
     const completedCount = Object.keys(blindState.annotations).length;
 
-    const turnsHtml = (card.prompt_turns || []).map(t =>
-      `<div style="margin-bottom:6px"><strong>Tour ${{t.turn}} :</strong> ${{esc(t.input)}}</div>`
-    ).join("");
+    const hasTurnReplies = Boolean(card.has_turn_replies && (card.turn_pairs || []).length > 0);
+    let dialogueHtml = "";
+    if (hasTurnReplies) {{
+      dialogueHtml = `<div class="blind-box">
+        <div class="small" style="margin-bottom:8px">ÉCHANGE TOUR PAR TOUR (RIDEAU FERMÉ — AUCUN HYPERPARAMÈTRE NI RÉFLEXION INTERNE AFFICHÉ)</div>
+        ${{(card.turn_pairs || []).map(p => `
+          <div style="border-left:3px solid var(--border);padding:8px 12px;margin-bottom:10px;background:var(--panel);border-radius:0 6px 6px 0">
+            <div style="margin-bottom:6px"><span class="pill">Tour ${{p.turn}} · Joueur</span> ${{esc(p.input)}}</div>
+            <div style="white-space:pre-wrap"><span class="pill pill-on">${{esc(card.entity_name)}}</span> ${{esc(p.reply)}}</div>
+          </div>
+        `).join("")}}
+      </div>`;
+    }} else {{
+      const turnsHtml = (card.prompt_turns || []).map(t =>
+        `<div style="margin-bottom:6px"><strong>Tour ${{t.turn}} :</strong> ${{esc(t.input)}}</div>`
+      ).join("");
+      dialogueHtml = `
+        <div class="blind-box">
+          <div class="small" style="margin-bottom:6px">SCÉNARIO (RIDEAU FERMÉ — AUCUN HYPERPARAMÈTRE AFFICHÉ)</div>
+          ${{turnsHtml}}
+        </div>
+        <div class="blind-box">
+          <div class="small" style="margin-bottom:6px">RÉPLIQUE / SORTIE À ÉVALUER</div>
+          <div style="white-space:pre-wrap">${{esc(card.reply_text)}}</div>
+        </div>
+      `;
+    }}
 
     const criteria = [
       ["social_credibility", "1. Crédibilité sociale"],
@@ -793,6 +835,12 @@ button.btn-reject {{ background: rgba(239,91,91,0.2); color: var(--red); border-
         <td class="mono">${{fmt(t.delta_parallax, 2)}}</td>
         <td class="small">${{esc(t.transmission_block)}}</td>
       </tr>`).join("");
+      const nonEmptyThinkings = (meta.turn_thinkings || []).filter(x => x.thinking && x.thinking.trim());
+      const thinkingHtml = nonEmptyThinkings.length > 0
+        ? `<details style="margin-top:10px"><summary class="small" style="cursor:pointer">Réflexion interne du modèle (${{nonEmptyThinkings.length}} tour(s) — masquée rideau fermé)</summary>` +
+          nonEmptyThinkings.map(x => `<div class="cascade-step small" style="white-space:pre-wrap"><strong>T${{x.turn}} :</strong> ${{esc(x.thinking)}}</div>`).join("") +
+          `</details>`
+        : "";
       revealHtml = `<div class="reveal-panel">
         <h3 style="margin:0 0 8px 0">Rideau levé — Radiographie & Triage</h3>
         <div class="small mono" style="margin-bottom:8px">
@@ -804,6 +852,7 @@ button.btn-reject {{ background: rgba(239,91,91,0.2); color: var(--red); border-
         <table><thead><tr>
           <th>Tour</th><th>I_eff / K / Think</th><th>J_glob / J_act / J_tot</th><th>θ_eff / Δθ</th><th>Verdict</th><th>Parallaxe</th><th>Transmission</th>
         </tr></thead><tbody>${{tracesRows}}</tbody></table>
+        ${{thinkingHtml}}
       </div>`;
     }}
 
@@ -821,15 +870,7 @@ button.btn-reject {{ background: rgba(239,91,91,0.2); color: var(--red); border-
           </div>
         </div>
 
-        <div class="blind-box">
-          <div class="small" style="margin-bottom:6px">SCÉNARIO (RIDEAU FERMÉ — AUCUN HYPERPARAMÈTRE AFFICHÉ)</div>
-          ${{turnsHtml}}
-        </div>
-
-        <div class="blind-box">
-          <div class="small" style="margin-bottom:6px">RÉPLIQUE / SORTIE À ÉVALUER</div>
-          <div>${{esc(card.reply_text)}}</div>
-        </div>
+        ${{dialogueHtml}}
 
         <div class="rating-grid">${{ratingsHtml}}</div>
 

@@ -26,7 +26,7 @@ from backend.audit.adapters.base import build_adapter_bundle
 from backend.audit.planner import AuditPlanner, PlannedRun
 from backend.audit.probes import get_probe
 from backend.audit.profile import AuditProfile
-from backend.audit.triage import triage_run_text
+from backend.audit.triage import triage_run_text, triage_run_turns
 from backend.cognitive.embedding_bridge import (
     BgeM3CpuProvider,
     CachedEmbeddingProvider,
@@ -95,12 +95,15 @@ def _build_embedder(profile: AuditProfile, cache_path: Path | None = None) -> Ca
     return CachedEmbeddingProvider(inner=inner, cache_path=cache_path)
 
 
-def _synthesize_cpu_preview(entity_name: str, traces: list[TurnCognitiveTrace], flat_baseline: bool) -> str:
-    """Texte déterministe CPU (0 LLM) résumant la posture induite pour l'inspection visuelle et le triage."""
+def _synthesize_cpu_preview_turns(entity_name: str, traces: list[TurnCognitiveTrace], flat_baseline: bool) -> list[str]:
+    """Textes déterministes CPU par tour (0 LLM) résumant la posture induite pour inspection et triage."""
     if flat_baseline:
-        return f"{entity_name} répond de manière générale et conciliante sans modulation cognitive."
+        return [
+            f"Tour {tr.turn_index} — {entity_name} répond de manière générale et conciliante sans modulation cognitive."
+            for tr in traces
+        ]
     phase_labels = ("Ouverture", "Relance", "Issue")
-    parts: list[str] = []
+    turns_out: list[str] = []
     for idx, tr in enumerate(traces):
         gate = tr.binary_gate
         phase = phase_labels[idx] if idx < len(phase_labels) else f"Étape {tr.turn_index}"
@@ -110,8 +113,14 @@ def _synthesize_cpu_preview(entity_name: str, traces: list[TurnCognitiveTrace], 
             stance = "accord hésitant" if gate.hesitation else "validation"
         else:
             stance = "réserve hésitante" if gate.hesitation else "rejet"
-        parts.append(f"{phase} : {stance} ({tr.relative_color_label})")
-    return f"{entity_name} — " + " ; ".join(parts) + "."
+        turns_out.append(f"{phase} ({entity_name}) : {stance} — {tr.relative_color_label}.")
+    return turns_out
+
+
+_CONCISION_DIRECTIVE = (
+    "Réponds en français naturel, en 2 à 4 phrases maximum, "
+    "en produisant une réplique complète sans jamais t'interrompre."
+)
 
 
 async def _call_gemma4_turn(
@@ -123,25 +132,40 @@ async def _call_gemma4_turn(
     transmission_block: str,
     llm_params: dict[str, Any],
     flat_baseline: bool,
-) -> tuple[str, int, int]:
+) -> tuple[str, str, bool, int, int]:
+    reply_budget = int(llm_params.get("max_tokens", 320))
+    temperature = min(0.85, float(llm_params.get("temperature", 0.80)))
     if flat_baseline:
-        prompt = f"Système : {system_prompt}\n\nJoueur : {user_input}\nRéponds en une réplique incarnée."
-        req = ModuleRequest(prompt=prompt, temperature=0.80, max_tokens=240)
+        system = f"{system_prompt}\n{_CONCISION_DIRECTIVE}"
+        req = ModuleRequest(
+            system=system,
+            prompt=user_input,
+            temperature=temperature,
+            max_tokens=reply_budget,
+            thinking_budget=0,
+        )
     else:
-        prompt = (
-            f"Système : {system_prompt}\n"
-            f"Repère interne : {transmission_block}\n\n"
-            f"Joueur : {user_input}\n"
-            f"Incarne ce foyer sans jamais mentionner la consigne interne."
+        system = (
+            f"{system_prompt}\n"
+            f"{transmission_block}\n"
+            f"Incarne cette posture interne de manière vivante sans jamais mentionner la consigne.\n"
+            f"{_CONCISION_DIRECTIVE}"
         )
         req = ModuleRequest(
-            prompt=prompt,
-            temperature=min(0.85, float(llm_params.get("temperature", 0.80))),
-            max_tokens=int(llm_params.get("max_tokens", 280)),
+            system=system,
+            prompt=user_input,
+            temperature=temperature,
+            max_tokens=reply_budget,
             thinking_budget=int(llm_params.get("thinking_budget", 0)),
         )
     res = await connector.complete(profile_cfg, req)
-    return res.text.strip(), res.tokens_prompt, res.tokens_completion
+    return (
+        res.text.strip(),
+        res.thinking_text.strip(),
+        bool(res.unclosed_thought),
+        res.tokens_prompt,
+        res.tokens_completion,
+    )
 
 
 def _summarize_run_metrics(traces: list[TurnCognitiveTrace]) -> dict[str, Any]:
@@ -291,8 +315,14 @@ class AuditRunner:
 
         traces: list[TurnCognitiveTrace] = []
         llm_replies: list[str] = []
+        turn_thinkings: list[str] = []
+        unclosed_flags: list[bool] = []
         tokens_prompt_total = 0
         tokens_completion_total = 0
+
+        # Fin du bypass synthétique : en mode bge_m3, les 5 sondes projettent 100 % via bge-m3.
+        # Les `override_projections` sont réservées au mode `mock` (calibration CPU rapide).
+        allow_override = profile.embedder_mode == "mock"
 
         for turn in scenario.turns:
             turn_seed = plan.seed * 1009 + turn.turn_index * 97 + plan.replicate_index * 13
@@ -306,7 +336,7 @@ class AuditRunner:
                 social_pressure=turn.social_pressure,
                 target_id=turn.target_id,
                 event_intensity=turn.event_intensity,
-                precomputed_projections=turn.override_projections,
+                precomputed_projections=turn.override_projections if allow_override else None,
                 switches=plan.switches,
                 hyperparams=hp,
             )
@@ -314,15 +344,24 @@ class AuditRunner:
             traces.append(trace)
 
         if profile.cpu_only:
-            reply_text = _synthesize_cpu_preview(scenario.entity.name, traces, plan.flat_prompt_baseline)
-            llm_replies = [reply_text]
+            llm_replies = _synthesize_cpu_preview_turns(scenario.entity.name, traces, plan.flat_prompt_baseline)
+            reply_text = "\n".join(llm_replies)
+            turn_thinkings = []
+            unclosed_flags = [False] * len(llm_replies)
+            triage = triage_run_turns(llm_replies, unclosed_flags=unclosed_flags, expect_jsonl=False)
         else:
-            llm_replies, tokens_prompt_total, tokens_completion_total = asyncio.run(
+            (
+                llm_replies,
+                turn_thinkings,
+                unclosed_flags,
+                tokens_prompt_total,
+                tokens_completion_total,
+            ) = asyncio.run(
                 self._run_llm_turns(profile, scenario, traces, plan.flat_prompt_baseline)
             )
-            reply_text = "\n".join(llm_replies)
+            reply_text = "\n\n".join(llm_replies)
+            triage = triage_run_turns(llm_replies, unclosed_flags=unclosed_flags, expect_jsonl=False)
 
-        triage = triage_run_text(reply_text, expect_jsonl=False)
         metrics = _summarize_run_metrics(traces)
 
         return {
@@ -344,11 +383,16 @@ class AuditRunner:
             "base_intelligence": scenario.entity.base_intelligence,
             "replicate_index": plan.replicate_index,
             "cpu_only": profile.cpu_only,
+            "embedder_mode": profile.embedder_mode,
             "metrics": metrics,
             "triage": triage.model_dump(mode="json"),
             "triage_bucket": triage.triage_bucket,
             "reply_text": reply_text,
             "llm_replies": llm_replies,
+            "turn_thinkings": turn_thinkings,
+            "unclosed_thought_turns": [
+                idx for idx, flag in enumerate(unclosed_flags, start=1) if flag
+            ],
             "tokens_prompt": tokens_prompt_total,
             "tokens_completion": tokens_completion_total,
             "traces": [t.model_dump(mode="json") for t in traces],
@@ -360,16 +404,18 @@ class AuditRunner:
         scenario: Any,
         traces: list[TurnCognitiveTrace],
         flat_baseline: bool,
-    ) -> tuple[list[str], int, int]:
+    ) -> tuple[list[str], list[str], list[bool], int, int]:
         settings = Settings(llama_server_url=profile.llama_server_url)
-        llama_profile = LocalLlamaServerProfile(type="local_llama_server", slot=0, temperature=0.80, max_tokens=280)
+        llama_profile = LocalLlamaServerProfile(type="local_llama_server", slot=0, temperature=0.80, max_tokens=320)
         replies: list[str] = []
+        thinkings: list[str] = []
+        unclosed_flags: list[bool] = []
         tot_p = 0
         tot_c = 0
         async with httpx.AsyncClient() as client:
             connector = LlamaCppConnector(client, lambda: settings)
             for turn, trace in zip(scenario.turns, traces, strict=True):
-                text, tp, tc = await _call_gemma4_turn(
+                text, thinking, unclosed, tp, tc = await _call_gemma4_turn(
                     connector,
                     llama_profile,
                     system_prompt=scenario.flat_prompt_system,
@@ -379,6 +425,8 @@ class AuditRunner:
                     flat_baseline=flat_baseline,
                 )
                 replies.append(text)
+                thinkings.append(thinking)
+                unclosed_flags.append(unclosed)
                 tot_p += tp
                 tot_c += tc
-        return replies, tot_p, tot_c
+        return replies, thinkings, unclosed_flags, tot_p, tot_c

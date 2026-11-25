@@ -44,11 +44,12 @@ HYPERPARAM_RANGES: dict[str, tuple[float, float]] = {
     "alignment_hysteresis_rho": (0.80, 0.95),
     "intelligence_floor_alpha": (0.20, 0.50),
     "cognitive_load_beta": (0.10, 0.40),
-    "perceptual_noise_sigma": (0.00, 0.18),
+    "perceptual_noise_sigma": (0.00, 0.14),
     "projection_threshold": (0.15, 0.35),
+    "bipolar_gain_kappa": (2.0, 8.0),
     "weight_lr": (0.04, 0.24),
     "alignment_lr": (0.005, 0.05),
-    "satiety_impulse": (0.20, 0.80),
+    "satiety_impulse": (0.15, 0.55),
     "satiety_decay": (0.20, 0.80),
     "working_memory_lambda": (0.30, 0.75),
     "stress_lambda_boost": (0.00, 0.25),
@@ -74,15 +75,18 @@ class SimulationHyperparams(BaseModel):
     # --- Groupe 2 : Intelligence Située & Budget Cognitif (5) ---
     intelligence_floor_alpha: float = Field(default=0.35, ge=0.20, le=0.50)
     cognitive_load_beta: float = Field(default=0.25, ge=0.10, le=0.40)
-    perceptual_noise_sigma: float = Field(default=0.12, ge=0.00, le=0.18)
-    intelligence_thresholds: tuple[float, float] = Field(default=(0.30, 0.65))
-    thinking_budget_bounds: tuple[int, int, int] = Field(default=(0, 64, 256))
+    perceptual_noise_sigma: float = Field(default=0.06, ge=0.00, le=0.18)
+    intelligence_thresholds: tuple[float, float] = Field(default=(0.28, 0.58))
+    thinking_budget_bounds: tuple[int, int, int] = Field(default=(0, 128, 256))
 
-    # --- Groupe 3 : Projection & Satiété (5) ---
+    # --- Groupe 3 : Projection Bipolaire & Satiété ---
+    # Seuil purement représentationnel (Transmission + X-Ray, sans masquage numérique dans J_total).
     projection_threshold: float = Field(default=0.22, ge=0.15, le=0.35)
+    # Gain différentiel bipolaire : s_k = clip(kappa * (cos(x, e_pos) - cos(x, e_neg)), -1, +1).
+    bipolar_gain_kappa: float = Field(default=4.5, ge=1.0, le=10.0)
     weight_lr: float = Field(default=0.12, ge=0.01, le=0.50)
     alignment_lr: float = Field(default=0.02, ge=0.001, le=0.10)
-    satiety_impulse: float = Field(default=0.50, ge=0.05, le=1.00)
+    satiety_impulse: float = Field(default=0.40, ge=0.05, le=1.00)
     satiety_decay: float = Field(default=0.50, ge=0.05, le=0.95)
 
     # --- Groupe 4 : Intégrale Duale & Seuils (6) ---
@@ -147,6 +151,8 @@ class AxisState(BaseModel):
     row: int = Field(ge=0, le=2)
     col: int = Field(ge=0, le=2)
     anchor_phrase: str = Field(min_length=1)
+    anchor_neg: str = Field(default="")
+    short_label: str = Field(default="")
     weight: float = Field(ge=0.0, le=1.0)
     density: float = Field(ge=0.0, le=1.0)
     satiety: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -162,6 +168,10 @@ class AxisState(BaseModel):
                 f"Coordinate {self.coord_id} belongs to ({spec.grid}, row={spec.row}, col={spec.col}), "
                 f"got ({self.grid}, row={self.row}, col={self.col})"
             )
+        if not self.anchor_neg.strip():
+            self.anchor_neg = spec.default_anchor_neg
+        if not self.short_label.strip():
+            self.short_label = spec.default_short_label
         return self
 
     @classmethod
@@ -172,6 +182,8 @@ class AxisState(BaseModel):
         weight: float,
         density: float,
         anchor_phrase: str | None = None,
+        anchor_neg: str | None = None,
+        short_label: str | None = None,
         satiety: float = 0.0,
         baseline_weight: float | None = None,
     ) -> AxisState:
@@ -182,6 +194,8 @@ class AxisState(BaseModel):
             row=spec.row,
             col=spec.col,
             anchor_phrase=anchor_phrase or spec.default_anchor,
+            anchor_neg=anchor_neg or spec.default_anchor_neg,
+            short_label=short_label or spec.default_short_label,
             weight=weight,
             density=density,
             satiety=satiety,
@@ -293,6 +307,7 @@ class ActiveAxisEntry(BaseModel):
     coord_id: str
     grid: GridName
     anchor_phrase: str
+    short_label: str = ""
     raw_projection: float = Field(ge=-1.0, le=1.0)
     perceived_projection: float = Field(ge=-1.0, le=1.0)
     noise_delta: float

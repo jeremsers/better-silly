@@ -4,16 +4,16 @@
 
 | Champ | Valeur |
 | :--- | :--- |
-| **Date d'exécution** | 2026-11-25 (03:10 à 04:05 +0100) |
-| **Version du jalon** | `v2.0.0-civilizational-seed` — Sprint 1 (`TAX-01.1` à `AUDIT-01.5`) |
+| **Date d'exécution** | 2026-11-25 (Sprint 1 + Boucle Correction 1 clôturée à 05:36 +0100) |
+| **Version du jalon** | `v2.0.0-civilizational-seed` — Sprint 1 + Correction 1 (`V2-J1` débloqué) |
 | **Spécifications archivées** | `tech_specs/v2.0.0-civilizational-seed/specs_v2.0.0_civilizational_seed.md` & `backlog_v2.0.0_archive.md` (sources vivantes dans `docs/`) |
 | **Environnement** | Windows · Python 3.11.4 · pytest 9.2.0 · pytest-cov 7.1.0 · Pydantic 2.14.3 · NumPy 2.4.6 · ONNX Runtime (`CPUExecutionProvider`) |
 | **Services réels (Passe 2)** | `llama-server` b12032 + `gemma-4-26B-A4B-it-UD-IQ4_NL.gguf` (port `127.0.0.1:8080`) · `bge-m3` ONNX CPU (`models/bge-m3-onnx`) |
-| **Tests Sprint 1 (`v2.0.0`)** | **21 passed, 0 failed, 0 skipped** en 2,34 s |
-| **Couverture nouveaux modules** | **93 %** sur `backend/cognitive/` + `backend/audit/` (2 279 statements, 161 manquants) |
-| **Non-régression backend complète** | **212 passed, 0 failed** en 34,74 s (incluant M0–M9, `test_router.py`, `test_router_stream.py`) |
-| **Outillage One-Click (`run_v2.ps1`)** | `dry-run` (exit `0`), `pytest` (exit `0`), `self-check` (exit `0`), `RUN_V2_AUDIT.bat -Mode dry-run` (exit `0`) |
-| **Invariance VRAM (Sprint 1 CPU)** | **0 Mo VRAM supplémentaire** (confirmé sur `pytest`, `dry-run`, `self-check` et 5 520 runs `audit-cpu`) |
+| **Tests Sprint 1 (`v2.0.0`)** | **23 passed, 0 failed, 0 skipped** en 2,98 s |
+| **Couverture nouveaux modules** | **92 %** sur `backend/cognitive/` + `backend/audit/` (2 423 statements, 197 manquants) |
+| **Non-régression backend complète** | **214 passed, 0 failed** en 41,02 s (incluant M0–M9, `test_router.py`, `test_router_stream.py`) |
+| **Outillage One-Click (`run_v2.ps1`)** | `dry-run` (exit `0`), `pytest` (exit `0`), `audit-cpu` `mock`/`bge_m3` (exit `0`), `audit-gemma4` (exit `0`) |
+| **Invariance VRAM (Sprint 1 CPU)** | **0 Mo VRAM supplémentaire** (confirmé sur `pytest`, `dry-run`, `audit-cpu mock` et `audit-cpu bge_m3`) |
 
 ---
 
@@ -96,10 +96,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_v2.ps1 -Mo
 
 ## 4. Campagnes d'audit automatisées archivées (`tech_specs/audit/v2.0.0-civilizational-seed/`)
 
-| Campagne | Mode | Volume | Durée | Statut technique | Rapport archivé |
+| Campagne | Mode | Volume | Durée | Statut technique (post-Correction 1) | Rapport archivé |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| **`sprint1_cpu_calibration`** | CPU pur (`ofat_and_2d`, 13 HPs + 3 grilles 2D, 12 seeds) | 5 520 runs (16 560 tours) | 9,64 s | PASS · 0 Mo VRAM · 4 `FORTE_INFLUENCE`, 4 `SEAM_CRITICAL`, 3 `INSTABLE`, 2 `CANDIDAT_GEL` | `tech_specs/audit/v2.0.0-civilizational-seed/sprint1_cpu_calibration/report.html` |
-| **`sprint1_gemma4_blind_ab`** | Réel `gemma-4` + `bge-m3` CPU (`ablation`, 4 variantes × 4 seeds × 5 sondes) | 80 runs (240 appels LLM) | ~11 min | EXÉCUTÉ · révèle 2 points d'action pour Correction 1 (`<|channel>thought` dans `content`, polarité Sonde 1 sous `bge-m3`) | `tech_specs/audit/v2.0.0-civilizational-seed/sprint1_gemma4_blind_ab/report.html` |
+| **`sprint1_cpu_calibration`** | CPU pur `mock` (`ofat_and_2d`, 12 HPs + 3 grilles 2D, 12 seeds) | 5 220 runs (15 660 tours) | 10,12 s | **PASS** · `0,0 %` flagged · `0` anomalie · 4 `FORTE_INFLUENCE`, 5 `SEAM_CRITICAL`, 3 `INSTABLE`, 0 `CANDIDAT_GEL` · `K=3` actif (3 269 tours) | `tech_specs/audit/v2.0.0-civilizational-seed/sprint1_cpu_calibration/report.html` |
+| **`sprint1_cpu_calibration_bge_m3`** | CPU contrôle réel `bge-m3` sur 100 % des 5 sondes (12 HPs + 3 grilles 2D, 12 seeds) | 5 220 runs (15 660 tours) | 17,53 s | **PASS** · `0,0 %` flagged · 5 `FORTE_INFLUENCE`, 5 `SEAM_CRITICAL`, 0 `INSTABLE`, 2 `CANDIDAT_GEL` · Sonde 1 `Δθ = -0,82` · `K=1/2/3` actifs | `tech_specs/audit/v2.0.0-civilizational-seed/sprint1_cpu_calibration_bge_m3/report.html` |
+| **`sprint1_gemma4_blind_ab`** | Réel `gemma-4` + `bge-m3` CPU (`ablation`, 4 variantes × 4 seeds × 5 sondes) | 80 runs (240 appels LLM) | 523,40 s | **PASS (`V2-J1` débloqué)** · **`0,0 %` flagged (`80/80 passed`)** · `0` fuite `<|channel>thought` · `0` troncature · Sonde 1 `Δθ = -0,79` (100 % refus) | `tech_specs/audit/v2.0.0-civilizational-seed/sprint1_gemma4_blind_ab/report.html` |
 
 ### Preuve de déterminisme (SHA-256)
 Deux exécutions indépendantes du solveur + pipeline 7 étages sur `seed=42`, `turn_seed=777` ont produit la même empreinte :

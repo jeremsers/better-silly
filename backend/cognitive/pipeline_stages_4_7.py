@@ -314,6 +314,8 @@ def apply_post_turn_update(
         # 3. Cristallisation / érosion de rho_k + renouvellement de planche sur la MÊME ligne
         new_coord_id = axis.coord_id
         new_anchor = axis.anchor_phrase
+        new_anchor_neg = axis.anchor_neg
+        new_short_label = axis.short_label
         new_col = axis.col
         if event_intensity >= 0.75 and s_k <= -0.55 and cid in active_set:
             erosion = (0.04 if axis.grid == "alignment" else 0.25) * event_intensity
@@ -327,6 +329,8 @@ def apply_post_turn_update(
                     replaced_planks.append({"from": cid, "to": replacement.coord_id, "grid": axis.grid})
                     new_coord_id = replacement.coord_id
                     new_anchor = replacement.default_anchor
+                    new_anchor_neg = replacement.default_anchor_neg
+                    new_short_label = replacement.default_short_label
                     new_col = replacement.col
                     new_rho = 0.35
         elif cid in active_set and s_k > 0.35 and gate.internal_verdict:
@@ -343,6 +347,8 @@ def apply_post_turn_update(
                 row=axis.row,
                 col=new_col,
                 anchor_phrase=new_anchor,
+                anchor_neg=new_anchor_neg,
+                short_label=new_short_label,
                 weight=round(new_w, 6),
                 density=round(new_rho, 6),
                 satiety=round(new_f, 6),

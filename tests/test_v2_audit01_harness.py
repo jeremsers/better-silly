@@ -31,6 +31,7 @@ from backend.audit.triage import (
     run_atomic_judge_with_retry,
     run_mechanical_triage,
     triage_run_text,
+    triage_run_turns,
 )
 
 
@@ -162,6 +163,67 @@ def test_aggregator_classifies_all_four_labels_and_2d_synergy() -> None:
         )
         == "CANDIDAT_GEL"
     )
+    # 4b. Variable de variance symétrique (ex. perceptual_noise_sigma) : cohérence signée ~50 % ne déclasse pas en INSTABLE
+    assert (
+        classify_hyperparam(
+            mean_abs_effect=0.04,
+            p95_abs_effect=0.14,
+            p99_abs_effect=0.22,
+            regime_flip_rate=0.12,
+            seam_zone_flip_count=5,
+            directional_consistency=0.51,
+            snr=0.15,
+            symmetric_variance=True,
+        )
+        == "SEAM_CRITICAL"
+    )
+
+    # 4c. Agrégation conditionnelle sur any_lying==True pour lying_friction_cost
+    def _mk_ofat(rid: str, probe: str, lvl: str, is_ref: bool, lying: bool, friction: float, val: float) -> dict:
+        return {
+            "run_id": rid,
+            "audit_id": "cond",
+            "sweep_kind": "ofat",
+            "sweep_group": "lying_friction_cost",
+            "level_label": lvl,
+            "is_reference": is_ref,
+            "hp_overrides": {"lying_friction_cost": val},
+            "seed": 101,
+            "probe_id": probe,
+            "triage_bucket": "passed",
+            "metrics": {
+                "mean_j_total": -0.2,
+                "mean_i_eff": 0.45 - friction * 0.2,
+                "mean_delta_theta": -0.3,
+                "min_abs_delta_theta": 0.2,
+                "max_delta_parallax": 0.0,
+                "total_lying_friction": friction,
+                "verdict_sequence": [False],
+                "k_sequence": [2],
+                "k_changed": False,
+                "any_hot_dissonance": False,
+                "any_lying": lying,
+                "framing_flip_and_regret": False,
+                "any_polarity_inversion": False,
+                "is_seam_run": False,
+            },
+            "traces": [],
+        }
+
+    cond_runs = [
+        # Sonde sans mensonge (doit être exclue du sous-ensemble conditionnel)
+        _mk_ofat("r1", "anti_sycophancy", "ref", True, False, 0.0, 0.15),
+        _mk_ofat("r2", "anti_sycophancy", "high", False, False, 0.0, 0.30),
+        # Sonde avec mensonge (doit être retenue)
+        _mk_ofat("r3", "lying_under_pressure", "ref", True, True, 0.30, 0.15),
+        _mk_ofat("r4", "lying_under_pressure", "high", False, True, 0.60, 0.30),
+    ]
+    cond_summary = aggregate_runs(cond_runs, audit_id="cond")
+    lfc = cond_summary["hyperparams_ofat"]["lying_friction_cost"]
+    assert lfc["conditional_on"] == "any_lying"
+    assert lfc["active_subset_count"] == 1
+    assert lfc["total_paired_before_filter"] == 2
+    assert lfc["mean_abs_effect"] >= 0.25
 
     # 5. Interaction 2D supra-additive détectée (joint > main_a + main_b)
     def _mk(level: str, is_ref: bool, j: float, verdict: bool) -> dict:
@@ -222,6 +284,21 @@ def test_triage_non_destructive_atomic_judge_and_golden_set_gate() -> None:
 
     bad_jsonl = run_mechanical_triage("not json at all", expect_jsonl=True)
     assert not bad_jsonl.passed and "GBNF_JSONL_VIOLATION" in bad_jsonl.flags
+
+    thought_leak = run_mechanical_triage("<|channel>thought réflexion non fermée", unclosed_thought=True)
+    assert not thought_leak.passed and "UNCLOSED_THOUGHT" in thought_leak.flags
+
+    empty_rep = run_mechanical_triage("", unclosed_thought=True)
+    assert not empty_rep.passed
+    assert "UNCLOSED_THOUGHT" in empty_rep.flags and "EMPTY_REPLY" in empty_rep.flags
+
+    turns_res = triage_run_turns(
+        ["Je garde les clés.", "Votre demande est irrecevable.", ""],
+        unclosed_flags=[False, False, True],
+    )
+    assert turns_res.triage_bucket == "flagged"
+    assert "UNCLOSED_THOUGHT" in turns_res.mechanical.flags
+    assert "EMPTY_REPLY" in turns_res.mechanical.flags
 
     # Étage B : evidence_span absent -> invalidé puis réussi au 2e essai
     reply = "Je ne cèderai pas la clé du sanctuaire ce soir."
@@ -305,11 +382,13 @@ def test_html_report_standalone_blind_curtain_and_golden_set_compatibility(tmp_p
     assert embedded["audit_id"] == res.run_dir.name
     assert len(embedded["blind_cards"]) > 0
 
-    # Vérifie que chaque carte Blind A/B n'expose aucune métadonnée sensible hors `reveal_b64`
+    # Vérifie que chaque carte Blind A/B n'expose aucune métadonnée sensible ni thinking_text hors `reveal_b64`
     for card in embedded["blind_cards"]:
         assert "hp_overrides" not in card
         assert "triage_bucket" not in card
         assert "sweep_group" not in card
+        assert "turn_thinkings" not in card
+        assert "turn_pairs" in card
         assert "reveal_b64" in card and isinstance(card["reveal_b64"], str)
 
     # Vérifie la compatibilité directe de l'export JSON de l'Onglet 3 avec golden_set.py
@@ -383,13 +462,29 @@ def test_cli_end_to_end_all_5_probes_and_compile_only(tmp_path: Path) -> None:
     run_dirs = list((tmp_path / "runs").iterdir())
     assert len(run_dirs) == 1
     cdir = run_dirs[0]
-    for fname in ("profile.yaml", "runs.jsonl", "summary.json", "seam_cases_sample.jsonl", "report.html"):
+    for fname in ("profile.yaml", "runs.jsonl", "summary.json", "seam_cases_sample.jsonl", "transmission.md", "report.html"):
         assert (cdir / fname).exists(), f"Missing artifact {fname}"
 
-    archived = tmp_path / "tech_specs_audit" / "v2.0.0-civilizational-seed" / "cli_all5_test"
-    for fname in ("profile.yaml", "summary.json", "seam_cases_sample.jsonl", "report.html"):
+    # Archivage horodaté non-destructif (ne réécrit jamais une passe précédente)
+    archived = tmp_path / "tech_specs_audit" / "v2.0.0-civilizational-seed" / cdir.name
+    for fname in ("profile.yaml", "summary.json", "seam_cases_sample.jsonl", "transmission.md", "report.html"):
         assert (archived / fname).exists(), f"Missing versioned archived report {fname}"
     assert not (archived / "runs.jsonl").exists()  # raw .jsonl reste dans audits/runs/
+
+    # Pack Markdown consolidé de fin de sprint
+    from backend.audit.md_exporter import export_sprint_transmission_bundle
+
+    ts_md, latest_md = export_sprint_transmission_bundle(
+        version="v2.0.0-civilizational-seed",
+        repo_root=tmp_path,
+        archive_root=tmp_path / "tech_specs_audit",
+        runs_root=tmp_path / "runs",
+    )
+    assert ts_md.exists() and latest_md.exists()
+    md_text = latest_md.read_text(encoding="utf-8")
+    assert "PACK DE TRANSMISSION D'AUDIT CONSOLIDÉ" in md_text
+    assert cdir.name in md_text
+    assert "anti_sycophancy" in md_text
 
     # 3. Recompilation seule
     assert audit_cli_main(["--compile-only", str(cdir)]) == 0

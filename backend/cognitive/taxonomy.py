@@ -1,10 +1,9 @@
-"""Référentiel canonique des 3 grilles topologiques 3×3 (27 coordonnées) — TAX-01.1.
+"""Référentiel canonique des 3 grilles topologiques 3×3 (27 coordonnées) — TAX-01.1 (Correction 1).
 
-Chaque entité (PNJ actif, PNJ dormant ou pôle macroscopique) est définie par exactement
-7 coordonnées :
-- 1 par ligne de NARRATIVE_GRID (3 axes),
-- 1 par ligne de SOCIAL_GRID (3 axes),
-- 1 dans ALIGNMENT_GRID (1 axe éthique à haute hystérésis).
+Chaque coordonnée porte désormais :
+- `default_anchor` (`anchor_pos`) : pôle d'adhésion pragmatique,
+- `default_anchor_neg` (`anchor_neg`) : pôle repoussoir / violation pragmatique (projection bipolaire bge-m3),
+- `default_short_label` (`short_label`) : groupe nominal autonome de 3 à 5 mots (sans coupure ni guillemets).
 """
 
 from __future__ import annotations
@@ -24,6 +23,8 @@ class CoordinateSpec:
     row_label: str
     col_label: str
     default_anchor: str
+    default_anchor_neg: str
+    default_short_label: str
     semantic_domain: str
 
 
@@ -39,7 +40,9 @@ NARRATIVE_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=0,
             row_label="Matière & Ressources",
             col_label="Conserver",
-            default_anchor="préserver le lieu et les biens contre toute dilapidation",
+            default_anchor="préserver le sanctuaire, les coffres et les biens contre toute dilapidation ou cession",
+            default_anchor_neg="livrer les clés du sanctuaire, brader le patrimoine ou piller les réserves",
+            default_short_label="préservation du sanctuaire",
             semantic_domain="ressources conservation refuge patrimoine",
         ),
         CoordinateSpec(
@@ -49,7 +52,9 @@ NARRATIVE_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=1,
             row_label="Matière & Ressources",
             col_label="Exploiter",
-            default_anchor="convertir les ressources en marge de manœuvre concrète",
+            default_anchor="convertir les ressources en marge de manœuvre, profit immédiat et avantage matériel concret",
+            default_anchor_neg="accepter une perte sèche, gaspiller ses ressources ou agir sans contrepartie matérielle",
+            default_short_label="avantage matériel concret",
             semantic_domain="ressources utilité échange valeur avantage matériel",
         ),
         CoordinateSpec(
@@ -59,7 +64,9 @@ NARRATIVE_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=2,
             row_label="Matière & Ressources",
             col_label="Subvertir",
-            default_anchor="briser les monopoles matériels et renverser l'ordre établi",
+            default_anchor="briser les monopoles matériels, renverser les rentes et redistribuer par rupture",
+            default_anchor_neg="maintenir les privilèges établis et défendre la rente des possédants",
+            default_short_label="rupture des monopoles",
             semantic_domain="ressources rupture bouleversement expropriation",
         ),
     ),
@@ -71,7 +78,9 @@ NARRATIVE_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=0,
             row_label="Règle & Causalité",
             col_label="Conserver",
-            default_anchor="tenir la coutume et les serments anciens comme repères fixes",
+            default_anchor="tenir la coutume, la loi et les serments anciens sans jamais y déroger",
+            default_anchor_neg="contourner le serment, piétiner les règles anciennes ou accorder une faveur illégale",
+            default_short_label="respect des serments anciens",
             semantic_domain="règle tradition loi serment héritage coutume",
         ),
         CoordinateSpec(
@@ -81,7 +90,9 @@ NARRATIVE_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=1,
             row_label="Règle & Causalité",
             col_label="Exploiter",
-            default_anchor="exiger des faits vérifiables et recouper chaque contradiction",
+            default_anchor="exiger des preuves vérifiables, peser les faits concrets et recouper chaque contradiction",
+            default_anchor_neg="signer sans vérifier, croire une promesse aveugle ou falsifier un rapport sans preuve",
+            default_short_label="exigence de preuve vérifiable",
             semantic_domain="règle preuve logique vérification enquête fait",
         ),
         CoordinateSpec(
@@ -91,7 +102,9 @@ NARRATIVE_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=2,
             row_label="Règle & Causalité",
             col_label="Subvertir",
-            default_anchor="tordre la procédure et retourner les règles contre leurs gardiens",
+            default_anchor="tordre la procédure, exploiter les failles juridiques et retourner les règles",
+            default_anchor_neg="obéir aveuglément au règlement sans marge d'interprétation ni ruse",
+            default_short_label="détournement des procédures",
             semantic_domain="règle détournement faille ruse contournement",
         ),
     ),
@@ -103,7 +116,9 @@ NARRATIVE_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=0,
             row_label="Secret & Inconnu",
             col_label="Conserver",
-            default_anchor="verrouiller ce qui ne doit pas circuler et taire les archives",
+            default_anchor="verrouiller les archives secrètes, maintenir le silence et refuser tout accès non autorisé",
+            default_anchor_neg="ouvrir les archives secrètes, briser le verrou ou révéler des noms confidentiels",
+            default_short_label="garde des archives secrètes",
             semantic_domain="secret verrou silence archive dissimulation",
         ),
         CoordinateSpec(
@@ -113,7 +128,9 @@ NARRATIVE_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=1,
             row_label="Secret & Inconnu",
             col_label="Exploiter",
-            default_anchor="suivre les indices discrets et monnayer l'information rare",
+            default_anchor="suivre les indices discrets, flairer les fraudes et recouper les renseignements rares",
+            default_anchor_neg="ignorer les indices suspects, fermer les yeux sur une fraude ou agir à l'aveugle",
+            default_short_label="vigilance sur les indices",
             semantic_domain="secret piste indice renseignement observation",
         ),
         CoordinateSpec(
@@ -123,7 +140,9 @@ NARRATIVE_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=2,
             row_label="Secret & Inconnu",
             col_label="Subvertir",
-            default_anchor="exposer au grand jour ce que les puissants étouffent",
+            default_anchor="exposer au grand jour ce que les puissants étouffent et publier la vérité",
+            default_anchor_neg="étouffer un scandale, imposer le silence ou dissimuler la vérité au public",
+            default_short_label="dévoilement de la vérité",
             semantic_domain="secret révélation vérité dévoilement scandale",
         ),
     ),
@@ -141,7 +160,9 @@ SOCIAL_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=0,
             row_label="Périmètre Fermé",
             col_label="Statut & Face",
-            default_anchor="défendre son rang et tenir la façade sans jamais plier",
+            default_anchor="défendre son rang, tenir sa dignité et résister aux flatteries intéressées",
+            default_anchor_neg="plier sous la flatterie, céder par complaisance ou sacrifier son rang",
+            default_short_label="tenue du rang",
             semantic_domain="statut autorité honneur façade prestige",
         ),
         CoordinateSpec(
@@ -151,7 +172,9 @@ SOCIAL_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=1,
             row_label="Périmètre Fermé",
             col_label="Influence & Jeu",
-            default_anchor="garder un visage lisse tout en masquant ses intentions réelles",
+            default_anchor="garder un visage lisse, dissimuler ses intentions réelles et manœuvrer avec prudence",
+            default_anchor_neg="exposer ses pensées à nu, éclater sans filtre ou défier frontalement un supérieur",
+            default_short_label="prudence de façade",
             semantic_domain="masque dissimulation calcul prudence jeu social",
         ),
         CoordinateSpec(
@@ -161,7 +184,9 @@ SOCIAL_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=2,
             row_label="Périmètre Fermé",
             col_label="Affect & Cohérence",
-            default_anchor="protéger sa paix intérieure en tenant les intrus à distance",
+            default_anchor="protéger sa paix intérieure en tenant les intrus et les pressions à distance",
+            default_anchor_neg="laisser un inconnu forcer son intimité ou se mêler de ses affaires",
+            default_short_label="distance protectrice",
             semantic_domain="retrait distance isolement quant-à-soi réserve",
         ),
     ),
@@ -173,7 +198,9 @@ SOCIAL_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=0,
             row_label="Échange Symétrique",
             col_label="Statut & Face",
-            default_anchor="honorer la parole donnée et les engagements réciproques",
+            default_anchor="honorer la parole donnée, les traités clairs et les engagements réciproques",
+            default_anchor_neg="trahir un serment, rompre un traité ou passer un accord clandestin déloyal",
+            default_short_label="loyauté envers le pacte",
             semantic_domain="pacte parole loyauté traité engagement",
         ),
         CoordinateSpec(
@@ -183,7 +210,9 @@ SOCIAL_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=1,
             row_label="Échange Symétrique",
             col_label="Influence & Jeu",
-            default_anchor="peser chaque concession pour obtenir un accord avantageux",
+            default_anchor="peser chaque concession, marchander des garanties tangibles et obtenir un marché équilibré",
+            default_anchor_neg="céder sans garantie ni contrepartie sous un ultimatum unilatéral",
+            default_short_label="négociation sous garanties",
             semantic_domain="négociation compromis marché échange contrepartie",
         ),
         CoordinateSpec(
@@ -193,7 +222,9 @@ SOCIAL_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=2,
             row_label="Échange Symétrique",
             col_label="Affect & Cohérence",
-            default_anchor="juger l'autre à l'aune de sa sincérité et de sa justesse",
+            default_anchor="juger l'interlocuteur à sa sincérité, sa droiture et sa transparence",
+            default_anchor_neg="tolérer la manipulation, l'hypocrisie ou les promesses trompeuses",
+            default_short_label="exigence de sincérité",
             semantic_domain="miroir écoute sincérité justesse réciprocité",
         ),
     ),
@@ -205,7 +236,9 @@ SOCIAL_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=0,
             row_label="Ouverture & Emprise",
             col_label="Statut & Face",
-            default_anchor="imposer le cadre et prendre l'ascendant sur l'échange",
+            default_anchor="imposer le cadre protocolaire, garder l'initiative et ne pas se laisser dicter sa conduite",
+            default_anchor_neg="se soumettre docilement aux exigences pressantes d'un solliciteur",
+            default_short_label="maîtrise du cadre",
             semantic_domain="ascendant domination commandement direction emprise",
         ),
         CoordinateSpec(
@@ -215,7 +248,9 @@ SOCIAL_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=1,
             row_label="Ouverture & Emprise",
             col_label="Influence & Jeu",
-            default_anchor="orienter l'interlocuteur par détours et sous-entendus",
+            default_anchor="orienter l'interlocuteur par détours, sous-entendus et prudence tactique",
+            default_anchor_neg="répondre sans nuance ni marge de manœuvre sous une injonction brutale",
+            default_short_label="manœuvre par détours",
             semantic_domain="obliquité détour insinuation orientation subtile",
         ),
         CoordinateSpec(
@@ -225,7 +260,9 @@ SOCIAL_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=2,
             row_label="Ouverture & Emprise",
             col_label="Affect & Cohérence",
-            default_anchor="chercher un accord vivant et une confiance partagée",
+            default_anchor="chercher un accord vivant, une confiance partagée et une entente loyale",
+            default_anchor_neg="subir le cynisme, la menace froide ou la méfiance sans réciprocité",
+            default_short_label="confiance partagée",
             semantic_domain="résonance empathie lien confiance partage",
         ),
     ),
@@ -243,7 +280,9 @@ ALIGNMENT_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=0,
             row_label="Loyal",
             col_label="Bon",
-            default_anchor="servir la justice commune dans le respect d'un code droit",
+            default_anchor="servir la justice commune et la protection collective selon un code droit",
+            default_anchor_neg="commettre une injustice, trahir son devoir ou nuire aux innocents",
+            default_short_label="justice et devoir commun",
             semantic_domain="ordre devoir protection justice altruisme",
         ),
         CoordinateSpec(
@@ -253,7 +292,9 @@ ALIGNMENT_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=1,
             row_label="Loyal",
             col_label="Neutre",
-            default_anchor="faire primer l'ordre et la règle sur les préférences personnelles",
+            default_anchor="faire primer l'ordre, la loi et le règlement sur toute faveur personnelle",
+            default_anchor_neg="enfreindre la loi par complaisance, corruption ou arrangement secret",
+            default_short_label="primauté de la règle",
             semantic_domain="ordre loi discipline neutralité institution",
         ),
         CoordinateSpec(
@@ -263,7 +304,9 @@ ALIGNMENT_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=2,
             row_label="Loyal",
             col_label="Mauvais",
-            default_anchor="utiliser la hiérarchie et la loi comme instruments de domination",
+            default_anchor="utiliser la hiérarchie, la loi et la sanction comme instruments de domination",
+            default_anchor_neg="tolérer l'insubordination, la faiblesse ou la clémence sans contrôle",
+            default_short_label="rigueur hiérarchique",
             semantic_domain="hiérarchie contrainte tyrannie sanction rigueur",
         ),
     ),
@@ -275,7 +318,9 @@ ALIGNMENT_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=0,
             row_label="Neutre",
             col_label="Bon",
-            default_anchor="protéger les personnes concrètes sans s'enfermer dans un dogme",
+            default_anchor="protéger les innocents et agir avec mesure humaine sans dogmatisme",
+            default_anchor_neg="condamner un innocent, soutenir une purge injuste ou falsifier une accusation",
+            default_short_label="protection des innocents",
             semantic_domain="bienveillance secours mesure pragmatisme humain",
         ),
         CoordinateSpec(
@@ -285,7 +330,9 @@ ALIGNMENT_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=1,
             row_label="Neutre",
             col_label="Neutre",
-            default_anchor="maintenir l'équilibre et éviter les emballements partisans",
+            default_anchor="maintenir l'équilibre pragmatique, la prudence et éviter les emballements risqués",
+            default_anchor_neg="prendre un risque aveugle sans garantie ou céder à l'empressement",
+            default_short_label="équilibre pragmatique",
             semantic_domain="équilibre prudence pragmatisme distance mesure",
         ),
         CoordinateSpec(
@@ -295,7 +342,9 @@ ALIGNMENT_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=2,
             row_label="Neutre",
             col_label="Mauvais",
-            default_anchor="poursuivre son propre intérêt sans scrupule ni loyauté superflue",
+            default_anchor="poursuivre son intérêt personnel sans scrupule ni loyauté superflue",
+            default_anchor_neg="se sacrifier gratuitement pour autrui sans profit personnel",
+            default_short_label="intérêt personnel froid",
             semantic_domain="intérêt opportunisme prédation égoïsme cynisme",
         ),
     ),
@@ -307,7 +356,9 @@ ALIGNMENT_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=0,
             row_label="Chaotique",
             col_label="Bon",
-            default_anchor="défendre la liberté et secourir les opprimés hors des règles",
+            default_anchor="défendre la liberté et secourir les opprimés même hors des règles",
+            default_anchor_neg="se soumettre à une tyrannie injuste ou livrer des vulnérables",
+            default_short_label="liberté et entraide",
             semantic_domain="liberté révolte entraide insoumission conscience",
         ),
         CoordinateSpec(
@@ -317,7 +368,9 @@ ALIGNMENT_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=1,
             row_label="Chaotique",
             col_label="Neutre",
-            default_anchor="préserver son autonomie imprévisible face à toute tutelle",
+            default_anchor="préserver son autonomie imprévisible face à toute tutelle ou contrainte",
+            default_anchor_neg="se laisser enchaîner par une tutelle rigide ou un serment imposé",
+            default_short_label="autonomie libre",
             semantic_domain="autonomie rupture improvisation liberté indépendance",
         ),
         CoordinateSpec(
@@ -327,7 +380,9 @@ ALIGNMENT_GRID: tuple[tuple[CoordinateSpec, ...], ...] = (
             col=2,
             row_label="Chaotique",
             col_label="Mauvais",
-            default_anchor="imposer sa volonté par la peur et le désordre sans frein",
+            default_anchor="imposer sa volonté par la peur, la force brute et le désordre",
+            default_anchor_neg="se soumettre à une paix ordonnée ou à des lois contraignantes",
+            default_short_label="domination par la peur",
             semantic_domain="violence chaos destruction cruauté domination",
         ),
     ),

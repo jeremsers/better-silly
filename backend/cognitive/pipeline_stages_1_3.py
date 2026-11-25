@@ -47,22 +47,32 @@ def compute_raw_projections(
     embedder: EmbeddingProvider,
     *,
     signed_projection: bool = True,
+    bipolar_gain_kappa: float = 4.5,
     precomputed_projections: dict[str, float] | None = None,
 ) -> dict[str, float]:
-    """Étage 1 : s_k^brut = v_x · d_k dans [-1, +1]."""
+    """Étage 1 : projection signée bipolaire dans [-1, +1] (0 Mo VRAM, CPU pur).
+
+    Formule différentielle :
+        s_k^brut = clip(kappa * (cos(x, e_k^+) - cos(x, e_k^-)), -1.0, +1.0)
+    qui neutralise le biais positif de proximité thématique des embeddings denses (`bge-m3`).
+    """
     if precomputed_projections is not None:
         raw = {
             axis.coord_id: float(np.clip(precomputed_projections.get(axis.coord_id, 0.0), -1.0, 1.0))
             for axis in state.axes
         }
     else:
-        axis_texts = [axis_embedding_text(a.coord_id, a.anchor_phrase) for a in state.axes]
-        vectors = embedder.embed([input_text, *axis_texts])
+        pos_texts = [a.anchor_phrase for a in state.axes]
+        neg_texts = [a.anchor_neg or get_coordinate(a.coord_id).default_anchor_neg for a in state.axes]
+        n_axes = len(state.axes)
+        vectors = embedder.embed([input_text, *pos_texts, *neg_texts])
         v_x = vectors[0]
         raw = {}
         for idx, axis in enumerate(state.axes):
-            dot = float(np.dot(v_x, vectors[idx + 1]))
-            raw[axis.coord_id] = float(np.clip(dot, -1.0, 1.0))
+            cos_pos = float(np.dot(v_x, vectors[1 + idx]))
+            cos_neg = float(np.dot(v_x, vectors[1 + n_axes + idx]))
+            diff = bipolar_gain_kappa * (cos_pos - cos_neg)
+            raw[axis.coord_id] = float(np.clip(diff, -1.0, 1.0))
 
     if not signed_projection:
         # Mode d'ablation : écrase les oppositions négatives en 0 (reproduit l'ancien max(0, s_k)).
@@ -78,10 +88,16 @@ def compute_situated_intelligence(
     stake_cost: float = 0.0,
     situated_intelligence_enabled: bool = True,
 ) -> CognitiveRegime:
-    """Étage 2 : calcule I_eff(x, T) et mappe vers CognitiveRegime (System 1 / System 2)."""
-    denom = sum(a.weight * a.density for a in state.axes)
+    """Étage 2 : calcule I_eff(x, T) sur le Top-3 (limite de Halford) et mappe vers CognitiveRegime."""
+    # Résolution calculée sur les Top-3 axes triés par w_k * rho_k * |s_k^brut|
+    # afin qu'un stimulus pertinent dans le domaine ne soit pas dilué par les axes orthogonaux.
+    top_axes = sorted(
+        state.axes,
+        key=lambda a: (-(a.weight * a.density * abs(raw_projections[a.coord_id])), a.coord_id),
+    )[:3]
+    denom = sum(a.weight * a.density for a in top_axes)
     if denom > 1e-12:
-        resolution = sum(a.weight * a.density * abs(raw_projections[a.coord_id]) for a in state.axes) / denom
+        resolution = sum(a.weight * a.density * abs(raw_projections[a.coord_id]) for a in top_axes) / denom
     else:
         resolution = 0.0
     resolution = float(np.clip(resolution, 0.0, 1.0))
@@ -129,13 +145,13 @@ def compute_situated_intelligence(
             noise_sigma=hp.perceptual_noise_sigma,
             effective_projection_threshold=min(0.95, hp.projection_threshold * 1.35),
             thinking_budget=b_low,
-            max_tokens=160,
+            max_tokens=260,
             max_temperature=0.85,
         )
     if i_eff <= high_th:
-        # Régime Moyen : contraste binaire K=2, bruit réduit (~sigma/3), thinking intermédiaire
+        # Régime Moyen : contraste binaire K=2, bruit réduit (~sigma/3), thinking intermédiaire (>= 80 tok pour gemma-4)
         frac = (i_eff - low_th) / max(1e-6, (high_th - low_th))
-        mid_min = max(b_low, b_mid // 2)
+        mid_min = max(b_low, int(round(b_mid * 0.65)))
         thinking = int(round(mid_min + frac * (b_mid - mid_min)))
         return CognitiveRegime(
             band="medium",
@@ -169,7 +185,7 @@ def compute_situated_intelligence(
         noise_sigma=0.0,
         effective_projection_threshold=max(0.05, hp.projection_threshold * 0.85),
         thinking_budget=thinking,
-        max_tokens=480,
+        max_tokens=380,
         max_temperature=0.85,
     )
 
@@ -224,6 +240,7 @@ def extract_active_subspace(
             coord_id=a.coord_id,
             grid=a.grid,
             anchor_phrase=a.anchor_phrase,
+            short_label=a.short_label or get_coordinate(a.coord_id).default_short_label,
             raw_projection=round(raw_projections[a.coord_id], 6),
             perceived_projection=round(perceived_projections[a.coord_id], 6),
             noise_delta=round(noise_deltas[a.coord_id], 6),
@@ -256,6 +273,7 @@ def run_stages_1_to_3(
         input_text,
         embedder,
         signed_projection=sw.signed_projection,
+        bipolar_gain_kappa=hp.bipolar_gain_kappa,
         precomputed_projections=precomputed_projections,
     )
     regime = compute_situated_intelligence(

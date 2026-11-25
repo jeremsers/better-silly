@@ -13,7 +13,7 @@
 
 ## 1. DEFINITION OF DONE (DoD) TRANSVERSE & GARDE-FOUS ARCHITECTURAUX
 
-Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'il ne satisfait pas simultanément sa DoD spécifique et l'ensemble des $7$ clauses transverses suivantes :
+Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'il ne satisfait pas simultanément sa DoD spécifique et l'ensemble des $8$ clauses transverses suivantes :
 
 1. **Invariance VRAM stricte ($0\text{ Mo}$ supplémentaire) :** Toute logique mathématique, solveur, projection `bge-m3`, simulation, triage et audit CPU tourne exclusivement sur CPU / RAM système. L'empreinte de `llama-server` (`gemma-4-26B-A4B`) demeure $\le 13,65\text{ Gio}$ VRAM.
 2. **Déterminisme reproductible :** Tout tirage aléatoire (solveur, bruit perceptif $\epsilon_I$, simulation multi-générationnelle, échantillonnage d'audit) passe par une instance isolée `random.Random(seed)` / `numpy.random.Generator` dérivée d'une graine explicite — jamais par le générateur global non-seedé.
@@ -22,6 +22,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 5. **Sérialisation & Observabilité :** Chaque état intermédiaire produit par le pipeline CPU est sérialisable en JSON sans perte afin d'alimenter directement le `.jsonl` d'audit et l'inspecteur X-Ray.
 6. **Couverture de tests :** Tests unitaires `pytest` verts pour le backend Python ; typage TypeScript strict sans erreur (`tsc --noEmit`) pour le frontend.
 7. **Invariant Outillage One-Click :** Tout nouveau serveur, service multimodal (`ComfyUI`, `TTS`, `BGM`, `Backend`, `Frontend`), profil d'audit ou suite de tests (y compris Playwright E2E en Sprint 4) ajouté dans un sprint DOIT être branché dans `scripts/run_v2.ps1` et exposé dans `RUN_V2_AUDIT.bat` avant la clôture du sprint.
+8. **Archivage non-destructif & Pack de transmission Markdown unique :** Chaque campagne d'audit est archivée dans un dossier horodaté `tech_specs/audit/<version>/<YYYYMMDD_HHMMSS>_<audit_id>/` (aucun rapport antérieur n'est jamais écrasé). À chaque fin de sprint ou de boucle de correction, `EXPORT_AUDIT_MD.bat` (`RUN_V2_AUDIT.bat -Mode export-md`) DOIT être exécuté afin de produire le fichier unique consolidé `TRANSMISSION_<YYYYMMDD_HHMMSS>.md` (+ `TRANSMISSION_LATEST.md`) regroupant chronologie avant/après, KPI, diagnostics OFAT/2D/ablations, santé par sonde, coutures et extraits LLM.
 
 ---
 

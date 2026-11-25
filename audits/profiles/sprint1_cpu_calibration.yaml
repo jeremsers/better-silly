@@ -37,7 +37,7 @@ sweep_config:
     - intelligence_floor_alpha
     - cognitive_load_beta
     - perceptual_noise_sigma
-    - projection_threshold
+    # projection_threshold est purement représentationnel (couche transmission) : retiré du balayage OFAT numérique
     - weight_lr
     - satiety_impulse
     - satiety_decay

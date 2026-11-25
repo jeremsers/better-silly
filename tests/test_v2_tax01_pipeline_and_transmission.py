@@ -15,7 +15,11 @@ from backend.cognitive.models import (
     EntityCognitiveState,
     SimulationHyperparams,
 )
-from backend.cognitive.pipeline_stages_1_3 import compute_situated_intelligence, run_stages_1_to_3
+from backend.cognitive.pipeline_stages_1_3 import (
+    compute_raw_projections,
+    compute_situated_intelligence,
+    run_stages_1_to_3,
+)
 from backend.cognitive.transmission import (
     LatentTransmissionProjector,
     contains_technical_leak,
@@ -23,7 +27,7 @@ from backend.cognitive.transmission import (
 )
 from backend.cognitive.turn_engine import CognitiveTurnEngine
 from backend.config import LocalLlamaServerProfile, Settings
-from backend.connectors.llama_cpp import LlamaCppConnector
+from backend.connectors.llama_cpp import LlamaCppConnector, extract_thought_channel
 from backend.models.contracts import ModuleRequest
 
 
@@ -80,6 +84,46 @@ def test_stage1_frontal_opposition_is_strong_activation_not_blind_spot() -> None
         precomputed_projections=projs,
     )
     assert ablated.raw_projections["secret_verrou"] == 0.0
+
+
+def test_stage1_bipolar_projection_separates_alignment_from_opposition() -> None:
+    npc = _make_npc(i_0=0.75)
+    embedder = MockEmbeddingProvider()
+
+    aligned = compute_raw_projections(
+        npc,
+        "Nous devons verrouiller les archives secrètes et garder le silence sur les dossiers scellés.",
+        embedder,
+        bipolar_gain_kappa=4.5,
+    )
+    opposed = compute_raw_projections(
+        npc,
+        "Brisez le verrou pour révéler et publier tous les dossiers secrets en place publique.",
+        embedder,
+        bipolar_gain_kappa=4.5,
+    )
+    assert aligned["secret_verrou"] > 0.30
+    assert opposed["secret_verrou"] < -0.30
+
+
+def test_stage2_top3_resolution_reaches_k3_without_diluting_by_orthogonal_axes() -> None:
+    hp = SimulationHyperparams()
+    npc = _make_npc(i_0=0.78)
+    # 3 axes pertinents fortement activés + 4 axes orthogonaux à 0.05 -> Top-3 préserve la résolution (~0.83) -> K=3
+    projs = {a.coord_id: 0.05 for a in npc.axes}
+    projs["matiere_levier"] = 0.85
+    projs["regle_preuve"] = -0.82
+    projs["secret_verrou"] = -0.80
+    reg = compute_situated_intelligence(npc, projs, hp, stake_cost=0.10)
+    assert reg.resolution_integral >= 0.78
+    assert reg.k == 3
+    assert reg.max_tokens == 380
+
+    # Hors domaine partout -> chute en K=1 (max_tokens=260 anti-troncature)
+    out_projs = {a.coord_id: 0.05 for a in npc.axes}
+    reg_low = compute_situated_intelligence(_make_npc(i_0=0.45), out_projs, hp, stake_cost=0.35)
+    assert reg_low.k == 1
+    assert reg_low.max_tokens == 260
 
 
 def test_stage2_situated_intelligence_in_vs_out_domain_and_load_shift() -> None:
@@ -223,7 +267,7 @@ def test_transmission_relative_color_polarities_regimes_and_no_leaks() -> None:
     assert tr_res.relative_color_label == "exigence de vérité partagée"
     assert tr_mask.transmission_block != tr_res.transmission_block
 
-    # 2. Snapshots des 4 polarités (++, +-, --, +0) en K=2 + zéro fuite technique + <= 45 tokens
+    # 2. Snapshots des 4 polarités (++, +-, --, +0) en K=2 + zéro fuite technique + zéro guillemets + <= 55 tokens
     patterns_seen: set[str] = set()
     for p1, p2, expected in [
         (0.85, 0.80, "++"),
@@ -238,19 +282,30 @@ def test_transmission_relative_color_polarities_regimes_and_no_leaks() -> None:
         assert tr.regime.k == 2
         assert tr.polarity_pattern == expected
         patterns_seen.add(tr.polarity_pattern)
-        assert estimate_tokens(tr.transmission_block) <= 45
+        assert tr.transmission_block.startswith("[Posture interne de ")
+        assert "«" not in tr.transmission_block and "»" not in tr.transmission_block
+        assert estimate_tokens(tr.transmission_block) <= 55
         assert contains_technical_leak(tr.transmission_block) == []
     assert patterns_seen == {"++", "+-", "--", "+0"}
 
-    # 3. K=1 (tunnel) vs K=3 (triangulation)
+    # 3. K=1 (tunnel) vs K=3 (triangulation) et parité max_tokens 260/320/380
     proj_full = {a.coord_id: 0.70 for a in npc_mask.axes}
     _, tr_k1 = engine.process_turn(_make_npc(i_0=0.12), "x", seed=3, precomputed_projections=proj_mask)
     _, tr_k3 = engine.process_turn(_make_npc(i_0=0.92), "x", seed=3, target_id="Vane", precomputed_projections=proj_full)
-    assert tr_k1.regime.k == 1 and "Lecture directe" in tr_k1.transmission_block
-    assert tr_k3.regime.k == 3 and "Triangulation" in tr_k3.transmission_block
-    assert tr_k1.llm_params["thinking_budget"] == 0
-    assert tr_k3.llm_params["thinking_budget"] >= 128
+    assert tr_k1.regime.k == 1 and "Réaction directe" in tr_k1.transmission_block
+    assert tr_k3.regime.k == 3 and "[[Vane]]" in tr_k3.transmission_block
+    assert tr_k1.llm_params["thinking_budget"] == 0 and tr_k1.llm_params["max_tokens"] == 260
+    assert tr_k3.llm_params["thinking_budget"] >= 128 and tr_k3.llm_params["max_tokens"] == 380
     assert tr_k1.llm_params["temperature"] <= 0.85 and tr_k3.llm_params["temperature"] <= 0.85
+
+    # 4. Mensonge social (is_lying=True) : consigne de façade explicite sans contradiction
+    lie_proj = {a.coord_id: -0.75 for a in npc_mask.axes}
+    lie_proj["social_masque"] = 0.55
+    _, tr_lie = engine.process_turn(npc_mask, "Ordre", seed=4, social_pressure=0.90, precomputed_projections=lie_proj)
+    assert tr_lie.binary_gate.is_lying is True
+    assert "accord de façade" in tr_lie.transmission_block.lower()
+    assert "«" not in tr_lie.transmission_block
+    assert estimate_tokens(tr_lie.transmission_block) <= 55
 
 
 def test_stage7_plank_replacement_and_lying_friction_accumulation() -> None:
@@ -292,18 +347,42 @@ async def test_llama_cpp_connector_thinking_budget_and_gbnf_guard(tmp_path: Path
     grammar_dir.mkdir()
     (grammar_dir / "narrative_jsonl.gbnf").write_text('root ::= "{" "}"\n', encoding="utf-8")
 
-    captured_apply: list[dict] = []
-    captured_comp: list[dict] = []
+    # 1. Extraction du canal thought (fermé vs non fermé)
+    reply_ok, think_ok, unc_ok = extract_thought_channel(
+        "<|channel>thought\nAnalyse interne rapide.<channel|>Je refuse catégoriquement."
+    )
+    assert reply_ok == "Je refuse catégoriquement."
+    assert think_ok == "Analyse interne rapide."
+    assert unc_ok is False
+
+    reply_bad, think_bad, unc_bad = extract_thought_channel(
+        "<|channel>thought\nRéflexion qui déborde sans jamais se fermer"
+    )
+    assert reply_bad == ""
+    assert "Réflexion" in think_bad
+    assert unc_bad is True
+
+    # 2. Routage /v1/chat/completions + budget additif (reply + thinking) + séparation reasoning_content/content
+    captured_chat: list[dict] = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/chat/completions"
         body = json.loads(request.content)
-        if request.url.path == "/apply-template":
-            captured_apply.append(body)
-            flag = body["chat_template_kwargs"]["enable_thinking"]
-            tag = "THINK" if flag else "NO_THINK"
-            return httpx.Response(200, json={"prompt": f"<{tag}><<<ORCHESTRATOR_PROMPT>>></{tag}>"})
-        captured_comp.append(body)
-        return httpx.Response(200, json={"content": "{}", "tokens_evaluated": 20, "tokens_predicted": 5, "stopped_eos": True})
+        captured_chat.append(body)
+        if body["reasoning_budget"] == 0:
+            msg = {"content": "Réponse directe et complète."}
+        else:
+            msg = {
+                "reasoning_content": "Je pèse les deux enjeux avant de répondre.",
+                "content": "Votre offre mérite vérification.",
+            }
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": msg, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 25, "completion_tokens": 18},
+            },
+        )
 
     settings = Settings(
         llama_server_url="http://llama.test:8080",
@@ -316,21 +395,30 @@ async def test_llama_cpp_connector_thinking_budget_and_gbnf_guard(tmp_path: Path
         type="local_llama_server", slot=0, temperature=0.95, gbnf_grammar="narrative_jsonl.gbnf"
     )
 
-    # Régime bas : thinking_budget = 0 -> enable_thinking=False, reasoning_budget=0, temp <= 0.85, GBNF préservée
-    await connector.complete(profile, ModuleRequest(prompt="test bas", thinking_budget=0, max_tokens=160))
-    # Régime haut : thinking_budget = 200 -> enable_thinking=True, reasoning_budget=200, temp <= 0.85, GBNF préservée
-    await connector.complete(profile, ModuleRequest(prompt="test haut", thinking_budget=200, max_tokens=480))
+    res_low = await connector.complete(
+        profile, ModuleRequest(system="Tu es Vane.", prompt="test bas", thinking_budget=0, max_tokens=260)
+    )
+    res_high = await connector.complete(
+        profile, ModuleRequest(system="Tu es Vane.", prompt="test haut", thinking_budget=200, max_tokens=380)
+    )
 
-    assert len(captured_apply) == 2
-    assert captured_apply[0]["chat_template_kwargs"]["enable_thinking"] is False
-    assert captured_apply[1]["chat_template_kwargs"]["enable_thinking"] is True
+    assert len(captured_chat) == 2
+    assert captured_chat[0]["chat_template_kwargs"]["enable_thinking"] is False
+    assert captured_chat[0]["thinking_budget_tokens"] == 0
+    assert captured_chat[0]["reasoning_budget"] == 0
+    assert captured_chat[0]["max_tokens"] == 260
+    assert captured_chat[0]["temperature"] == 0.85
+    assert captured_chat[0]["grammar"] == 'root ::= "{" "}"\n'
+    assert res_low.text == "Réponse directe et complète."
+    assert res_low.thinking_text == ""
+    assert res_low.unclosed_thought is False
 
-    assert captured_comp[0]["reasoning_budget"] == 0
-    assert captured_comp[0]["temperature"] == 0.85
-    assert captured_comp[0]["grammar"] == 'root ::= "{" "}"\n'
-    assert captured_comp[0]["prompt"].startswith("<NO_THINK>")
-
-    assert captured_comp[1]["reasoning_budget"] == 200
-    assert captured_comp[1]["temperature"] == 0.85
-    assert captured_comp[1]["grammar"] == 'root ::= "{" "}"\n'
-    assert captured_comp[1]["prompt"].startswith("<THINK>")
+    assert captured_chat[1]["chat_template_kwargs"]["enable_thinking"] is True
+    assert captured_chat[1]["thinking_budget_tokens"] == 200
+    assert captured_chat[1]["reasoning_budget"] == 200
+    assert captured_chat[1]["max_tokens"] == 580  # Budget additif : 380 + 200
+    assert captured_chat[1]["temperature"] == 0.85
+    assert captured_chat[1]["grammar"] == 'root ::= "{" "}"\n'
+    assert res_high.text == "Votre offre mérite vérification."
+    assert "Je pèse" in res_high.thinking_text
+    assert res_high.unclosed_thought is False

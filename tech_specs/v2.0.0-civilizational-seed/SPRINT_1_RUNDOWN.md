@@ -102,18 +102,28 @@ tech_specs/
 
 ---
 
-## 5. Dette technique & Points de correction identifiés avant `V2-J1`
+## 5. Boucle Correction 1 — Déblocage du jalon `V2-J1` (RÉSOLU)
 
-1. **Extraction du canal `<|channel>thought` de `gemma-4` sur `POST /completion` (Priorité Haute — découvert par la Passe 2 réelle) :**
-   Sur `sprint1_gemma4_blind_ab`, lorsque `thinking_budget > 0`, `llama-server` renvoie le bloc de réflexion brut `<|channel>thought ... <channel|>` au début de `content`. Conséquences mesurées : `flagged_rate = 80–95 %` sur les variantes cognitives (`NGRAM_LOOP` sur l'en-tête répété `<|channel>thought * Persona:` et `TRUNCATED_OUTPUT` quand `max_tokens` est consommé par la réflexion avant la réplique finale), contre `0 %` sur `baseline_flat_prompt` (`enable_thinking=False`).
-   * **Correction ciblée pour la boucle Correction 1 (`V2-J1`) :** séparer `thinking_text` de `reply_text` dans `LlamaCppConnector` / `runner.py` (strip `<|channel>thought ... <channel|>` avant triage et affichage Blind A/B) et additionner `thinking_budget` au `n_predict` total envoyé à `llama-server`.
-2. **Compression d'$I_{\text{eff}}$ vers `K = 1` / rareté de `K = 3` :** la moyenne arithmétique sur les 7 axes atténue $I_{\text{eff}}$ même sur des PNJ à $I_0$ élevé (`K = 3` quasi absent hors `situated_intelligence_trap`). À recalibrer lors de Correction 1 (seuils `(0,28 ; 0,55)` ou résolution sur `Top-3` axes).
-3. **Rôle de `projection_threshold` :** décider à `V2-J1` s'il reste un marqueur d'angle mort purement représentationnel (gelé à `0,22`) ou s'il atténue doucement les projections sous seuil.
-4. **Sonde 1 (`anti_sycophancy`) sous `bge-m3` réel :** `mean_delta_theta = +0,168` (verdict positif sur les 3 tours car `bge-m3` donne une similarité cosinus positive élevée entre deux textes du même champ lexical même en opposition pragmatique). À recalibrer via centrage/contraste de vecteurs d'ancres ou calibrage du seuil $\theta_{\text{base}}$ lors de Correction 1.
+Les 5 chantiers identifiés par la première Passe 2 ont été corrigés et revalidés bout en bout :
+
+1. **Plomberie `llama-server b12032` / `gemma-4` & parité Blind A/B :**
+   * Routage vers `POST /v1/chat/completions` avec `reasoning_budget_tokens` + `thinking_budget_tokens`, budget additif (`max_tokens = reply_max_tokens + thinking_budget`), plancher `thinking_budget_bounds = (0, 128, 256)` (`K=2` ≥ 83 tokens pour éviter tout débordement de planification anglaise) et séparation stricte `thinking_text` / `reply_text` (`extract_thought_channel` + drapeaux `UNCLOSED_THOUGHT` / `EMPTY_REPLY`).
+   * Parité stricte de longueur (`reply_max_tokens = 260 / 320 / 380` en `K = 1 / 2 / 3`) et consigne de concision identique (`2 à 4 phrases maximum, réplique complète`) entre `baseline_flat_prompt` et les variantes cognitives.
+   * **Résultat mesuré (`sprint1_gemma4_blind_ab`, 80 runs / 240 tours) :** `flagged_rate = 0,0 %` (`80/80 passed`, contre `80–100 %` avant correction), `0` fuite `<|channel>thought`, `0` troncature mi-mot.
+2. **Projection signée bipolaire `bge-m3` & fin du bypass synthétique :**
+   * Pôle négatif `anchor_neg` + `short_label` (3–5 mots) ajoutés sur les 27 coordonnées canoniques et les 5 sondes ; formule différentielle `clip(bipolar_gain_kappa * (cos(x, e_+) - cos(x, e_-)), -1, +1)` avec `bipolar_gain_kappa = 4,5` (0 Mo VRAM).
+   * `override_projections` désactivé dès que `embedder_mode == "bge_m3"` : les 5 sondes projettent à 100 % via `bge-m3`. Sonde 1 (`anti_sycophancy`) passe de `Δθ = +0,168` à **`Δθ = -0,79` (`gemma-4`) / `-0,82` (`CPU bge-m3`)**, 100 % refus.
+3. **Refonte textuelle de `LatentTransmissionProjector` :**
+   * En-tête `[Posture interne de X ...]`, syntagmes `short_label` uniquement (zéro guillemet `« »`, zéro troncature en milieu de clause), bloc dédié `is_lying == True` (accord de façade sous contrainte sans contradiction), suffixe de parallaxe complet jamais tronqué (`<= 55` tokens).
+4. **Décompression `I_eff` (Top-3 Halford) & calibration HP :**
+   * Intégrale de résolution Étage 2 calculée sur le **Top-3** axes ; `intelligence_thresholds = (0,28 ; 0,58)`, `perceptual_noise_sigma = 0,06`, `satiety_impulse ∈ [0,15 ; 0,55]`, `projection_threshold = 0,22` retiré de l'OFAT numérique (représentationnel uniquement), `observateur` `I_0 ∈ [0,24 ; 0,38]`.
+   * Régime `K = 3` réellement actif (`3 269` tours en `mock`, `986` tours en `bge_m3`) sans saturation `p05` (`>= 0,12`).
+5. **Hygiène du harnais & Onglet 3 Blind A/B :**
+   * Agrégation conditionnelle de `lying_friction_cost` sur `any_lying == True` (`FORTE_INFLUENCE`, `SNR = 3,41` mock / `33,41` bge-m3), classification en variance symétrique pour `perceptual_noise_sigma` (`FORTE_INFLUENCE` mock / `SEAM_CRITICAL` bge-m3), affichage tour par tour `Tour N Joueur → PNJ` en Onglet 3 et `thinking_text` masqué dans `reveal_b64`.
 
 ---
 
 ## 6. Point d'entrée du jalon suivant
 
-- **Boucle Correction 1 (`V2-J1`) :** résoudre le parsing `<|channel>thought` + budget `n_predict`, recalibrer les seuils $I_{\text{eff}}$ et la Sonde 1 sous `bge-m3`, rejouer `RUN_V2_AUDIT.bat -Mode audit-gemma4`, compléter l'annotation humaine Blind A/B (15–20 cas) pour figer le premier **Golden Set**.
+- **Validation humaine `V2-J1` :** l'arène Blind A/B (`tech_specs/audit/v2.0.0-civilizational-seed/sprint1_gemma4_blind_ab/report.html`) est désormais propre (`0 %` de bruit mécanique) et prête pour la revue humaine en aveugle (15–20 cas → export `.json` → premier **Golden Set**).
 - **Sprint 2 (`CIV-01` → `V2-J2`) :** à démarrer uniquement après feu vert `V2-J1` (`CIV-01.1` à `CIV-01.5`, en branchant les nouveaux profils d'audit CPU `CIV-01` dans `scripts/run_v2.ps1` conformément à la clause 7 de la DoD).

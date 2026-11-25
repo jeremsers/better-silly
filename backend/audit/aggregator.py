@@ -58,6 +58,9 @@ def _std(values: list[float]) -> float:
     return float(np.std(np.asarray(values, dtype=np.float64), ddof=1))
 
 
+_SYMMETRIC_VARIANCE_HPS: frozenset[str] = frozenset({"perceptual_noise_sigma"})
+
+
 def classify_hyperparam(
     *,
     mean_abs_effect: float,
@@ -68,11 +71,24 @@ def classify_hyperparam(
     directional_consistency: float,
     snr: float,
     has_2d_synergy: bool = False,
+    symmetric_variance: bool = False,
 ) -> DiagnosticLabel:
     """Règle de significativité pratique & protection absolue des variables de couture (`SEAM_CRITICAL`).
 
     Politique stricte `freeze` vs `delete` : aucune variable n'est recommandée pour suppression directe.
+    Pour les variables de variance symétrique (ex. bruit gaussien centré `perceptual_noise_sigma`),
+    la cohérence directionnelle signée (~50 %) est attendue et ne déclasse pas en `INSTABLE` :
+    on juge sur la dispersion `p95`/`p99` et les bascules de régime/coutures.
     """
+    if symmetric_variance:
+        if seam_zone_flip_count > 0 or regime_flip_rate >= 0.03 or p95_abs_effect >= 0.06:
+            return "SEAM_CRITICAL" if mean_abs_effect < 0.05 else "FORTE_INFLUENCE"
+        if has_2d_synergy:
+            return "SEAM_CRITICAL"
+        if mean_abs_effect >= 0.03:
+            return "FORTE_INFLUENCE"
+        return "CANDIDAT_GEL"
+
     # 1. Protection absolue des coutures : faible effet moyen mais déclenche des bascules de régime/couture
     if (mean_abs_effect < 0.03 and (regime_flip_rate >= 0.03 or seam_zone_flip_count > 0 or p95_abs_effect >= 0.06)) or (
         seam_zone_flip_count > 0 and regime_flip_rate >= 0.08 and mean_abs_effect < 0.05
@@ -160,11 +176,18 @@ def _aggregate_ofat_group(
     # Pour la cohérence directionnelle : compare le niveau le plus haut vs le niveau le plus bas par seed
     hp_vals_by_seed: dict[tuple[str, int], list[tuple[float, float]]] = defaultdict(list)
 
+    conditional_on: str | None = "any_lying" if group_name == "lying_friction_cost" else None
+    total_paired_before_filter = 0
+
     for run in non_ref:
         key = (run["probe_id"], int(run["seed"]), int(run.get("replicate_index", 0)))
         ref = refs.get(key)
         if ref is None:
             continue
+        total_paired_before_filter += 1
+        if conditional_on == "any_lying":
+            if not (run["metrics"].get("any_lying") or ref["metrics"].get("any_lying")):
+                continue
         d = _compute_paired_delta(run, ref)
         deltas.append(d)
         by_level[run["level_label"]].append(d)
@@ -220,6 +243,7 @@ def _aggregate_ofat_group(
     else:
         snr = inter_spread / intra_noise
 
+    is_symmetric_variance = group_name in _SYMMETRIC_VARIANCE_HPS
     label = classify_hyperparam(
         mean_abs_effect=mean_abs,
         p95_abs_effect=p95_abs,
@@ -229,6 +253,7 @@ def _aggregate_ofat_group(
         directional_consistency=directional_consistency,
         snr=snr,
         has_2d_synergy=(group_name in synergy_hps),
+        symmetric_variance=is_symmetric_variance,
     )
 
     per_level_summary = {}
@@ -241,7 +266,7 @@ def _aggregate_ofat_group(
             "regime_flip_rate": round(sum(1 for d in items if d["any_flip"]) / len(items), 6),
         }
 
-    return {
+    result: dict[str, Any] = {
         "hyperparam": group_name,
         "label": label,
         "recommendation": RECOMMENDATION_BY_LABEL[label],
@@ -266,6 +291,13 @@ def _aggregate_ofat_group(
         "has_2d_synergy": group_name in synergy_hps,
         "levels": per_level_summary,
     }
+    if conditional_on is not None:
+        result["conditional_on"] = conditional_on
+        result["active_subset_count"] = n
+        result["total_paired_before_filter"] = total_paired_before_filter
+    if is_symmetric_variance:
+        result["variance_mode"] = "symmetric_magnitude"
+    return result
 
 
 def _aggregate_pairwise_2d_group(group_name: str, group_runs: list[dict[str, Any]]) -> dict[str, Any]:

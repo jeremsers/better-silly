@@ -32,6 +32,8 @@ class CompletionResult:
     tokens_completion: int = 0
     finish_reason: str | None = None
     raw: dict[str, Any] = field(default_factory=dict)
+    thinking_text: str = ""
+    unclosed_thought: bool = False
 
 
 @dataclass

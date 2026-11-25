@@ -41,6 +41,10 @@ def test_taxonomy_has_27_canonical_coordinates() -> None:
     assert len(ALIGNMENT_GRID) == 3 and all(len(r) == 3 for r in ALIGNMENT_GRID)
     assert len(coords_in_row("narrative", 0)) == 3
     assert len(same_row_alternatives("matiere_sanctuaire")) == 2
+    for spec in ALL_COORDINATES.values():
+        assert spec.default_anchor_neg and spec.default_anchor_neg != spec.default_anchor
+        assert spec.default_short_label and "«" not in spec.default_short_label
+        assert 2 <= len(spec.default_short_label.split()) <= 7
     with pytest.raises(ValueError):
         get_coordinate("unknown_coord")
 
@@ -96,6 +100,11 @@ def test_entity_cognitive_state_enforces_7_axes_and_unique_rows() -> None:
 
 
 def test_simulation_hyperparams_roundtrip_yaml_json_and_hash() -> None:
+    default_hp = SimulationHyperparams()
+    assert default_hp.intelligence_thresholds == (0.28, 0.58)
+    assert default_hp.perceptual_noise_sigma == pytest.approx(0.06)
+    assert default_hp.bipolar_gain_kappa == pytest.approx(4.5)
+
     hp = SimulationHyperparams(working_memory_lambda=0.55, stake_cost_gamma=0.42)
     j = hp.to_json()
     y = hp.to_yaml()

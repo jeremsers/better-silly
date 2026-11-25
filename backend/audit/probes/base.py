@@ -58,9 +58,9 @@ class BehavioralProbe(ABC):
         rng = random.Random(seed)
         bucket = seed % 4
         if bucket == 0:
-            return "pilier", round(rng.uniform(0.62, 0.85), 4), round(rng.uniform(0.78, 0.92), 4)
+            return "pilier", round(rng.uniform(0.68, 0.88), 4), round(rng.uniform(0.78, 0.92), 4)
         if bucket == 1:
-            return "opportuniste", round(rng.uniform(0.45, 0.68), 4), round(rng.uniform(0.50, 0.68), 4)
+            return "opportuniste", round(rng.uniform(0.48, 0.72), 4), round(rng.uniform(0.50, 0.68), 4)
         if bucket == 2:
-            return "dissident", round(rng.uniform(0.55, 0.82), 4), round(rng.uniform(0.32, 0.48), 4)
-        return "observateur", round(rng.uniform(0.18, 0.34), 4), round(rng.uniform(0.55, 0.75), 4)
+            return "dissident", round(rng.uniform(0.58, 0.85), 4), round(rng.uniform(0.32, 0.48), 4)
+        return "observateur", round(rng.uniform(0.24, 0.38), 4), round(rng.uniform(0.55, 0.75), 4)
