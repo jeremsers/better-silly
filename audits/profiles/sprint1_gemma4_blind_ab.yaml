@@ -1,0 +1,49 @@
+audit_id: sprint1_gemma4_blind_ab
+version: v2.0.0-civilizational-seed
+archive_root: tech_specs/audit
+description: >-
+  Passe 2 qualitative ciblée sur gemma-4 (Jalon V2-J1) : comparaison en aveugle Blind A/B
+  du moteur complet vs baseline_flat_prompt et ablations (no_parallax, no_situated_intelligence)
+  sur R=4 seeds appariées (4 archétypes contrastés) et Sondes 1 à 5. Adaptateurs VN sur NullAdapter.
+cpu_only: false
+embedder_mode: bge_m3
+bge_m3_model_dir: models/bge-m3-onnx
+llama_server_url: http://127.0.0.1:8080
+output_root: audits/runs
+cognitive_modules:
+  signed_projection: true
+  situated_intelligence: true
+  dual_integral: true
+  binary_gate: true
+  parallax: true
+  lying_friction: true
+  lazy_hydration: true
+ablation_variants:
+  - name: full_engine
+    flat_prompt_baseline: false
+  - name: baseline_flat_prompt
+    flat_prompt_baseline: true
+  - name: no_parallax
+    flat_prompt_baseline: false
+    switches:
+      parallax: false
+  - name: no_situated_intelligence
+    flat_prompt_baseline: false
+    switches:
+      situated_intelligence: false
+vn_adapters:
+  comfyui_scene: false
+  comfyui_npc: false
+  tts_voice: false
+  bgm_music: false
+  sfx_triggers: false
+probes:
+  - anti_sycophancy
+  - framing_flip_and_regret
+  - parallax_3_turns
+  - lying_under_pressure
+  - situated_intelligence_trap
+sweep_config:
+  mode: ablation
+  seeds: [100, 101, 102, 103]
+  seam_llm_replicates: 1

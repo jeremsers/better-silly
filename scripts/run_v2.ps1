@@ -1,0 +1,597 @@
+﻿<#
+.SYNOPSIS
+    Orchestrateur One-Click v2.0.0 (serveurs, tests, campagnes d'audit, rapports HTML).
+
+.DESCRIPTION
+    Lance de manière modulaire et reproductible les workflows de validation v2.0.0 :
+      - pytest       : Tests Sprint 1 (+ couverture) + non-régression backend (0 serveur, 0 Mo VRAM).
+      - audit-cpu    : Campagne CPU (sprint1_cpu_calibration.yaml) + ouverture auto de report.html (0 Mo VRAM).
+      - audit-gemma4 : Vérifie /health sur llama-server, le démarre si besoin, exécute la Passe 2
+                       (sprint1_gemma4_blind_ab.yaml), ouvre report.html, puis coupe llama-server
+                       UNIQUEMENT s'il a été lancé par ce script (sauf -KeepServers).
+      - all          : Enchaîne pytest (fail-fast) -> audit-cpu -> audit-gemma4.
+      - dry-run      : Affiche le devis de tous les profils sous audits/profiles/*.yaml (< 1 s, 0 serveur).
+      - self-check   : Vérifie la résolution .env, la détection /health et le cleanup try/finally (0 Mo VRAM).
+
+    Registre de services modulaire (prêt pour Sprints 2–4) :
+      - Actif dès Sprint 1 : llama_server
+      - Emplacements prêts (désactivés par défaut) : backend_api, frontend_ui, comfyui, tts
+
+.EXAMPLE
+    .\scripts\run_v2.ps1
+    .\scripts\run_v2.ps1 -Mode dry-run
+    .\scripts\run_v2.ps1 -Mode pytest
+    .\scripts\run_v2.ps1 -Mode audit-cpu -Embedder bge_m3
+    .\scripts\run_v2.ps1 -Mode audit-gemma4 -KeepServers
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet("", "pytest", "audit-cpu", "audit-gemma4", "all", "dry-run", "self-check")]
+    [string]$Mode = "",
+
+    [ValidateSet("mock", "bge_m3")]
+    [string]$Embedder = "mock",
+
+    [switch]$KeepServers,
+    [switch]$NoOpenReport,
+    [int]$HealthTimeoutS = 0
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$Python = Join-Path $Root ".venv\Scripts\python.exe"
+$LogDir = Join-Path $Root "data\logs"
+$ProfilesDir = Join-Path $Root "audits\profiles"
+$RunsDir = Join-Path $Root "audits\runs"
+$ManagedServices = New-Object System.Collections.ArrayList
+
+# ---------------------------------------------------------------------------
+# Utilitaires console & lecture .env
+# ---------------------------------------------------------------------------
+function Write-Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor Cyan }
+function Write-Ok([string]$Text)   { Write-Host "    [OK] $Text" -ForegroundColor Green }
+function Write-Warn([string]$Text) { Write-Host "    [WARN] $Text" -ForegroundColor Yellow }
+function Write-Err([string]$Text)  { Write-Host "    [ERR] $Text" -ForegroundColor Red }
+
+function Get-DotEnvMap([string]$EnvPath) {
+    $map = @{}
+    if (-not (Test-Path $EnvPath)) { return $map }
+    foreach ($line in Get-Content $EnvPath -Encoding UTF8) {
+        if ($line -match "^\s*#" -or $line -match "^\s*$") { continue }
+        if ($line -match "^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$") {
+            $k = $Matches[1].Trim()
+            $v = $Matches[2].Trim()
+            if (($v.StartsWith('"') -and $v.EndsWith('"')) -or ($v.StartsWith("'") -and $v.EndsWith("'"))) {
+                $v = $v.Substring(1, $v.Length - 2)
+            }
+            $map[$k] = $v
+        }
+    }
+    return $map
+}
+
+$DotEnv = Get-DotEnvMap (Join-Path $Root ".env")
+
+function Get-EnvSetting([string]$Name, [string]$Default = "") {
+    $procVal = [Environment]::GetEnvironmentVariable($Name)
+    if (-not [string]::IsNullOrWhiteSpace($procVal)) { return $procVal.Trim() }
+    if ($DotEnv.ContainsKey($Name) -and -not [string]::IsNullOrWhiteSpace($DotEnv[$Name])) {
+        return $DotEnv[$Name].Trim()
+    }
+    return $Default
+}
+
+function Resolve-RepoPath([string]$RawPath) {
+    if ([string]::IsNullOrWhiteSpace($RawPath)) { return "" }
+    if ([System.IO.Path]::IsPathRooted($RawPath)) { return $RawPath }
+    return (Join-Path $Root $RawPath)
+}
+
+function Split-ExtraArgs([string]$RawArgs) {
+    if ([string]::IsNullOrWhiteSpace($RawArgs)) { return @() }
+    return @([regex]::Matches($RawArgs, '"[^"]*"|\S+') | ForEach-Object { $_.Value.Trim('"') })
+}
+
+function Format-ProcessArgs([string[]]$ArgList) {
+    return @($ArgList | ForEach-Object {
+        if ($_ -match '\s' -and -not ($_.StartsWith('"') -and $_.EndsWith('"'))) {
+            '"' + ($_ -replace '"', '\"') + '"'
+        } else {
+            $_
+        }
+    })
+}
+
+function Show-LogTail([string]$ServiceName, [int]$Lines = 25) {
+    foreach ($suffix in @("err", "out")) {
+        $logPath = Join-Path $LogDir "v2_$ServiceName.$suffix.log"
+        if ((Test-Path $logPath) -and ((Get-Item $logPath).Length -gt 0)) {
+            Write-Host "    --- v2_$ServiceName.$suffix.log (dernières lignes) ---" -ForegroundColor DarkGray
+            Get-Content $logPath -Tail $Lines -Encoding UTF8 | ForEach-Object {
+                Write-Host "    $_" -ForegroundColor DarkGray
+            }
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Registre déclaratif des services (modulaire Sprints 1 -> 4)
+# ---------------------------------------------------------------------------
+function Get-ServiceRegistry {
+    $llamaUrl = (Get-EnvSetting "LLAMA_SERVER_URL" "http://127.0.0.1:8080").TrimEnd("/")
+    $llamaUri = [Uri]$llamaUrl
+    $llamaHost = if ($llamaUri.Host) { $llamaUri.Host } else { "127.0.0.1" }
+    $llamaPort = if ($llamaUri.Port -gt 0) { $llamaUri.Port } else { 8080 }
+    $llamaTimeout = if ($HealthTimeoutS -gt 0) { $HealthTimeoutS } else { [int](Get-EnvSetting "LLAMA_READY_TIMEOUT_S" "180") }
+
+    $comfyUrl = (Get-EnvSetting "COMFYUI_URL" "http://127.0.0.1:8188").TrimEnd("/")
+    $comfyUri = [Uri]$comfyUrl
+    $comfyPort = if ($comfyUri.Port -gt 0) { $comfyUri.Port } else { 8188 }
+
+    return @{
+        llama_server = @{
+            Name        = "llama_server"
+            Enabled     = $true
+            Sprint      = "Sprint 1"
+            HealthUrl   = "$llamaUrl/health"
+            Host        = $llamaHost
+            Port        = $llamaPort
+            TimeoutS    = $llamaTimeout
+            PollDelayS  = 2
+            BuildSpec   = {
+                param($Svc)
+                $exeRaw = Get-EnvSetting "LLAMA_SERVER_EXE" ""
+                $modelRaw = Get-EnvSetting "LLAMA_MODEL_PATH" ""
+                if ([string]::IsNullOrWhiteSpace($exeRaw) -or [string]::IsNullOrWhiteSpace($modelRaw)) {
+                    throw "Configuration llama-server absente dans .env : définissez LLAMA_SERVER_EXE et LLAMA_MODEL_PATH (voir .env.example)."
+                }
+                $exePath = Resolve-RepoPath $exeRaw
+                $modelPath = Resolve-RepoPath $modelRaw
+                if (-not (Test-Path $exePath)) {
+                    throw "Exécutable llama-server introuvable : $exePath (vérifiez LLAMA_SERVER_EXE dans .env)."
+                }
+                if (-not (Test-Path $modelPath)) {
+                    throw "Modèle GGUF introuvable : $modelPath (vérifiez LLAMA_MODEL_PATH dans .env)."
+                }
+
+                # Reprend exactement les arguments de ProcessLifecycleManager.command() (backend/multimodal/comfy_bridge.py)
+                $ctxPerSlot = [int](Get-EnvSetting "CONTEXT_TOKENS_PER_SLOT" "12288")
+                $parallel = 2
+                $ctxTotal = $ctxPerSlot * $parallel
+                $swaFull = (Get-EnvSetting "LLAMA_SWA_FULL" "false").ToLowerInvariant() -eq "true"
+                $extra = @(Split-ExtraArgs (Get-EnvSetting "LLAMA_SERVER_EXTRA_ARGS" ""))
+
+                $argsList = @(
+                    "--model", $modelPath,
+                    "--ctx-size", "$ctxTotal",
+                    "--parallel", "$parallel",
+                    "--n-gpu-layers", "99",
+                    "--cont-batching",
+                    "--cache-type-k", "q8_0",
+                    "--cache-type-v", "q8_0",
+                    "--host", "$($Svc.Host)",
+                    "--port", "$($Svc.Port)"
+                )
+                if ($swaFull) { $argsList += "--swa-full" }
+                if (@($extra).Count -gt 0) { $argsList += $extra }
+
+                return @{
+                    FilePath  = $exePath
+                    Arguments = $argsList
+                    WorkDir   = $Root
+                }
+            }
+        }
+
+        # --- Emplacements prêts pour Sprints 2, 3 et 4 (désactivés par défaut en Sprint 1) ---
+        backend_api = @{
+            Name       = "backend_api"
+            Enabled    = $false
+            Sprint     = "Sprint 2+"
+            HealthUrl  = "http://127.0.0.1:8000/health"
+            Host       = "127.0.0.1"
+            Port       = 8000
+            TimeoutS   = 60
+            PollDelayS = 1
+            BuildSpec  = {
+                param($Svc)
+                return @{
+                    FilePath  = $Python
+                    Arguments = @("-m", "uvicorn", "backend.main:app", "--host", "$($Svc.Host)", "--port", "$($Svc.Port)")
+                    WorkDir   = $Root
+                }
+            }
+        }
+        frontend_ui = @{
+            Name       = "frontend_ui"
+            Enabled    = $false
+            Sprint     = "Sprint 4"
+            HealthUrl  = ""
+            Host       = "127.0.0.1"
+            Port       = 5173
+            TimeoutS   = 60
+            PollDelayS = 1
+            BuildSpec  = {
+                param($Svc)
+                return @{
+                    FilePath  = "npm.cmd"
+                    Arguments = @("run", "dev")
+                    WorkDir   = (Join-Path $Root "frontend")
+                }
+            }
+        }
+        comfyui = @{
+            Name       = "comfyui"
+            Enabled    = $false
+            Sprint     = "Sprint 4"
+            HealthUrl  = "$comfyUrl/system_stats"
+            Host       = "127.0.0.1"
+            Port       = $comfyPort
+            TimeoutS   = 120
+            PollDelayS = 2
+            BuildSpec  = {
+                param($Svc)
+                $comfyDir = Join-Path $Root "tools\ComfyUI"
+                $mainPy = Join-Path $comfyDir "main.py"
+                if (-not (Test-Path $mainPy)) {
+                    throw "ComfyUI introuvable : $mainPy"
+                }
+                return @{
+                    FilePath  = $Python
+                    Arguments = @("main.py", "--port", "$($Svc.Port)")
+                    WorkDir   = $comfyDir
+                }
+            }
+        }
+        tts = @{
+            Name       = "tts"
+            Enabled    = $false
+            Sprint     = "Sprint 4"
+            HealthUrl  = ""
+            Host       = ""
+            Port       = 0
+            TimeoutS   = 10
+            PollDelayS = 1
+            BuildSpec  = {
+                param($Svc)
+                $modelPath = Resolve-RepoPath (Get-EnvSetting "TTS_MODEL_PATH" "models/tts/kokoro-v1.0.onnx")
+                $voicesPath = Resolve-RepoPath (Get-EnvSetting "TTS_VOICES_PATH" "models/tts/voices-v1.0.bin")
+                if (-not (Test-Path $modelPath) -or -not (Test-Path $voicesPath)) {
+                    throw "Assets Kokoro TTS introuvables ($modelPath / $voicesPath)."
+                }
+                return @{ InProcess = $true }
+            }
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Primitives de gestion de services : Test / Wait / Ensure / Stop
+# ---------------------------------------------------------------------------
+function Test-ServiceHealth([hashtable]$Service) {
+    if (-not [string]::IsNullOrWhiteSpace($Service.HealthUrl)) {
+        try {
+            $resp = Invoke-WebRequest -Uri $Service.HealthUrl -UseBasicParsing -TimeoutSec 3
+            return ($resp.StatusCode -eq 200)
+        } catch {
+            return $false
+        }
+    }
+    if ($Service.Port -gt 0) {
+        return [bool](Get-NetTCPConnection -State Listen -LocalPort $Service.Port -ErrorAction SilentlyContinue)
+    }
+    return $true
+}
+
+function Wait-ServiceHealth([hashtable]$Service, $Proc) {
+    $deadline = (Get-Date).AddSeconds([int]$Service.TimeoutS)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-ServiceHealth $Service) { return $true }
+        if ($Proc -and $Proc.HasExited) {
+            Write-Err "$($Service.Name) s'est arrêté prématurément (code $($Proc.ExitCode))."
+            Show-LogTail $Service.Name
+            return $false
+        }
+        Start-Sleep -Seconds ([int]$Service.PollDelayS)
+    }
+    Write-Err "$($Service.Name) n'est pas prêt après $($Service.TimeoutS) s ($($Service.HealthUrl))."
+    Show-LogTail $Service.Name
+    return $false
+}
+
+function Ensure-Service([string]$ServiceName, [hashtable]$Registry) {
+    if (-not $Registry.ContainsKey($ServiceName)) {
+        throw "Service inconnu dans le registre : $ServiceName"
+    }
+    $svc = $Registry[$ServiceName]
+    if (-not $svc.Enabled) {
+        throw "Le service '$ServiceName' est réservé à $($svc.Sprint) et désactivé par défaut."
+    }
+
+    Write-Step "Vérification du service : $ServiceName ($($svc.HealthUrl))"
+    if (Test-ServiceHealth $svc) {
+        Write-Ok "$ServiceName répond déjà : réutilisé tel quel (ne sera PAS arrêté en fin d'exécution)."
+        return $false
+    }
+
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    $spec = & $svc.BuildSpec $svc
+    if ($spec.ContainsKey("InProcess") -and $spec.InProcess) {
+        Write-Ok "$ServiceName vérifié (in-process CPU)."
+        return $false
+    }
+
+    $outLog = Join-Path $LogDir "v2_$ServiceName.out.log"
+    $errLog = Join-Path $LogDir "v2_$ServiceName.err.log"
+    Write-Host "    Démarrage en arrière-plan : $($spec.FilePath)" -ForegroundColor DarkCyan
+    Write-Host "    Journaux : data\logs\v2_$ServiceName.*.log" -ForegroundColor DarkGray
+
+    $quotedArgs = Format-ProcessArgs $spec.Arguments
+    $proc = Start-Process -FilePath $spec.FilePath `
+        -ArgumentList $quotedArgs `
+        -WorkingDirectory $spec.WorkDir `
+        -RedirectStandardOutput $outLog `
+        -RedirectStandardError $errLog `
+        -WindowStyle Hidden `
+        -PassThru
+
+    [void]$ManagedServices.Add([pscustomobject]@{
+        name    = $ServiceName
+        pid     = $proc.Id
+        process = $proc
+    })
+    Write-Host "    PID $($proc.Id) lancé — attente de /health (timeout $($svc.TimeoutS) s)..." -ForegroundColor DarkCyan
+
+    if (-not (Wait-ServiceHealth $svc $proc)) {
+        throw "Impossible de démarrer le service $ServiceName."
+    }
+    Write-Ok "$ServiceName prêt (PID $($proc.Id), géré par ce script)."
+    return $true
+}
+
+function Stop-ManagedServices {
+    if ($ManagedServices.Count -eq 0) { return }
+    if ($KeepServers) {
+        Write-Warn "Option -KeepServers active : les services démarrés par ce script restent actifs."
+        foreach ($entry in $ManagedServices) {
+            Write-Host "    - $($entry.name) (PID $($entry.pid))" -ForegroundColor Yellow
+        }
+        return
+    }
+    Write-Step "Arrêt propre des services démarrés par ce script"
+    for ($i = $ManagedServices.Count - 1; $i -ge 0; $i--) {
+        $entry = $ManagedServices[$i]
+        if (Get-Process -Id $entry.pid -ErrorAction SilentlyContinue) {
+            & cmd.exe /c "taskkill /PID $($entry.pid) /T /F >nul 2>&1"
+            Write-Ok "$($entry.name) arrêté proprement (PID $($entry.pid))."
+        }
+    }
+    $ManagedServices.Clear()
+}
+
+# ---------------------------------------------------------------------------
+# Exécuteurs de modes
+# ---------------------------------------------------------------------------
+function Assert-Venv {
+    if (-not (Test-Path $Python)) {
+        throw "Environnement virtuel Python introuvable : $Python (exécutez install.ps1)."
+    }
+}
+
+function Invoke-PytestMode {
+    Assert-Venv
+    Write-Step "Exécution pytest — Tests Sprint 1 (v2.0.0) avec couverture (0 Mo VRAM)"
+    & $Python -m pytest `
+        tests/test_v2_tax01_taxonomy_and_solver.py `
+        tests/test_v2_tax01_pipeline_and_transmission.py `
+        tests/test_v2_audit01_harness.py `
+        --cov=backend.cognitive --cov=backend.audit --cov-report=term-missing
+    if ($LASTEXITCODE -ne 0) { throw "Échec des tests Sprint 1 (code $LASTEXITCODE)." }
+
+    Write-Step "Exécution pytest — Non-régression backend complète (0 Mo VRAM)"
+    & $Python -m pytest -q --ignore=tests/e2e --ignore=tests/test_real_llama.py
+    if ($LASTEXITCODE -ne 0) { throw "Échec de la non-régression backend (code $LASTEXITCODE)." }
+    Write-Ok "Suite pytest complète verte."
+}
+
+function Invoke-DryRunMode {
+    Assert-Venv
+    Write-Step "Dry-Run de tous les profils d'audit configurés (0 serveur, 0 Mo VRAM)"
+    $profiles = @(Get-ChildItem -Path $ProfilesDir -Filter "*.yaml" -File -ErrorAction SilentlyContinue | Sort-Object Name)
+    if ($profiles.Count -eq 0) {
+        throw "Aucun profil YAML trouvé dans $ProfilesDir"
+    }
+    foreach ($prof in $profiles) {
+        Write-Host "`n--- Profil : $($prof.Name) ---" -ForegroundColor DarkCyan
+        & $Python -m backend.audit.cli --profile $prof.FullName --dry-run
+        if ($LASTEXITCODE -ne 0) { throw "Dry-run échoué sur $($prof.Name) (code $LASTEXITCODE)." }
+    }
+    Write-Ok "$($profiles.Count) profil(s) vérifiés en dry-run."
+}
+
+function Invoke-AuditCampaign([string]$ProfileName, [string[]]$ExtraCliArgs = @()) {
+    Assert-Venv
+    $profilePath = Join-Path $ProfilesDir $ProfileName
+    if (-not (Test-Path $profilePath)) {
+        throw "Profil d'audit introuvable : $profilePath"
+    }
+
+    $beforeDirs = @()
+    if (Test-Path $RunsDir) {
+        $beforeDirs = @(Get-ChildItem -Path $RunsDir -Directory | Select-Object -ExpandProperty FullName)
+    }
+
+    $cliArgs = @("-m", "backend.audit.cli", "--profile", $profilePath) + $ExtraCliArgs
+    Write-Step "Exécution de la campagne : $ProfileName"
+    & $Python @cliArgs
+    if ($LASTEXITCODE -ne 0) { throw "Échec de la campagne $ProfileName (code $LASTEXITCODE)." }
+
+    $afterDirs = @(Get-ChildItem -Path $RunsDir -Directory | Sort-Object LastWriteTime -Descending)
+    $created = $afterDirs | Where-Object { $beforeDirs -notcontains $_.FullName } | Select-Object -First 1
+    if (-not $created) { $created = $afterDirs | Select-Object -First 1 }
+
+    if ($created) {
+        $reportPath = Join-Path $created.FullName "report.html"
+        Write-Ok "Dossier généré : $($created.FullName)"
+        if (Test-Path $reportPath) {
+            if (-not $NoOpenReport) {
+                Write-Ok "Ouverture automatique du rapport : $reportPath"
+                Start-Process $reportPath
+            } else {
+                Write-Ok "Rapport généré (ouverture ignorée via -NoOpenReport) : $reportPath"
+            }
+        }
+    }
+}
+
+function Invoke-AuditCpuMode {
+    Invoke-AuditCampaign "sprint1_cpu_calibration.yaml" @("--cpu-only", "--embedder", $Embedder)
+}
+
+function Invoke-AuditGemma4Mode([hashtable]$Registry) {
+    [void](Ensure-Service "llama_server" $Registry)
+    Invoke-AuditCampaign "sprint1_gemma4_blind_ab.yaml" @("--llm")
+}
+
+function Invoke-SelfCheckMode([hashtable]$Registry) {
+    Write-Step "Self-Check du lanceur One-Click (0 Mo VRAM)"
+    Assert-Venv
+    Write-Ok "Python venv détecté : $Python"
+
+    # 1. Vérifie le registre de services et la construction de commande llama-server depuis .env
+    $llama = $Registry["llama_server"]
+    $spec = & $llama.BuildSpec $llama
+    Write-Ok "Registre llama_server résolu depuis .env : $($spec.FilePath)"
+    Write-Host "    Args : $($spec.Arguments -join ' ')" -ForegroundColor DarkGray
+
+    $disabled = @($Registry.Values | Where-Object { -not $_.Enabled } | ForEach-Object { "$($_.Name) ($($_.Sprint))" })
+    Write-Ok "Emplacements Sprints 2-4 prêts (désactivés par défaut) : $($disabled -join ', ')"
+
+    # 2. Vérifie la sonde /health (non bloquante, renvoie booléen propre)
+    $isUp = Test-ServiceHealth $llama
+    Write-Ok "Sonde $($llama.HealthUrl) opérationnelle (actif actuellement : $isUp)."
+
+    # 3. Vérifie le cycle Ensure-Service + Stop-ManagedServices (try/finally) sur un mini serveur HTTP Python éphémère (0 VRAM)
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    $testPort = 18765
+    $tmpServerPy = Join-Path $LogDir "_v2_selfcheck_http.py"
+    @"
+from http.server import HTTPServer, BaseHTTPRequestHandler
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"ok")
+    def log_message(self, *args):
+        pass
+HTTPServer(("127.0.0.1", $testPort), H).serve_forever()
+"@ | Set-Content -Path $tmpServerPy -Encoding UTF8
+
+    $mockSvc = @{
+        Name       = "selfcheck_http"
+        Enabled    = $true
+        Sprint     = "SelfCheck"
+        HealthUrl  = "http://127.0.0.1:$testPort/health"
+        Host       = "127.0.0.1"
+        Port       = $testPort
+        TimeoutS   = 10
+        PollDelayS = 1
+        BuildSpec  = {
+            param($Svc)
+            return @{
+                FilePath  = $Python
+                Arguments = @($tmpServerPy)
+                WorkDir   = $Root
+            }
+        }
+    }
+    $mockReg = @{ selfcheck_http = $mockSvc }
+
+    try {
+        # 3a. Démarre via Ensure-Service -> doit être marqué géré ($true)
+        $startedByUs = Ensure-Service "selfcheck_http" $mockReg
+        if (-not $startedByUs) { throw "SelfCheck échec : selfcheck_http aurait dû être démarré par le script." }
+        # 3b. Second appel alors qu'il répond déjà -> doit réutiliser sans l'ajouter une 2e fois ($false)
+        $startedAgain = Ensure-Service "selfcheck_http" $mockReg
+        if ($startedAgain) { throw "SelfCheck échec : un service déjà actif ne doit pas être relancé." }
+        if ($ManagedServices.Count -ne 1) { throw "SelfCheck échec : attendu 1 service géré, obtenu $($ManagedServices.Count)." }
+
+        # 3c. Cleanup via Stop-ManagedServices -> le service doit être arrêté proprement
+        $savedKeep = $KeepServers
+        $script:KeepServers = $false
+        Stop-ManagedServices
+        $script:KeepServers = $savedKeep
+        Start-Sleep -Milliseconds 300
+        if (Test-ServiceHealth $mockSvc) {
+            throw "SelfCheck échec : selfcheck_http répond encore après Stop-ManagedServices."
+        }
+        Write-Ok "Cycle /health + réutilisation externe + arrêt propre try/finally validé à 100 %."
+    } finally {
+        Remove-Item $tmpServerPy -ErrorAction SilentlyContinue
+    }
+}
+
+function Show-InteractiveMenu {
+    Write-Host ""
+    Write-Host "============================================================" -ForegroundColor Cyan
+    Write-Host "  LANCEUR ONE-CLICK v2.0.0 (civilizational-seed — Sprint 1) " -ForegroundColor Cyan
+    Write-Host "============================================================" -ForegroundColor Cyan
+    Write-Host "  [1] pytest       - Tests Sprint 1 + non-régression (0 Mo VRAM)"
+    Write-Host "  [2] audit-cpu    - Calibration CPU + ouverture report.html (0 Mo VRAM)"
+    Write-Host "  [3] audit-gemma4 - Auto llama-server + Blind A/B + report.html + arrêt propre"
+    Write-Host "  [4] all          - pytest (fail-fast) -> audit-cpu -> audit-gemma4"
+    Write-Host "  [5] dry-run      - Devis de tous les profils d'audit (< 1 s, 0 serveur)"
+    Write-Host "  [Q] Quitter"
+    Write-Host "------------------------------------------------------------" -ForegroundColor DarkGray
+    $choice = Read-Host "Votre choix [1-5 / Q]"
+    switch ($choice.Trim().ToUpperInvariant()) {
+        "1" { return "pytest" }
+        "2" { return "audit-cpu" }
+        "3" { return "audit-gemma4" }
+        "4" { return "all" }
+        "5" { return "dry-run" }
+        "Q" { return "" }
+        default {
+            Write-Err "Choix invalide : $choice"
+            exit 2
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Point d'entrée principal (garantie try / finally)
+# ---------------------------------------------------------------------------
+$exitCode = 0
+$Registry = Get-ServiceRegistry
+
+if ([string]::IsNullOrWhiteSpace($Mode)) {
+    $Mode = Show-InteractiveMenu
+    if ([string]::IsNullOrWhiteSpace($Mode)) { exit 0 }
+}
+
+Push-Location $Root
+try {
+    switch ($Mode) {
+        "pytest"       { Invoke-PytestMode }
+        "dry-run"      { Invoke-DryRunMode }
+        "audit-cpu"    { Invoke-AuditCpuMode }
+        "audit-gemma4" { Invoke-AuditGemma4Mode $Registry }
+        "self-check"   { Invoke-SelfCheckMode $Registry }
+        "all" {
+            Invoke-PytestMode
+            Invoke-AuditCpuMode
+            Invoke-AuditGemma4Mode $Registry
+        }
+    }
+    Write-Host "`n[TERMINE] Mode '$Mode' exécuté avec succès." -ForegroundColor Green
+} catch {
+    $exitCode = 1
+    Write-Err $_.Exception.Message
+} finally {
+    Stop-ManagedServices
+    Pop-Location
+}
+
+exit $exitCode

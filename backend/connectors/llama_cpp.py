@@ -29,8 +29,9 @@ class LlamaCppConnector:
         self._client = client
         self._settings = settings  # lu à chaque appel : suit le hot-reload de .env
         self._grammar_cache: dict[Path, tuple[int, str]] = {}
-        self._template: tuple[str, str] | None = None  # (préfixe, suffixe) du template de chat
-        self._template_retry_at = 0.0
+        # Cache du template de chat indexé par `enable_thinking` (préserve le Prefix Cache System 1 / System 2).
+        self._templates: dict[bool, tuple[str, str]] = {}
+        self._template_retry_at: dict[bool, float] = {}
 
     def load_grammar(self, name: str) -> str:
         path = self._settings().grammars_dir / name
@@ -50,31 +51,34 @@ class LlamaCppConnector:
     # ---------------------------------------------------------- template de chat
     def reset_template(self) -> None:
         """À appeler après une relance de llama-server (le modèle, donc le template, peut avoir changé)."""
-        self._template = None
-        self._template_retry_at = 0.0
+        self._templates.clear()
+        self._template_retry_at.clear()
 
-    async def wrap_prompt(self, prompt: str) -> str:
+    async def wrap_prompt(self, prompt: str, *, enable_thinking: bool | None = None) -> str:
         """Encadre le prompt par le template de chat du modèle ; prompt brut si l'endpoint est indisponible."""
         settings = self._settings()
         if not settings.llama_chat_template:
             return prompt
-        if self._template is None and time.monotonic() >= self._template_retry_at:
+        thinking_flag = settings.llama_enable_thinking if enable_thinking is None else enable_thinking
+        retry_at = self._template_retry_at.get(thinking_flag, 0.0)
+        if thinking_flag not in self._templates and time.monotonic() >= retry_at:
             try:
                 data = await post_json(
                     self._client, f"{settings.llama_server_url.rstrip('/')}/apply-template",
                     {"messages": [{"role": "user", "content": _SENTINEL}],
-                     "chat_template_kwargs": {"enable_thinking": settings.llama_enable_thinking}},
+                     "chat_template_kwargs": {"enable_thinking": thinking_flag}},
                     settings.http_timeout_s,
                 )
                 prefix, found, suffix = str(data.get("prompt", "")).partition(_SENTINEL)
                 if not found:
                     raise ConnectorError("BAD_RESPONSE", "apply-template did not echo the sentinel")
-                self._template = (prefix, suffix)
+                self._templates[thinking_flag] = (prefix, suffix)
             except ConnectorError:
-                self._template_retry_at = time.monotonic() + TEMPLATE_RETRY_S
-        if self._template is None:
+                self._template_retry_at[thinking_flag] = time.monotonic() + TEMPLATE_RETRY_S
+        template = self._templates.get(thinking_flag)
+        if template is None:
             return prompt
-        prefix, suffix = self._template
+        prefix, suffix = template
         return f"{prefix}{prompt}{suffix}"
 
     @staticmethod
@@ -84,9 +88,14 @@ class LlamaCppConnector:
     # -------------------------------------------------------------------- appels
     def build_body(self, profile: LocalLlamaServerProfile, request: ModuleRequest, prompt: str | None = None) -> dict:
         """`prompt` : prompt déjà encadré par le template ; à défaut, prompt brut (system + prompt)."""
+        temperature = request.temperature if request.temperature is not None else profile.temperature
+        # v2.0.0 (TAX-01.5 / DoD #4) : en régime cognitif piloté (thinking_budget défini), température <= 0.85
+        # pour préserver la syntaxe française et l'intégrité des grammaires GBNF.
+        if request.thinking_budget is not None:
+            temperature = min(temperature, 0.85)
         body: dict = {
             "prompt": prompt if prompt is not None else self.raw_prompt(request),
-            "temperature": request.temperature if request.temperature is not None else profile.temperature,
+            "temperature": temperature,
             "cache_prompt": True,  # réutilise le KV cache des Blocs 1 à 4 (Prefix Cache)
             "stream": False,
         }
@@ -98,13 +107,17 @@ class LlamaCppConnector:
         n_predict = request.max_tokens or profile.max_tokens
         if n_predict:
             body["n_predict"] = n_predict
+        if request.thinking_budget is not None:
+            body["reasoning_budget"] = request.thinking_budget
         if request.stop:
             body["stop"] = request.stop
         return body
 
     async def complete(self, profile: LocalLlamaServerProfile, request: ModuleRequest) -> CompletionResult:
         settings = self._settings()
-        body = self.build_body(profile, request, await self.wrap_prompt(self.raw_prompt(request)))
+        enable_thinking = (request.thinking_budget > 0) if request.thinking_budget is not None else None
+        wrapped = await self.wrap_prompt(self.raw_prompt(request), enable_thinking=enable_thinking)
+        body = self.build_body(profile, request, wrapped)
         data = await post_json(
             self._client, f"{settings.llama_server_url.rstrip('/')}/completion", body, settings.http_timeout_s
         )
@@ -120,7 +133,9 @@ class LlamaCppConnector:
 
     async def stream(self, profile: LocalLlamaServerProfile, request: ModuleRequest) -> AsyncIterator[StreamChunk]:
         settings = self._settings()
-        body = self.build_body(profile, request, await self.wrap_prompt(self.raw_prompt(request))) | {"stream": True}
+        enable_thinking = (request.thinking_budget > 0) if request.thinking_budget is not None else None
+        wrapped = await self.wrap_prompt(self.raw_prompt(request), enable_thinking=enable_thinking)
+        body = self.build_body(profile, request, wrapped) | {"stream": True}
         url = f"{settings.llama_server_url.rstrip('/')}/completion"
         # aclosing : fermer ce générateur ferme la requête HTTP, donc stoppe la génération du slot.
         async with aclosing(stream_sse_json(self._client, url, body, settings.http_timeout_s)) as events:

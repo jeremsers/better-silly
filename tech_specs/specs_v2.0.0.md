@@ -1,12 +1,13 @@
-# Spécifications Fonctionnelles — Moteur d'Orchestration Narratif & Expérimental (v1.6.1 — Clean Baseline)
+# Spécifications Fonctionnelles — Moteur d'Orchestration Narratif & Expérimental (v2.0.0 — Civilizational Seed)
 
-*Architecture système découplée, graphe de causalité & pipeline d'exécution synchrone/asynchrone*
+*Bible vivante des fonctionnalités — Architecture système découplée, graphe de causalité, mémoire épistémique, noyau cognitif neuro-symbolique CPU & protocole d'audit modulaire*
 
-> **Document de suivi.** Transcription Markdown fidèle de `specs_v1.6.1.pdf` (source d'origine), amendée selon le PDF
-> maître `Spécifications Fonctionnelles - Moteur d'Orchestration Narratif & Expérimental-4.pdf` (Gate M0). Ce fichier est le
-> document vivant : les statuts de la Section 8 y sont mis à jour (`[ ] À faire` → `[x] Terminé`) au fil des tickets
-> validés. Les encadrés « **Note d'implémentation** » sont des annotations ajoutées pendant le développement ; ils ne
-> modifient pas le contenu d'origine.
+> **Document de suivi (« Bible des fonctionnalités »).** Renommé de `specs_v1.6.1.md` vers `specs_v2.0.0.md` lors du
+> passage en version **`v2.0.0-civilizational-seed`** (succédant à `v1.4.0-extensions` / M9). Ce fichier consolide
+> l'intégralité des jalons `M0` à `M9` ainsi que l'architecture `v2.0.0` (§ 5.8, § 8.11, § 9.11) alimentée depuis les
+> documents de référence `docs/specs_v2.0.0_civilizational_seed.md` et `docs/backlog_v2.0.0.md` (archives figées dans
+> `tech_specs/v2.0.0-civilizational-seed/` ; rapports d'audit automatisés classés par version dans `tech_specs/audit/`).
+> Les statuts de la Section 8 sont mis à jour (`[ ] À faire` → `[x] Terminé`) au fil des tickets validés.
 
 ---
 
@@ -791,6 +792,43 @@ onglet « Mémoire » de l'inspecteur affiche la section « Mémoire Épistémiq
 > - **Grammaires.** `entity_forge.gbnf` est compilée sur llama-server réel (`test_real_gbnf_grammars_compile_and_constrain`).
 >   Sa règle `char` est identique à celle des grammaires validées (garde-fou unitaire).
 
+### 5.8 Architecture Neuro-Symbolique, Banc d'Audit Modulaire & Outillage One-Click (`v2.0.0-civilizational-seed`)
+
+Le passage en **`v2.0.0-civilizational-seed`** succède à M9 (`v1.4.0-extensions`) en mode asymptotique
+(**Sprint → Audit → Correction**, jalons `V2-J1` à `V2-J4`) avec **0 Mo de VRAM supplémentaire** (`llama-server` /
+`gemma-4` demeure strictement borné à ≤ 13,65 Gio VRAM). Spécification mathématique complète :
+`docs/specs_v2.0.0_civilizational_seed.md` ; backlog détaillé : `docs/backlog_v2.0.0.md`.
+
+1. **Couche Topologique & Solveur contraint (`TAX-01`) :** 3 grilles $3 \times 3$ (`NARRATIVE_GRID`, `SOCIAL_GRID`,
+   `ALIGNMENT_GRID` = 27 coordonnées canoniques), règle stricte des 7 axes (1 par ligne narrative/sociale + 1 alignement
+   à haute hystérésis $\rho_7 \in [0,85 ; 0,95]$), `WorldProbabilityTensor` ($P_{\text{world}}$, $\Delta P_{\text{zone}}$,
+   profils d'éducation de faction), `ConstrainedEntitySolver` (4 règles fermées déterministes + $I_0$ découplé de
+   `regle_preuve`) et `SimulationHyperparams` (20 hyperparamètres sérialisables JSON/YAML).
+2. **Pipeline cognitif CPU en 7 étages (`backend/cognitive/`) :**
+   - Étage 1 : projection signée $s_k^{\text{brut}} = \vec{v}_x \cdot \vec{d}_k \in [-1, +1]$ via `bge-m3` CPU (`OnnxEmbedder`).
+   - Étage 2 : intelligence située $I_{\text{eff}}(x, T)$ modulant la bande passante réelle (bruit perceptif $\epsilon_I$,
+     $K \in \{1, 2, 3\}$, `top_k` RAG, historique et `thinking_budget` System 1 / System 2 de `gemma-4`, plafond
+     `temperature <= 0,85` sans altérer GBNF).
+   - Étage 3 : mémoire de travail fermée `ActiveSubspace` $S(T) = \text{Top}_K(w_k |s_k| (1 - f_k))$ + angles morts.
+   - Étage 4 : intégrale duale $J_{\text{total}} = (1 - \lambda_{\text{eff}}) J_{\text{global}} + \lambda_{\text{eff}} J_{\text{actif}} \in [-1, +1]$ et détection `hot_dissonance`.
+   - Étage 5 : `BinaryGateOperator` ($J_{\text{total}} \gtrless \theta_{\text{eff}}$), marge $\Delta_\theta$ et coût de mensonge social (`lying_friction_cost`).
+   - Étage 6 : parallaxe cognitive $\Delta_{\text{parallaxe}}$ par rotation de satiété $f_k$ (coupée si $K = 1$).
+   - Étage 7 : mise à jour post-tour immuable (`P53`, zéro mutation des nœuds passés du DAG).
+3. **Transmission par synesthésie relative (`LatentTransmissionProjector`) :** contraste différentiel (D4/D6) entre axes
+   co-actifs + position (D10 : `++`, `+-`, `--`, `+0`), $\le 45$ tokens, zéro décimale brute, zéro identifiant de grille,
+   zéro appel LLM amont.
+4. **Genèse civilisationnelle (`CIV-01`, Sprint 2) & Hydratation paresseuse (`LAZY-01` + `SFX-01`, Sprint 3) :**
+   genèse en 1 phrase + `seed` (2 appels LLM max, Passe 2 silencieuse CPU < 50 ms sur $G$ générations avec bifurcations
+   épistémiques et chroniques LanceDB), pré-seeding de décors aliasés (`loc_<territoire>_<type>_<cycle>_<seed>`),
+   hydratation Niveau 1 par mention (`[[wikilinks]]`) et Niveau 2 à la volée (< 1,5 s), garde-fous SFX (vocabulaire
+   physique fermé + silence par défaut).
+5. **Protocole d'audit scientifique modulaire (`AUDIT-01` / `AUDIT-02`) & Outillage One-Click :**
+   `AuditProfile` à double interrupteur (ablations cognitives + adaptateurs VN sur `NullAdapter` par défaut), balayages
+   CRN appariés (`OFAT`, `2D`, `LHS`, `Ablation`), reprise sur crash `.jsonl`, triage non-destructif + verrou *Golden Set*
+   (FRR ≤ 10 %), détection de coutures (`SEAM_CRITICAL` protégé, politique `freeze` vs `delete`), rapport HTML autonome
+   4/5 onglets avec Arène Blind A/B, archivage automatique par version dans `tech_specs/audit/<version>/`, et lanceur
+   One-Click pérenne (`scripts/run_v2.ps1` + `RUN_V2_AUDIT.bat`, clause 7 de la DoD transverse).
+
 ---
 
 ## 6. Architecture d'Interopérabilité, Routage Hybride & Contrats d'Interface
@@ -1241,6 +1279,40 @@ Gate M8 validée le 2026-11-16 (tag `v1.3.0-cognition`) ; amendements actés au 
 | EXT-01 | Moteur SFX Réactif & Canal Polyphonique WebAudio | `SfxEngine` CPU (manifeste auto-généré, score ≥ 0,55, LRU, cooldown 3 s), SSE `sfx`, module `module_f_sfx` (mode pur), endpoints catalogue / fichiers, `sfxPlayer.ts` polyphonique et procédural, hors ducking. | [x] Terminé |
 | EXT-02 | Forgeur d'Entités Multi-Agents Interne | `EntityForger` (Architecte + Critic Pydantic + 1 réparation), `POST /entities/forge` (application atomique, 409), onglet « Forger avec l'IA » éditable. | [x] Terminé |
 | UI-01 | Visual Novel Plein Écran & Mode « Flemme » à 4 Axes | `suggested_choices` (Contrat 3, GBNF, repli déterministe) ; `VnViewport` 100vw × 100vh, boîte de dialogue, dock, modales et tiroirs vitrés ; `ChoiceOverlay` ; layout `classic` conservé. | [x] Terminé |
+
+Gate M9 validée et taguée (`v1.4.0-extensions`) ; amendements actés au § 5.7.
+
+### 8.11 Version `v2.0.0-civilizational-seed` — Noyau Neuro-Symbolique, Audit Modulaire, Genèse & Hydratation (`V2-J1` à `V2-J4`)
+
+Backlog complet et DoD transverse à 7 clauses (dont **Invariant Outillage One-Click**) : `docs/backlog_v2.0.0.md`.
+
+| ID Ticket | Sprint / Jalon | Titre | Synthèse des livrables | Statut |
+|---|---|---|---|---|
+| `TAX-01.1` | S1 / `V2-J1` | 3 Grilles 3×3, Règle des 7 Coords & `SimulationHyperparams` | `backend/cognitive/taxonomy.py`, `models.py` (27 coords, 20 HPs JSON/YAML + hash) | [x] Terminé |
+| `TAX-01.2` | S1 / `V2-J1` | Tenseur $P_{\text{world}}$ & `ConstrainedEntitySolver` | `world_tensor.py`, `solver.py` (4 règles fermées, 0 violation / 1 000 PNJ, < 10 ms) | [x] Terminé |
+| `TAX-01.3` | S1 / `V2-J1` | Pipeline CPU Étages 1–3 (`bge-m3`, $I_{\text{eff}}$, `ActiveSubspace`) | `embedding_bridge.py`, `pipeline_stages_1_3.py` (projection signée, bruit $\epsilon_I$, $K \in \{1,2,3\}$) | [x] Terminé |
+| `TAX-01.4` | S1 / `V2-J1` | Pipeline CPU Étages 4–7 (Intégrale duale, Porte binaire, Parallaxe, DAG) | `pipeline_stages_4_7.py`, `turn_engine.py` (immuabilité `P53`, `TurnCognitiveTrace`) | [x] Terminé |
+| `TAX-01.5` | S1 / `V2-J1` | `LatentTransmissionProjector` & Budget *Thinking* `gemma-4` | `transmission.py`, `contracts.py`, `llama_cpp.py` (D4/D6 vs D10, `temp <= 0,85`, GBNF) | [x] Terminé |
+| `AUDIT-01.1` | S1 / `V2-J1` | `AuditProfile`, `NullAdapter` VN, Planificateur CRN & `--dry-run` | `backend/audit/profile.py`, `adapters/base.py`, `planner.py`, `cli.py` | [x] Terminé |
+| `AUDIT-01.2` | S1 / `V2-J1` | Exécuteur Isolé, Cache `bge-m3`, Reprise `.jsonl` & Sondes 1–5 | `runner.py`, `probes/` (stockage horodaté + archivage `tech_specs/audit/<version>/`) | [x] Terminé |
+| `AUDIT-01.3` | S1 / `V2-J1` | Agrégateur Apparié, Détecteur de Coutures & Politique `freeze` | `aggregator.py` (`summary.json`, `seam_cases_sample.jsonl`, synergies 2D) | [x] Terminé |
+| `AUDIT-01.4` | S1 / `V2-J1` | Triage Non-Destructif (CPU + LLM-Juge) & *Golden Set* | `triage.py`, `golden_set.py` (verrou FRR > 10 %, `evidence_span` mot pour mot) | [x] Terminé |
+| `AUDIT-01.5` | S1 / `V2-J1` | Compilateur HTML Autonome 4 Onglets & Lanceur One-Click | `html_compiler.py` (Arène Blind A/B rideau fermé + export `.json`), `scripts/run_v2.ps1`, `RUN_V2_AUDIT.bat` | [x] Terminé |
+| `CIV-01.1` | S2 / `V2-J2` | Passe 1 : Cristallisation Macroscopique en 1 Phrase + `seed` | `backend/civilization/macro_genesis.py`, endpoint `/civilization/generate`, grille 4×4 | [ ] À faire |
+| `CIV-01.2` | S2 / `V2-J2` | Passe 2 : Peuplement (24–32 PNJ) & Simulation Silencieuse CPU | `silent_simulator.py` (< 50 ms CPU, bifurcations épistémiques, succession) | [ ] À faire |
+| `CIV-01.3` | S2 / `V2-J2` | Chroniques LanceDB & Passe 3 (Atterrissage + `civilization_registry`) | `chronicle_extractor.py`, `landing_pass.py` (≤ 2 appels LLM total) | [ ] À faire |
+| `CIV-01.4` | S2 / `V2-J2` | Pré-Seeding Archétypes de Décors, Aliasing & Contrat *Forge* | `backend/forge/location_seeder.py`, `situated_resolver.py` | [ ] À faire |
+| `CIV-01.5` | S2 / `V2-J2` | Campagne d'Audit de Dérive Générationnelle (CPU Massif + 2D) | Profils `civ_cpu_ofat_9000.yaml`, `civ_cpu_2d_seams.yaml`, `civ_latin_hypercube.yaml` | [ ] À faire |
+| `LAZY-01.1` | S3 / `V2-J3` | Détecteur de Mentions (`[[wikilinks]]`) & RAG Modulé par $I_{\text{eff}}$ | `backend/memory/mention_detector.py`, `epistemic_rag.py` (< 2 ms CPU) | [ ] À faire |
+| `LAZY-01.2` | S3 / `V2-J3` | Hydratation Niveau 1 (Mention Indirecte) : Encart Vrais Poids | `lazy_hydrator.py` (`resolve_indirect_mentions`, ≤ 40 tokens, 0 LLM) | [ ] À faire |
+| `LAZY-01.3` | S3 / `V2-J3` | Hydratation Niveau 2 (`stage_cue: enter`) : Matérialisation Volée | `lazy_hydrator.py` (`materialize_entity`, Slot 1 + GBNF < 1,5 s, DAG `P53`) | [ ] À faire |
+| `LAZY-01.4` | S3 / `V2-J3` | Activation & Calibration Sonde 6 (`lazy_hydration`) | `backend/audit/probes/lazy_hydration.py`, prédicat `lore_encyclopedia_dump` | [ ] À faire |
+| `SFX-01.1` | S3 / `V2-J3` | Refonte Audio / SFX (Vocabulaire Physique Fermé & Silence Défaut) | `backend/multimodal/sfx_manifest.json`, `sfx_dispatcher.py` | [ ] À faire |
+| `UI-02.1` | S4 / `V2-J4` | Modale « Genèse de Monde (1 Phrase + Seed) » | `frontend/src/components/CivilizationGenesisModal.tsx` | [ ] À faire |
+| `UI-02.2` | S4 / `V2-J4` | Registre Civilisationnel & Bouton *Forge* Situé | `CivilizationRegistryPanel.tsx`, intégration `ForgeModal.tsx` | [ ] À faire |
+| `UI-02.3` | S4 / `V2-J4` | Cartographie Géométrique X-Ray (`EpistemicMemoryPanel.tsx`) | Mini-plan `ActiveSubspace`, bandeau $I_{\text{eff}}$, jauge duale & parallaxe | [ ] À faire |
+| `AUDIT-02.1` | S4 / `V2-J4` | Audits « Fancy » Visuels ComfyUI & Onglet 5 HTML (Visuel) | `comfyui_adapter.py`, `probe_comfy_scene`, `probe_comfy_npc` | [ ] À faire |
+| `AUDIT-02.2` | S4 / `V2-J4` | Audits « Fancy » Audio (`TTS`, `BGM/SFX`) & Suite Playwright E2E | `audio_adapter.py`, `probe_tts_voice`, `probe_bgm_sfx`, `v2_civilizational_seed.spec.ts` | [ ] À faire |
 ---
 
 ## 9. Fiches Détaillées des Tickets & Plan de Validation (Definition of Done — v1.6.1 — Clean Baseline)
@@ -1937,3 +2009,21 @@ non-régression complète à 100 % (Gates 1 à 4).
   - `tests/test_ui01_choices.py`, Vitest `vn_ui.test.tsx`, Playwright `e2e/vn_fullscreen.spec.ts`, essai réel sur
     llama-server ; captures dans `tech_specs/v1.4.0-extensions_ui_audit/` ; rapport
     `tech_specs/M9_v1.4.0-extensions/gate_review_m9.md` (Gate 4).
+
+### 9.11 Version `v2.0.0-civilizational-seed` (Sprints 1 à 4 — Jalons `V2-J1` à `V2-J4`)
+
+Architecture détaillée au § 5.8 et dans `docs/specs_v2.0.0_civilizational_seed.md` ; fiches complètes des 25 tickets,
+critères d'acceptation et DoD transverse à 7 clauses (incluant l'Invariant Outillage One-Click `scripts/run_v2.ps1` +
+`RUN_V2_AUDIT.bat`) dans `docs/backlog_v2.0.0.md`.
+
+- **Sprint 1 (`V2-J1` — `TAX-01.1` à `TAX-01.5`, `AUDIT-01.1` à `AUDIT-01.5`) :** implémenté et validé (`21 passed`,
+  couverture 93 %, non-régression `212 passed`, campagne CPU 5 520 runs en 9,64 s, Passe 2 `gemma-4` 80 runs). Archive :
+  `tech_specs/v2.0.0-civilizational-seed/SPRINT_1_RUNDOWN.md`, `TEST_REPORT_SPRINT_1.md` et
+  `tech_specs/audit/v2.0.0-civilizational-seed/`. En attente de la boucle Correction 1 (`<|channel>thought`, calibrage
+  $I_{\text{eff}}$ / Sonde 1) et du premier *Golden Set* humain pour sceller `V2-J1`.
+- **Sprint 2 (`V2-J2` — `CIV-01.1` à `CIV-01.5`) :** genèse 1 phrase + `seed`, simulation silencieuse CPU < 50 ms,
+  chroniques LanceDB, pré-seeding décors aliasés et audit CPU massif.
+- **Sprint 3 (`V2-J3` — `LAZY-01.1` à `LAZY-01.4`, `SFX-01.1`) :** détection `[[wikilinks]]`, RAG modulé par
+  $I_{\text{eff}}$, hydratation Niveaux 1 & 2 (< 1,5 s), Sonde 6 et garde-fous SFX silence par défaut.
+- **Sprint 4 (`V2-J4` — `UI-02.1` à `UI-02.3`, `AUDIT-02.1`, `AUDIT-02.2`) :** Modale Genèse, Registre, *Forge* située,
+  X-Ray géométrique, audits multimodaux « Fancy » (ComfyUI, TTS, BGM/SFX) et suite E2E Playwright.

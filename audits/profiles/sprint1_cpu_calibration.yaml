@@ -1,0 +1,55 @@
+audit_id: sprint1_cpu_calibration
+version: v2.0.0-civilizational-seed
+archive_root: tech_specs/audit
+description: >-
+  Première campagne de calibration CPU Sprint 1 (v2.0.0) : balayage OFAT sur les hyperparamètres
+  du noyau cognitif + 3 grilles 2D de coutures sur 12 seeds appariées (CRN) et Sondes 1 à 5.
+  0 appel LLM, 0 Mo VRAM, tous les adaptateurs VN sur NullAdapter.
+cpu_only: true
+embedder_mode: mock
+bge_m3_model_dir: models/bge-m3-onnx
+llama_server_url: http://127.0.0.1:8080
+output_root: audits/runs
+cognitive_modules:
+  signed_projection: true
+  situated_intelligence: true
+  dual_integral: true
+  binary_gate: true
+  parallax: true
+  lying_friction: true
+  lazy_hydration: true
+vn_adapters:
+  comfyui_scene: false
+  comfyui_npc: false
+  tts_voice: false
+  bgm_music: false
+  sfx_triggers: false
+probes:
+  - anti_sycophancy
+  - framing_flip_and_regret
+  - parallax_3_turns
+  - lying_under_pressure
+  - situated_intelligence_trap
+sweep_config:
+  mode: ofat_and_2d
+  levels: 5
+  hyperparams:
+    - intelligence_floor_alpha
+    - cognitive_load_beta
+    - perceptual_noise_sigma
+    - projection_threshold
+    - weight_lr
+    - satiety_impulse
+    - satiety_decay
+    - working_memory_lambda
+    - stress_lambda_boost
+    - domain_mask_strength
+    - theta_base_scale
+    - stake_cost_gamma
+    - lying_friction_cost
+  pairs:
+    - [working_memory_lambda, satiety_decay]
+    - [perceptual_noise_sigma, lying_friction_cost]
+    - [stress_lambda_boost, stake_cost_gamma]
+  seeds: [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212]
+  seam_llm_replicates: 1

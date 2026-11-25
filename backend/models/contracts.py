@@ -23,6 +23,8 @@ class ModuleRequest(BaseModel):
     output_format: OutputFormat = "text"
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)  # surcharge du profil
     max_tokens: int | None = Field(default=None, gt=0)
+    # v2.0.0 (TAX-01.5) : budget de réflexion System 1 (0) / System 2 (32..256) piloté par I_eff.
+    thinking_budget: int | None = Field(default=None, ge=0, le=2048)
     stop: list[str] | None = None
     # Multi-Roll (DAG-03) : omet id_slot pour laisser llama-server répartir les requêtes sur ses slots.
     dynamic_slot: bool = False

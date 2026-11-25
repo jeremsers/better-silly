@@ -37,3 +37,6 @@ Thumbs.db
 # Playwright (rapports et artefacts d'échec)
 frontend/test-results/
 frontend/playwright-report/
+
+# Journaux bruts des campagnes d'audit (les rapports compacts archivés vivent dans tech_specs/audit/)
+/audits/runs/

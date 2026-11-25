@@ -7,7 +7,7 @@ possibles sans rien perdre. Une couche multimédia locale s'ajoute au récit : v
 sprites et décors générés, musique d'ambiance adaptative.
 
 Version actuelle : **v1.4.0-extensions**. La spécification de référence est dans
-[tech_specs/specs_v1.6.1.md](tech_specs/specs_v1.6.1.md).
+[tech_specs/specs_v2.0.0.md](tech_specs/specs_v2.0.0.md).
 
 ---
 

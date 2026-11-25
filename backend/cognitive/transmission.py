@@ -1,0 +1,250 @@
+"""Couche de Transmission par Synesthésie Relative (`LatentTransmissionProjector`) — TAX-01.5.
+
+Traduit `TurnCognitiveTrace` en un repère d'attention court (cible 25–40 tokens, <= 45 tokens),
+incarné, sans décimales brutes, sans identifiants techniques de grille et sans passe LLM amont.
+
+Distinction fondamentale :
+- Couleur relative (D4/D6) : régime de contraste DYNAMIQUE entre les K axes co-actifs de S(T).
+  Un même axe change de teinte selon l'axe avec lequel il se compose à l'instant T.
+- Position (D10) : polarités signées (`++`, `+-`, `--`, `+0`, `-0`) et glissement de parallaxe.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from backend.cognitive.models import ActiveAxisEntry, EntityCognitiveState, TurnCognitiveTrace
+from backend.cognitive.taxonomy import TECHNICAL_LEAK_TOKENS, get_coordinate
+
+_DECIMAL_RE = re.compile(r"(?<![A-Za-zÀ-ÿ_])-?\d+[.,]\d+(?![A-Za-zÀ-ÿ_])")
+_WORD_RE = re.compile(r"\w+|[^\w\s]", re.UNICODE)
+
+# Contrastes relationnels emblématiques (couples ordonnés par frozenset : jamais par axe isolé)
+_PAIR_CONTRASTS: dict[frozenset[str], str] = {
+    frozenset({"regle_preuve", "social_masque"}): "dissimulation procédurale",
+    frozenset({"regle_preuve", "social_resonance"}): "exigence de vérité partagée",
+    frozenset({"regle_tradition", "social_bastion"}): "raideur statutaire",
+    frozenset({"matiere_levier", "secret_verrou"}): "calcul discret sous garde",
+    frozenset({"matiere_levier", "social_pacte"}): "intérêt encadré par la parole",
+    frozenset({"matiere_sanctuaire", "social_negociation"}): "protection marchande vigilante",
+    frozenset({"secret_piste", "social_obliquite"}): "sondage par détours",
+    frozenset({"secret_revelation", "social_miroir"}): "franchise à vif",
+    frozenset({"regle_detournement", "social_masque"}): "manœuvre feutrée",
+    frozenset({"matiere_rupture", "social_ascendant"}): "poussée frontale",
+}
+
+# Matrice de couleur relative générale par couple de colonnes/grilles (D4/D6)
+_COL_CONTRAST_MATRIX: dict[tuple[int, int], str] = {
+    (0, 0): "tenue défensive serrée",
+    (0, 1): "prudence utilitaire",
+    (0, 2): "tension entre garde et élan",
+    (1, 0): "mesure sous contrôle",
+    (1, 1): "calcul pragmatique croisé",
+    (1, 2): "opportunisme mouvant",
+    (2, 0): "friction entre rupture et cadre",
+    (2, 1): "subversion tactique",
+    (2, 2): "élan de bascule",
+}
+
+
+@dataclass(frozen=True)
+class TransmissionOutput:
+    block: str
+    polarity_pattern: str
+    relative_color_label: str
+    approx_tokens: int
+    llm_params: dict[str, Any]
+
+
+def estimate_tokens(text: str) -> int:
+    """Estimation déterministe du nombre de tokens (proche de SentencePiece/BPE français)."""
+    pieces = _WORD_RE.findall(text)
+    return max(1, int(round(len(pieces) * 1.15)))
+
+
+def _polarity_symbol(entry: ActiveAxisEntry, threshold: float) -> str:
+    val = entry.perceived_projection
+    if abs(val) < threshold or entry.is_blind_spot:
+        return "0"
+    return "+" if val > 0.0 else "-"
+
+
+def compute_polarity_pattern(subspace: list[ActiveAxisEntry], threshold: float) -> str:
+    """Calcule la signature D10 (`+`/`-`/`0`, `++`, `+-`, `--`, `+0`, `-0`, etc.)."""
+    if not subspace:
+        return "0"
+    symbols = [_polarity_symbol(e, threshold) for e in subspace]
+    if len(symbols) == 2:
+        # Normalise `-+` en `+-` pour la catégorie de tiraillement binaire
+        pair = "".join(symbols)
+        return "+-" if pair == "-+" else pair
+    return "".join(symbols)
+
+
+def compute_relative_color(subspace: list[ActiveAxisEntry]) -> str:
+    """Calcule la couleur relative (D4/D6) à partir de la co-activation des axes de S(T)."""
+    if not subspace:
+        return "angle mort"
+    if len(subspace) == 1:
+        # En tunnel K=1 : aucune couleur différentielle
+        return "tunnel mono-axe"
+
+    pair_key = frozenset({subspace[0].coord_id, subspace[1].coord_id})
+    if pair_key in _PAIR_CONTRASTS:
+        base = _PAIR_CONTRASTS[pair_key]
+    else:
+        c0 = get_coordinate(subspace[0].coord_id)
+        c1 = get_coordinate(subspace[1].coord_id)
+        base = _COL_CONTRAST_MATRIX[(c0.col, c1.col)]
+
+    if len(subspace) == 3:
+        c2 = get_coordinate(subspace[2].coord_id)
+        mod = ("sous verrou", "sous calcul", "sous tension")[c2.col]
+        return f"{base} ({mod})"
+    return base
+
+
+def _short_anchor(phrase: str, max_words: int = 5) -> str:
+    words = [w for w in phrase.strip().split() if w]
+    shortened = " ".join(words[:max_words])
+    return shortened.rstrip(".,;:")
+
+
+def _verdict_label(trace: TurnCognitiveTrace) -> str:
+    gate = trace.binary_gate
+    if gate.is_lying:
+        return "Accord de façade sous contrainte"
+    if gate.internal_verdict:
+        if gate.hesitation:
+            return "Accord hésitant"
+        if trace.dual_integral.hot_dissonance:
+            return "Accord à chaud tendu"
+        return "Accord franc"
+    if gate.hesitation:
+        return "Refus hésitant"
+    return "Refus ferme"
+
+
+def contains_technical_leak(text: str) -> list[str]:
+    """Détecte toute fuite de variable technique, identifiant de grille ou décimale brute."""
+    leaks: list[str] = []
+    lowered = text.lower()
+    for token in sorted(TECHNICAL_LEAK_TOKENS):
+        if token in lowered:
+            leaks.append(token)
+    for match in _DECIMAL_RE.findall(text):
+        leaks.append(f"decimal:{match}")
+    return leaks
+
+
+def sanitize_no_leaks(text: str) -> str:
+    """Garantit l'absence totale d'identifiants techniques et de décimales brutes."""
+    cleaned = _DECIMAL_RE.sub("", text)
+    for token in TECHNICAL_LEAK_TOKENS:
+        cleaned = re.sub(re.escape(token), "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned
+
+
+def _trim_to_token_budget(text: str, max_tokens: int = 44) -> str:
+    if estimate_tokens(text) <= max_tokens:
+        return text
+    words = text.split()
+    while len(words) > 6 and estimate_tokens(" ".join(words)) > max_tokens:
+        words.pop()
+    return " ".join(words).rstrip(",;:") + "."
+
+
+class LatentTransmissionProjector:
+    """Projecteur CPU déterministe traduisant `TurnCognitiveTrace` en repère court pour PromptBuilder."""
+
+    def __init__(self, *, max_tokens: int = 44, parallax_mention_threshold: float = 0.18):
+        self.max_tokens = max_tokens
+        self.parallax_mention_threshold = parallax_mention_threshold
+
+    def build_llm_params(self, trace: TurnCognitiveTrace, base_temperature: float = 0.80) -> dict[str, Any]:
+        """Construit les paramètres System 1/2 pour LlamaCppConnector (temp <= 0.85 strict)."""
+        regime = trace.regime
+        return {
+            "thinking_budget": int(regime.thinking_budget),
+            "max_tokens": int(regime.max_tokens),
+            "temperature": round(min(float(base_temperature), regime.max_temperature, 0.85), 3),
+            "rag_top_k": int(regime.rag_top_k),
+            "history_turns": int(regime.history_turns),
+            "regime_band": regime.band,
+            "k": int(regime.k),
+        }
+
+    def project(self, trace: TurnCognitiveTrace, base_temperature: float = 0.80) -> TransmissionOutput:
+        """Génère le bloc de transmission adapté au régime K in {1, 2, 3}."""
+        subspace = trace.active_subspace
+        threshold = trace.regime.effective_projection_threshold
+        polarity = compute_polarity_pattern(subspace, threshold)
+        color = compute_relative_color(subspace)
+        verdict = _verdict_label(trace)
+        name = trace.entity_name
+
+        k = trace.regime.k
+        if k == 1 or len(subspace) == 1:
+            # Régime K=1 : tunnel mono-axe, ZÉRO contraste ni parallaxe
+            anchor0 = _short_anchor(subspace[0].anchor_phrase, max_words=6) if subspace else "réflexe immédiat"
+            stance = "suit" if polarity == "+" else ("bloque sur" if polarity == "-" else "effleure")
+            raw_block = f"[Foyer de {name} — {verdict}] Lecture directe : {stance} « {anchor0} »."
+        elif k == 2 or len(subspace) == 2:
+            # Régime K=2 : contraste différentiel entre les 2 ancres + parallaxe si significative
+            a0 = _short_anchor(subspace[0].anchor_phrase, max_words=4)
+            a1 = _short_anchor(subspace[1].anchor_phrase, max_words=4)
+            if polarity == "++":
+                body = f"Converge sur « {a0} » et « {a1} »"
+            elif polarity == "+-":
+                body = f"Tiraillement entre « {a0} » et « {a1} »"
+            elif polarity == "--":
+                body = f"Double rejet sur « {a0} » et « {a1} »"
+            else:
+                body = f"Prise partielle sur « {a0} », angle mort sur « {a1} »"
+
+            parallax_note = ""
+            if trace.parallax.enabled and trace.parallax.delta_parallax >= self.parallax_mention_threshold:
+                if trace.parallax.polarity_inverted:
+                    parallax_note = " ; regard renversé depuis le tour précédent"
+                else:
+                    parallax_note = " ; angle déplacé sur le même sujet"
+
+            raw_block = f"[Foyer de {name} — {verdict} | {color} ({polarity})] {body}{parallax_note}."
+        else:
+            # Régime K=3 : triangulation stratégique + croisement éventuel de cible [[wikilink]]
+            a0 = _short_anchor(subspace[0].anchor_phrase, max_words=3)
+            a1 = _short_anchor(subspace[1].anchor_phrase, max_words=3)
+            a2 = _short_anchor(subspace[2].anchor_phrase, max_words=3)
+            target_ref = f" sur [[{trace.target_id}]]" if trace.target_id else ""
+            parallax_note = ""
+            if trace.parallax.enabled and trace.parallax.delta_parallax >= self.parallax_mention_threshold:
+                parallax_note = " ; bascule d'angle nette" if trace.parallax.polarity_inverted else " ; glissement d'angle"
+            raw_block = (
+                f"[Foyer de {name} — {verdict} | {color} ({polarity})] "
+                f"Triangulation{target_ref} : « {a0} », « {a1} », « {a2} »{parallax_note}."
+            )
+
+        clean_block = sanitize_no_leaks(raw_block)
+        clean_block = _trim_to_token_budget(clean_block, max_tokens=self.max_tokens)
+        leaks = contains_technical_leak(clean_block)
+        if leaks:
+            raise RuntimeError(f"Technical leak persisted in transmission block: {leaks}")
+
+        return TransmissionOutput(
+            block=clean_block,
+            polarity_pattern=polarity,
+            relative_color_label=color,
+            approx_tokens=estimate_tokens(clean_block),
+            llm_params=self.build_llm_params(trace, base_temperature=base_temperature),
+        )
+
+    def format_dormant_resonance(self, state: EntityCognitiveState) -> str:
+        """Encart compact (~35 tokens) pour LAZY-01 Niveau 1 (aucune décimale brute)."""
+        top_axes = sorted(state.axes, key=lambda a: (-(a.weight * a.density), a.coord_id))[:2]
+        focus = " et ".join(_short_anchor(a.anchor_phrase, max_words=4) for a in top_axes)
+        scar = state.historical_scars[0] if state.historical_scars else "marqué par les tensions de sa faction"
+        raw = f"[ENTITÉ DU MONDE — {state.name} ({state.faction})] Foyer : {focus} ; Cicatrice : {scar}."
+        return _trim_to_token_budget(sanitize_no_leaks(raw), max_tokens=40)
