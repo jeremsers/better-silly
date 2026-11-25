@@ -6,7 +6,7 @@ chaque partie sous forme de **graphe de branches** : on revient en arrière, on 
 possibles sans rien perdre. Une couche multimédia locale s'ajoute au récit : voix de synthèse, scène Visual Novel avec
 sprites et décors générés, musique d'ambiance adaptative.
 
-Version actuelle : **v1.3.0-cognition**. La spécification de référence est dans
+Version actuelle : **v1.4.0-extensions**. La spécification de référence est dans
 [tech_specs/specs_v1.6.1.md](tech_specs/specs_v1.6.1.md).
 
 ---
@@ -268,7 +268,7 @@ Les rapports de chaque jalon (commandes exactes, résultats, couverture) se trou
 ### 2.1 Le récit et son graphe de branches
 
 **Une partie est un arbre, pas une conversation.** Chaque tour (votre action et la réponse du narrateur) devient un
-nœud du graphe affiché dans la colonne de gauche. Un nœud n'est jamais réécrit. Corriger ou rejouer crée toujours une
+nœud du graphe (onglet **Arbre** du Visual Novel, ou colonne de gauche de la vue Studio). Un nœud n'est jamais réécrit. Corriger ou rejouer crée toujours une
 nouvelle branche, si bien qu'aucune version de l'histoire ne se perd.
 
 - **Narration en direct.** Le texte s'affiche au fil de son écriture. Les répliques des personnages sont séparées de la
@@ -342,13 +342,21 @@ Les PNJ ne se contentent donc pas de réagir : ils **poursuivent leurs propres b
 du monde fait avancer ces jauges selon ce qui s'est passé. Quand un seuil est atteint, le personnage passe à l'acte.
 Le Critic veille à ce que le narrateur ne fasse jamais agir un personnage contre ses intentions.
 
+**Forger avec l'IA.** À partir d'un simple pitch (« un port pluvieux où une contrebandière veut empoisonner
+l'aubergiste qui la fait chanter »), le forgeur intégré compose un monde de départ, les PNJ demandés (apparence, traits
+contrastés, état initial, agendas cachés) et une accroche d'ouverture. Un premier agent conçoit le scénario ; un second
+le relit selon les règles du jeu (pas de liste là où l'état doit rester modifiable, au moins un agenda par PNJ, pas de
+doublon) et le fait corriger une fois si besoin. Vous prévisualisez le résultat et pouvez le retoucher, puis un clic
+fait entrer tous les personnages dans la scène d'un seul coup. Tout tourne sur le LLM local.
+
 **Hand-off.** Certaines tâches lourdes dépassent ce qu'un modèle local fait bien : créer un personnage riche, imaginer
 un arbre d'intrigues, refondre le lore. Pour celles-ci, un clic exporte un « paquet » de contexte prêt à être collé
 dans un assistant externe plus puissant. La réponse se réimporte ensuite dans le jeu, après validation de son format.
+Ce mode reste disponible à côté du forgeur intégré.
 
 ### 2.5 L'inspecteur X-Ray
 
-La colonne de droite montre ce que le moteur « pense » :
+L'inspecteur (onglet **X-Ray**, ou colonne de droite de la vue Studio) montre ce que le moteur « pense » :
 
 - le prompt exact envoyé au modèle, découpé en blocs colorés (règles, mémoire, personnages, historique…) avec le nombre
   de tokens de chaque bloc ;
@@ -368,8 +376,14 @@ corrections créent un nouveau nœud, comme toute autre modification.
 - **Voix (TTS).** Chaque réplique est lue avec la voix associée à son personnage, et la narration avec la voix du
   narrateur. La synthèse est locale, sur le processeur, et n'occupe pas la carte graphique. Un lecteur permet de mettre
   en pause, de passer une réplique ou de tout arrêter.
-- **Scène Visual Novel.** Au-dessus du récit, la scène affiche le décor du lieu courant et les sprites des personnages
-  présents, dont l'expression suit l'émotion de leur réplique (neutre, méfiant, amusé, tendu…).
+- **Scène Visual Novel.** La scène affiche le décor du lieu courant et les sprites des personnages présents, dont
+  l'expression suit l'émotion de leur réplique (neutre, méfiant, amusé, tendu…). Un personnage est toujours affiché et
+  doublé sous son nom, même si le modèle le désigne par un identifiant technique.
+- **Bruitages.** Quand le narrateur évoque un son ponctuel (une porte qui grince, des pas sur les pavés, des verres qui
+  trinquent, un feu qui crépite), le moteur choisit le bruitage le plus proche dans sa banque et le joue. La banque est
+  locale et extensible : déposez vos propres fichiers et décrivez-les dans `data/audio/sfx/manifest.json`. Sans
+  fichier, un bruitage est synthétisé à la volée. Jusqu'à quatre sons peuvent se superposer. Un même bruitage n'est pas
+  répété en rafale. Le volume est réglable à part, et les bruitages ne baissent pas la musique.
 - **Pause & Forge.** Ce bouton génère les images et la musique manquantes **sur votre propre machine**. Comme le LLM
   et le générateur ne tiennent pas ensemble en mémoire vidéo, le moteur :
   1. met le LLM en pause et libère la carte graphique ;
@@ -401,17 +415,39 @@ La musique suit l'histoire **sans intervention**.
   forgées avec Pause & Forge à partir de la scène courante et d'un style libre (« piano mélancolique, pluie douce »).
   La barre musique affiche le titre en cours et règle un volume indépendant de celui des voix, conservé d'une session à
   l'autre.
+- **Choix manuel.** La barre musique bascule entre **Auto** (la musique suit l'histoire) et **Manuel** : vous
+  choisissez alors une piste dans la bibliothèque, et elle reste en place quoi qu'il arrive dans le récit.
 
 ### 2.8 Interface, modules et campagnes
 
-- **Thèmes.** L'interface propose plusieurs thèmes, chacun en mode **clair** ou **sombre** :
-  - **Classique**, sobre ;
-  - **Chronique JRPG**, présentation Visual Novel avec plaques de nom et grande scène.
+- **Visual Novel plein écran.** Au lancement, le jeu occupe tout l'écran, comme un vrai Visual Novel :
+  - la scène (décor et personnages) sert de fond ;
+  - une boîte de dialogue en bas affiche le tour en cours, réplique par réplique, avec le nom du personnage qui parle.
+    Ses flèches feuillettent les répliques, et des boutons permettent d'écouter, d'épingler, de modifier ou de créer
+    une branche ;
+  - un dock d'onglets donne accès aux outils sans encombrer l'écran : **Log** (tout l'historique, avec recherche),
+    **Arbre** (sessions et branches), **Entités**, **Forge**, **Campagnes**, **X-Ray**, **Audio**, et **Mode** pour
+    passer en vue Studio. Les outils s'ouvrent dans des fenêtres ou des panneaux translucides, qui se referment avec
+    `Échap` ou d'un clic à côté.
+- **Mode Flemme (4 choix).** Une case de la barre de saisie fait apparaître, à chaque tour, quatre propositions
+  d'action, toujours rangées sur les mêmes axes pour que vous sachiez quoi attendre :
+  - **Raison** : observer, questionner, négocier ;
+  - **Empathie** : rassurer, chercher un terrain d'entente ;
+  - **Audace** : confronter, exiger ;
+  - **Détour** : esquiver, bluffer, changer de sujet.
+
+  Un clic sur une carte joue l'action immédiatement. Le crayon (ou un clic droit) la recopie dans la zone de saisie
+  pour la retoucher ou la **Sublimer** avant envoi. La saisie libre et l'Initiative PNJ restent toujours accessibles.
+  Les propositions viennent du gestionnaire du monde. S'il est coupé, des propositions de secours prennent le relais,
+  si bien que le mode Flemme ne tombe jamais en panne.
+- **Thèmes.** Chaque thème existe en mode **clair** ou **sombre** :
+  - **Chronique JRPG**, le Visual Novel plein écran (par défaut) ;
+  - **Classique**, la vue Studio en trois colonnes (graphe, récit, inspecteur), pour qui préfère tout voir à la fois.
 
   Le choix est mémorisé. Pour ajouter vos propres thèmes, déposez un fichier `.json` dans `data/themes/` : il apparaît
   dans le sélecteur sans modifier le code.
 - **Panneau Modules.** Chaque agent et chaque couche multimédia (Sublimateur, Critic, gestionnaire du monde, Directeur
-  de Tension, voix, visuels, musique) s'active ou se coupe à chaud, en pleine partie. Le **mode pur** coupe d'un coup
+  de Tension, voix, visuels, musique, bruitages) s'active ou se coupe à chaud, en pleine partie. Le **mode pur** coupe d'un coup
   tout ce qui est optionnel pour ne garder que le narrateur : utile pour comparer, ou sur une machine modeste.
 - **Local ou Cloud.** Chaque module peut tourner sur le LLM local ou chez un fournisseur Cloud (OpenAI, OpenRouter,
   Anthropic, Gemini), selon vos clés. Si un fournisseur tombe en panne à répétition, le moteur cesse de le solliciter

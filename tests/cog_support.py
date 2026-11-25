@@ -101,6 +101,8 @@ class CogLlama:
         self.updates: list[dict] = []          # réponses du World Updater, une par tour
         self.narrator_prompts: list[str] = []
         self.updater_prompts: list[str] = []
+        self.forges: list[dict | str] = []      # réponses de l'Architecte du forgeur (EXT-02), une par appel
+        self.forge_prompts: list[dict] = []
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -109,6 +111,11 @@ class CogLlama:
         if request.url.host != "llama.test":
             return httpx.Response(503, text="cloud disabled in tests")
         prompt = body["prompt"]
+        if "[ROLE: FORGE_ARCHITECT]" in prompt:
+            self.forge_prompts.append(body)
+            reply = self.forges.pop(0) if self.forges else "{}"
+            content = reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False)
+            return httpx.Response(200, json={"content": content, "tokens_predicted": 300, "stopped_eos": True})
         if "[ROLE: WORLD_UPDATER]" in prompt:
             self.updater_prompts.append(prompt)
             update = self.updates.pop(0) if self.updates else EMPTY_UPDATE

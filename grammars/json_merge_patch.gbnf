@@ -1,7 +1,8 @@
 # World Updater (MOD-E1) — contrat 3 (§7.4) étendu, JSON Merge Patch RFC 7396.
 # {"state_merge_patch": {…}, "agenda_deltas": [{"agenda_id": str, "progress_delta": number}],
 #  "scene_changed": bool, "new_scene_cue": str|null, "episodic_summary": str|null, "importance": number,
-#  "witnesses": [str], "perspective_notes": {nom: str}}                      (M8 : témoins & projections)
+#  "witnesses": [str], "perspective_notes": {nom: str},                      (M8 : témoins & projections)
+#  "suggested_choices": [{"axis", "label", "text"}]}                     (M9 : mode « Flemme », 4 axes)
 #
 # Invariant : `patch-value` n'admet AUCUN tableau — les collections mutables sont des dictionnaires
 # clé-valeur ; `null` supprime une clé (RFC 7396). Chaînes bornées : le patch tient dans le budget de tokens.
@@ -15,7 +16,8 @@ root          ::= ( "{" ws "\"state_merge_patch\"" ws ":" ws patch-object ws
                   "," ws "\"episodic_summary\"" ws ":" ws ( summary | "null" ) ws
                   "," ws "\"importance\"" ws ":" ws unit ws
                   "," ws "\"witnesses\"" ws ":" ws witnesses ws
-                  "," ws "\"perspective_notes\"" ws ":" ws perspectives ws "}" )
+                  "," ws "\"perspective_notes\"" ws ":" ws perspectives ws
+                  "," ws "\"suggested_choices\"" ws ":" ws choices ws "}" )
 
 patch-object  ::= "{" ws ( patch-member ( ws "," ws patch-member ){0,15} )? ws "}"
 patch-member  ::= key ws ":" ws patch-value
@@ -28,6 +30,13 @@ witnesses     ::= "[" ws ( name ( ws "," ws name ){0,7} )? ws "]"
 perspectives  ::= "{" ws ( perspective ( ws "," ws perspective ){0,4} )? ws "}"
 perspective   ::= name ws ":" ws note
 name          ::= "\"" char{1,48} "\""
+choices       ::= "[" ws ( choice ( ws "," ws choice ){0,3} )? ws "]"
+choice        ::= ( "{" ws "\"axis\"" ws ":" ws axis ws
+                  "," ws "\"label\"" ws ":" ws choice-label ws
+                  "," ws "\"text\"" ws ":" ws choice-text ws "}" )
+axis          ::= "\"raison\"" | "\"empathie\"" | "\"audace\"" | "\"detour\""
+choice-label  ::= "\"" char{1,40} "\""
+choice-text   ::= "\"" char{1,140} "\""
 note          ::= "\"" char{1,200} "\""
 
 boolean       ::= "true" | "false"

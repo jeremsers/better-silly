@@ -1,0 +1,539 @@
+{
+  "vram": [
+    {
+      "label": "llama prêt",
+      "nvidia_smi_used_mib": 14737,
+      "llama_dedicated_mib": 13951.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après forge",
+      "nvidia_smi_used_mib": 14761,
+      "llama_dedicated_mib": 13975.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après tour 1",
+      "nvidia_smi_used_mib": 14751,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après tour 2",
+      "nvidia_smi_used_mib": 14751,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après tour 3",
+      "nvidia_smi_used_mib": 14755,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après sondage SFX (bge-m3 CPU)",
+      "nvidia_smi_used_mib": 14759,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    }
+  ],
+  "turns": [
+    {
+      "input": "J'ouvre la lourde porte de la taverne et je secoue mon manteau trempé.",
+      "wall_s": 11.31,
+      "events": [
+        "choices",
+        "critic_verdict",
+        "sfx",
+        "sfx_cue",
+        "stage_cue",
+        "text_chunk",
+        "tts_release",
+        "turn_committed",
+        "turn_started"
+      ],
+      "sfx_cues": [
+        "bruit de porte qui claque",
+        "bruit de bottes militaires sur le bois"
+      ],
+      "sfx": [
+        {
+          "sfx_id": "door_creak",
+          "score": 0.5642,
+          "cosine": 0.6631,
+          "lexical": 0.3333,
+          "cue": "bruit de porte qui claque"
+        }
+      ],
+      "choices_streamed": true,
+      "choices": {
+        "source": "llm",
+        "items": [
+          {
+            "axis": "raison",
+            "label": "Observer l'ambiance",
+            "text": "Je m'approche du comptoir en observant discrètement les réactions de chacun.",
+            "source": "llm"
+          },
+          {
+            "axis": "empathie",
+            "label": "Apaiser Grumeau",
+            "text": "« Pardonnez-moi, l'aubergiste. Je referme la porte immédiatement. »",
+            "source": "llm"
+          },
+          {
+            "axis": "audace",
+            "label": "Interpeller Thorne",
+            "text": "« Une présence aussi rigide ne peut que troubler l'ordre, Lieutenant. »",
+            "source": "llm"
+          },
+          {
+            "axis": "detour",
+            "label": "Chercher un coin",
+            "text": "Je cherche une table isolée pour m'installer sans attirer l'attention.",
+            "source": "llm"
+          }
+        ]
+      },
+      "speakers": [
+        "Barnabé Grumeau",
+        "Elara 'La Taupe' Vance",
+        "Lieutenant Silas Thorne"
+      ],
+      "uuid_in_stream": false,
+      "uuid_in_output": false,
+      "witnesses": [
+        "barnabe grumeau",
+        "elara 'la taupe' vance",
+        "lieutenant silas thorne"
+      ],
+      "narration": "L'air poisseux de la taverne vous frappe, chargé d'une odeur de ragoût éventé et de tabac froid. À l'intérieur, la lueur vacillante des chandelles projette des ombres dansantes sur les murs de bois sombre.\nBarnabé Grumeau : « Fermez cette porte, l'ami ! Vous faites entrer toute la pluie et le froid dans ma salle ! »\nDans un coin sombre, une silhouette au manteau de cuir trempé lève brièvement les yeux vers vous avant de les détourner avec nervosité.\nL'entrée d'un homme en uniforme de douane impe"
+    },
+    {
+      "input": "Je m'assieds au comptoir et je demande discrètement des nouvelles de la cargaison disparue.",
+      "wall_s": 13.35,
+      "events": [
+        "choices",
+        "critic_verdict",
+        "sfx_cue",
+        "stage_cue",
+        "text_chunk",
+        "tts_release",
+        "turn_committed",
+        "turn_started"
+      ],
+      "sfx_cues": [
+        "bruit de verre qui s'entrechoque",
+        "orage lointain"
+      ],
+      "sfx": [],
+      "choices_streamed": true,
+      "choices": {
+        "source": "llm",
+        "items": [
+          {
+            "axis": "raison",
+            "label": "Négocier",
+            "text": "Je pose une pièce sur le comptoir : « Je ne cherche que la vérité, pas les ennuis. Que savez-vous vraiment ? »",
+            "source": "llm"
+          },
+          {
+            "axis": "empathie",
+            "label": "Apaiser",
+            "text": "« Je ne cherche qu'à me tenir informé, Barnabé. Je ne veux pas causer de problèmes à votre établissement. »",
+            "source": "llm"
+          },
+          {
+            "axis": "audace",
+            "label": "Confronter",
+            "text": "Je regarde Thorne droit dans les yeux : « Une affaire d'État ? Alors vous savez exactement où elle se trouve. »",
+            "source": "llm"
+          },
+          {
+            "axis": "detour",
+            "label": "Changer de sujet",
+            "text": "« Pardonnez ma curiosité. Apportez-moi plutôt un ragoût et une pinte, pour oublier ces histoires. »",
+            "source": "llm"
+          }
+        ]
+      },
+      "speakers": [
+        "Barnabé Grumeau",
+        "Elara 'La Taupe' Vance",
+        "Lieutenant Silas Thorne"
+      ],
+      "uuid_in_stream": false,
+      "uuid_in_output": false,
+      "witnesses": [
+        "*",
+        "barnabe grumeau",
+        "elara 'la taupe' vance",
+        "lieutenant silas thorne"
+      ],
+      "narration": "Le bois du comptoir est collant sous vos mains, imprégné de vieux sucs de cuisine et de bière renversée. Barnabé s'approche en essuyant nerveusement un verre avec un chiffon déjà bien sale.\nBarnabé Grumeau : « Des nouvelles de la cargaison ? Vous avez l'oreille fine pour un étranger... ou la langue trop pendue. On ne parle pas de ces affaires ici si on veut garder sa peau. »\nDans l'ombre, la silhouette au manteau de cuir se crispe, sa main glissant furtivement vers une poche intérieure.\nLieutena"
+    },
+    {
+      "input": "Je fais tinter quelques pièces sur le bois du comptoir pour délier les langues.",
+      "wall_s": 14.13,
+      "events": [
+        "choices",
+        "critic_verdict",
+        "sfx_cue",
+        "stage_cue",
+        "text_chunk",
+        "tts_release",
+        "turn_committed",
+        "turn_started"
+      ],
+      "sfx_cues": [
+        "bruit de pluie battante contre les vitres",
+        "tonnerre sourd"
+      ],
+      "sfx": [],
+      "choices_streamed": true,
+      "choices": {
+        "source": "llm",
+        "items": [
+          {
+            "axis": "raison",
+            "label": "Négocier",
+            "text": "Je glisse une pièce supplémentaire vers Barnabé en murmurant : « Pour le prix d'un bon ragoût et de quelques détails. »",
+            "source": "llm"
+          },
+          {
+            "axis": "empathie",
+            "label": "Apaiser",
+            "text": "Je lève les mains en signe de paix vers le Lieutenant : « Je ne cherche qu'un peu de chaleur, pas de trouble. »",
+            "source": "llm"
+          },
+          {
+            "axis": "audace",
+            "label": "Confronter",
+            "text": "Je fixe Thorne droit dans les yeux : « L'ordre public ne vous empêchera pas de savoir ce qui se cache dans cette caisse. »",
+            "source": "llm"
+          },
+          {
+            "axis": "detour",
+            "label": "Bluffer",
+            "text": "Je range mes pièces et change de sujet : « Je cherche juste un endroit calme pour dormir, loin de la pluie. »",
+            "source": "llm"
+          }
+        ]
+      },
+      "speakers": [
+        "Barnabé Grumeau",
+        "Elara 'La Taupe' Vance",
+        "Lieutenant Silas Thorne"
+      ],
+      "uuid_in_stream": false,
+      "uuid_in_output": false,
+      "witnesses": [
+        "barnabe grumeau",
+        "elara 'la taupe' vance",
+        "lieutenant silas thorne"
+      ],
+      "narration": "Le tintement métallique des pièces résonne sur le bois collant, attirant l'attention de l'assemblée. L'éclat du métal semble suspendre un instant la tension électrique qui règne dans la pièce.\nBarnabé Grumeau : « L'argent ne fait pas toujours la vérité, étranger. Mais il aide toujours à faire passer la pilule... Qu'est-ce que vous voulez vraiment savoir ? »\nLieutenant Silas Thorne : « Une tentative de corruption ? Quelle audace. Barnabé, je vous suggère de ne pas laisser cet individu troubler l'"
+    }
+  ],
+  "health": {
+    "version": "1.4.0-extensions",
+    "rag_memory": "enabled",
+    "tts": "enabled",
+    "llama_process": {
+      "pid": 9748,
+      "owned": true,
+      "relaunchable": true
+    }
+  },
+  "forge": {
+    "status_code": 200,
+    "wall_s": 6.8,
+    "attempts": [
+      {
+        "pass": "architect",
+        "status": "accepted",
+        "errors": [],
+        "latency_ms": 6746,
+        "tokens_used": 684
+      }
+    ],
+    "entities": [
+      {
+        "name": "Elara 'La Taupe' Vance",
+        "traits": [
+          "calculatrice",
+          "désespérée",
+          "agile"
+        ],
+        "initial_state": {
+          "inventory": {
+            "fiole_de_arsenic": {
+              "qty": 1
+            },
+            "piastres": {
+              "qty": 12
+            }
+          },
+          "stress_level": 0.7
+        },
+        "agendas": [
+          "administrer le poison dans le ragoût de l'aubergiste"
+        ]
+      },
+      {
+        "name": "Barnabé Grumeau",
+        "traits": [
+          "cupide",
+          "manipulateur",
+          "imposant"
+        ],
+        "initial_state": {
+          "inventory": {
+            "carnet_de_dettes": {
+              "qty": 1
+            },
+            "clefs_de_taverne": {
+              "qty": 1
+            }
+          },
+          "reputation": "redouté"
+        },
+        "agendas": [
+          "obtenir le paiement de la semaine de la contrebandière"
+        ]
+      },
+      {
+        "name": "Lieutenant Silas Thorne",
+        "traits": [
+          "intègre",
+          "obsessionnel",
+          "solitaire"
+        ],
+        "initial_state": {
+          "inventory": {
+            "registre_des_cargaisons": {
+              "qty": 1
+            },
+            "pistolet_de_service": {
+              "qty": 1
+            }
+          },
+          "determination": 0.8
+        },
+        "agendas": [
+          "localiser la caisse de soie disparue"
+        ]
+      }
+    ],
+    "world_state": {
+      "location": "Port-Brume, XVIIIe siècle",
+      "atmosphere": "pluie_constante",
+      "climate": "froid_humide",
+      "political_tension": "elevée"
+    },
+    "opening_scene": "La pluie bat violemment les pavés de Port-Brume, noyant les lueurs des lanternes à huile. Dans l'auberge de Grumeau, Elara cache une fiole sous sa manche tandis que le Lieutenant Thorne inspecte nerveusement le registre des arrivages. L'odeur de sel et de décomposition sature l'air lourd de secrets.",
+    "arrays_in_initial_state": 0,
+    "applied_node": "f1c61599-2101-4cb2-9165-43acb9b6e0e9"
+  },
+  "sfx_bge": {
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "rows": [
+      {
+        "cue": "porte en bois qui grince",
+        "expected": "door_creak",
+        "got": "door_creak",
+        "score": 0.8356,
+        "cosine": 0.7652,
+        "lexical": 1.0,
+        "cold_ms": 354.52,
+        "warm_ms": 0.2327,
+        "ok": true
+      },
+      {
+        "cue": "door_creak",
+        "expected": "door_creak",
+        "got": "door_creak",
+        "score": 0.7106,
+        "cosine": 0.5866,
+        "lexical": 1.0,
+        "cold_ms": 36.4,
+        "warm_ms": 0.221,
+        "ok": true
+      },
+      {
+        "cue": "bruit de pas sur les pavés",
+        "expected": "footsteps_stone",
+        "got": "footsteps_stone",
+        "score": 0.5979,
+        "cosine": 0.6398,
+        "lexical": 0.5,
+        "cold_ms": 38.12,
+        "warm_ms": 0.2223,
+        "ok": true
+      },
+      {
+        "cue": "tonnerre qui gronde au loin",
+        "expected": "rain_thunder",
+        "got": "rain_thunder",
+        "score": 0.6595,
+        "cosine": 0.6565,
+        "lexical": 0.6667,
+        "cold_ms": 40.38,
+        "warm_ms": 0.1979,
+        "ok": true
+      },
+      {
+        "cue": "verres qui trinquent",
+        "expected": "glass_clink",
+        "got": "glass_clink",
+        "score": 0.6679,
+        "cosine": 0.7398,
+        "lexical": 0.5,
+        "cold_ms": 37.69,
+        "warm_ms": 0.3877,
+        "ok": true
+      },
+      {
+        "cue": "une épée tirée de son fourreau",
+        "expected": "sword_unsheath",
+        "got": "sword_unsheath",
+        "score": 0.6119,
+        "cosine": 0.5884,
+        "lexical": 0.6667,
+        "cold_ms": 40.49,
+        "warm_ms": 0.2263,
+        "ok": true
+      },
+      {
+        "cue": "froissement d'une lettre",
+        "expected": "paper_rustle",
+        "got": "paper_rustle",
+        "score": 0.7698,
+        "cosine": 0.6711,
+        "lexical": 1.0,
+        "cold_ms": 36.8,
+        "warm_ms": 0.2176,
+        "ok": true
+      },
+      {
+        "cue": "pièces d'or dans une bourse",
+        "expected": "coin_pouch",
+        "got": "coin_pouch",
+        "score": 0.7792,
+        "cosine": 0.6845,
+        "lexical": 1.0,
+        "cold_ms": 38.74,
+        "warm_ms": 0.1937,
+        "ok": true
+      },
+      {
+        "cue": "feu de cheminée qui crépite",
+        "expected": "fire_crackle",
+        "got": "fire_crackle",
+        "score": 0.8436,
+        "cosine": 0.7766,
+        "lexical": 1.0,
+        "cold_ms": 38.19,
+        "warm_ms": 0.2254,
+        "ok": true
+      },
+      {
+        "cue": "une mélodie triste au violon",
+        "expected": null,
+        "got": null,
+        "score": null,
+        "cosine": null,
+        "lexical": null,
+        "cold_ms": 39.29,
+        "warm_ms": 0.2128,
+        "ok": true
+      }
+    ],
+    "accuracy": 1.0
+  },
+  "playwright_real": {
+    "returncode": 0,
+    "tail": "\nRunning 1 test using 1 worker\n\n\u001b[1A\u001b[2K[1/1] [chromium] › e2e\\real\\vn.real.spec.ts:18:1 › Session réelle : Visual Novel plein écran, 4 choix du World Updater, X-Ray et Forge\n\u001b[1A\u001b[2K  1 passed (5.8s)\n"
+  },
+  "vram_summary": {
+    "samples": 147,
+    "marks": 6,
+    "device_total_gib": 15.992,
+    "telemetry_errors": [],
+    "device_peak_gib": 14.735,
+    "device_peak_at": "t=69.58s",
+    "llama_dedicated_peak_gib": 13.652,
+    "llama_shared_peak_gib": 0.111,
+    "llama_dedicated_peak_at": "t=20.26s",
+    "comfyui_dedicated_peak_gib": 0.0,
+    "comfyui_shared_peak_gib": 0.0,
+    "comfyui_dedicated_peak_at": null,
+    "engine_peak_gib": 13.652
+  },
+  "vram_marks": [
+    [
+      "llama prêt",
+      14.692,
+      {
+        "llama": 13.625
+      }
+    ],
+    [
+      "après forge",
+      14.722,
+      {
+        "llama": 13.648
+      }
+    ],
+    [
+      "après tour 1",
+      14.712,
+      {
+        "llama": 13.652
+      }
+    ],
+    [
+      "après tour 2",
+      14.713,
+      {
+        "llama": 13.652
+      }
+    ],
+    [
+      "après tour 3",
+      14.716,
+      {
+        "llama": 13.652
+      }
+    ],
+    [
+      "après sondage SFX (bge-m3 CPU)",
+      14.721,
+      {
+        "llama": 13.652
+      }
+    ]
+  ],
+  "vram_drift": {
+    "llama_dedicated_mib": [
+      13951.5,
+      13975.5,
+      13979.5,
+      13979.5,
+      13979.5,
+      13979.5
+    ],
+    "llama_drift_mib": 28.0,
+    "backend_dedicated_max_mib": 0.0,
+    "nvidia_smi_used_mib": [
+      14737,
+      14761,
+      14751,
+      14751,
+      14755,
+      14759
+    ]
+  }
+}

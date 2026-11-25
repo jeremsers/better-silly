@@ -18,23 +18,61 @@ PUBLIC = "*"  # événement public : connu de tous (et souvenirs antérieurs à 
 PERSPECTIVE_MIN_IMPORTANCE = 0.65  # projections colorées réservées aux événements marquants (D10, P10)
 
 
+_LEADING_ARTICLE = re.compile(r"^(?:l['’]\s*|(?:le|la|les|the)\s+)")
+
+
 def normalize_name(name: str) -> str:
-    """Clé canonique d'un témoin : minuscules, accents retirés, espaces réduits."""
+    """Clé canonique d'un témoin : minuscules, accents retirés, espaces réduits, article de tête retiré
+    (« L'aubergiste » et « aubergiste » désignent le même personnage — défaut révélé par l'essai réel M9)."""
     folded = unicodedata.normalize("NFKD", str(name).strip().lower())
     folded = "".join(c for c in folded if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", folded).strip()
+    folded = re.sub(r"\s+", " ", folded).strip()
+    stripped = _LEADING_ARTICLE.sub("", folded).strip()
+    return stripped or folded
 
 
-def normalize_witnesses(names: Iterable[str], entity_names: Mapping[str, str] | None = None) -> list[str]:
-    """Témoins normalisés, dédupliqués et triés ; un identifiant d'entité est remplacé par son nom."""
+PLAYER_ALIASES: frozenset[str] = frozenset({
+    "joueur", "le joueur", "joueuse", "la joueuse", "player", "the player", "user", "utilisateur", "narrateur",
+    "narrator", "moi", "me",
+})  # CLN-01 : le joueur (et le narrateur) ne sont jamais des témoins PNJ
+MIN_ID_PREFIX = 8  # préfixe d'identifiant d'entité accepté par `resolve_speaker_name`
+
+
+def _entity_name(value: Any) -> str | None:
+    name = value.get("name") if isinstance(value, Mapping) else value
+    return name if isinstance(name, str) and name.strip() else None
+
+
+def resolve_speaker_name(speaker: str, entities: Mapping[str, Any]) -> str:
+    """Nom canonique d'un locuteur (CLN-01) : `speaker` égal à l'identifiant d'une entité (casse ignorée), ou préfixe
+    non ambigu d'au moins 8 caractères d'un identifiant, devient le nom de l'entité ; sinon il est rendu inchangé.
+
+    `entities` : identifiant -> nom, ou identifiant -> entité (dict portant `name`, comme `world_state.entities`).
+    """
+    if not isinstance(speaker, str) or not speaker.strip():
+        return speaker
+    wanted = speaker.strip().casefold()
+    names = {str(entity_id).casefold(): name for entity_id, value in entities.items()
+             if (name := _entity_name(value)) is not None}
+    if wanted in names:
+        return names[wanted]
+    if len(wanted) >= MIN_ID_PREFIX:
+        matches = {name for entity_id, name in names.items() if entity_id.startswith(wanted)}
+        if len(matches) == 1:
+            return matches.pop()
+    return speaker
+
+
+def normalize_witnesses(names: Iterable[str], entity_names: Mapping[str, Any] | None = None) -> list[str]:
+    """Témoins normalisés, dédupliqués et triés ; un identifiant d'entité devient son nom, le joueur est retiré."""
     entity_names = entity_names or {}
     keys = set()
     for name in names:
         raw = str(name).strip()
         if not raw:
             continue
-        key = PUBLIC if raw == PUBLIC else normalize_name(entity_names.get(raw, raw))
-        if key:
+        key = PUBLIC if raw == PUBLIC else normalize_name(resolve_speaker_name(raw, entity_names))
+        if key and key not in PLAYER_ALIASES:
             keys.add(key)
     return sorted(keys)
 
@@ -59,8 +97,8 @@ def _cast(lineage: Sequence[Any], entity_names: Mapping[str, str] | None = None)
         for event in _events(node):
             data = event.get("data") or {}
             char = data.get("char").strip() if isinstance(data.get("char"), str) else ""
-            key = normalize_name(names.get(char, char)) if char else ""
-            if not key:
+            key = normalize_name(resolve_speaker_name(char, names)) if char else ""
+            if not key or key in PLAYER_ALIASES:
                 continue
             if event.get("event") == "stage_cue":
                 if data.get("action") == "exit":
@@ -78,9 +116,27 @@ def turn_witnesses(lineage: Sequence[Any], entity_names: Mapping[str, str] | Non
     return sorted(_cast(lineage, entity_names))
 
 
-def active_witnesses(lineage: Sequence[Any], entity_names: Mapping[str, str] | None = None) -> list[str]:
-    """Personnages en scène à l'issue de la lignée (témoins actifs de la requête du tour suivant)."""
-    return sorted(key for key, leaving in _cast(lineage, entity_names).items() if not leaving)
+def active_witnesses(lineage: Sequence[Any], entity_names: Mapping[str, str] | None = None,
+                     locations: Mapping[str, str] | None = None, current_location: str | None = None) -> list[str]:
+    """Personnages en scène à l'issue de la lignée (témoins actifs de la requête du tour suivant).
+
+    Recoupement de lieu (CLN-01) : avec `locations` (témoin normalisé -> `location` du World State) et le décor
+    courant, un PNJ localisé ailleurs (aucun token significatif commun) est écarté. Lieu inconnu : conservé.
+    """
+    present = sorted(key for key, leaving in _cast(lineage, entity_names).items() if not leaving)
+    if not locations or not current_location:
+        return present
+    from backend.memory.graph_rag import tokenize_significant  # import local : graph_rag dépend de ce module
+
+    here = tokenize_significant(current_location)
+    if not here:
+        return present
+    kept = []
+    for key in present:
+        where = tokenize_significant(locations.get(key) or "")
+        if not where or where & here:
+            kept.append(key)
+    return kept
 
 
 def matches(witnesses: Iterable[str], active: Iterable[str]) -> bool:

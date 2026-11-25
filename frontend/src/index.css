@@ -2,6 +2,7 @@
 @import "./styles/tokens.css";
 @import "./styles/themes/classic.css";
 @import "./styles/themes/jrpg-vn.css";
+@import "./styles/vn.css";
 
 /*
  * Utilitaires Tailwind adossés aux Design Tokens (THEME-01) : `bg-panel`, `text-ink`, `border-line`, `bg-accent/15`…

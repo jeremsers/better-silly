@@ -2,16 +2,21 @@ import { useEffect, useRef } from "react";
 import type { TurnEvent } from "../../api/types";
 import { useSession, type LiveTurn } from "../../store/sessionStore";
 import { layoutModeOf } from "../../themes/registry";
+import { resolveSpeakerName } from "../../utils/tagParser";
 import { StagePanel } from "../stage/VisualNovelStage";
 import { AudioPlayer } from "./AudioPlayer";
 import { BgmBar } from "./BgmBar";
 import { InputBar } from "./InputBar";
 import { MessageBubble, PlayerBubble, VnDialogue } from "./MessageBubble";
 import { MultiRollSelector } from "./MultiRollSelector";
+import { SfxControls } from "./SfxControls";
 
 function LiveEvent({ event }: { event: TurnEvent }) {
   const vn = useSession((s) => layoutModeOf(s.theme) === "vn");
-  const data = event.data as Record<string, string | number | undefined>;
+  const entities = useSession((s) => s.detail?.state?.world_state.entities);
+  const raw = event.data as Record<string, string | number | undefined>;
+  // CLN-01 : défense côté client si un locuteur arrive encore sous forme d'identifiant d'entité.
+  const data = typeof raw.char === "string" ? { ...raw, char: resolveSpeakerName(raw.char, entities) } : raw;
   if (event.event === "stage_cue") {
     const details = [data.emotion, data.pos].filter(Boolean).join(", ");
     return <p className="text-xs italic text-muted">[{data.char}{details && ` — ${details}`}]</p>;
@@ -90,6 +95,7 @@ export function FeedPanel() {
       </div>
       <AudioPlayer />
       <BgmBar />
+      <SfxControls className="border-t border-line bg-panel px-3 py-1" />
       <InputBar />
     </div>
   );

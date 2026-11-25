@@ -21,7 +21,10 @@ from backend.orchestrator.handoff import (
     entity_package_schema,
     parse_entity_package,
 )
+from backend.models.contracts import ForgeRequest
+from backend.modules.entity_forger import EntityForger, ForgeError
 from backend.orchestrator.merge_patch import effective_world_state
+from backend.orchestrator.turn_pipeline import carried_scene
 
 router = APIRouter(tags=["entities"])
 
@@ -160,3 +163,55 @@ def import_prompt_package(session_id: str, payload: HandoffImportRequest, reques
     introduced = introduce_entity(db, entity, payload.introduce_at_node_id) if payload.introduce_at_node_id else None
     return {"entity": entity.model_dump(mode="json"), "package": package.model_dump(mode="json"),
             **(introduced or {"node": None, "state": None})}
+
+
+# --------------------------------------------------------------------------- #
+# Forgeur d'entités interne (EXT-02)
+# --------------------------------------------------------------------------- #
+FORGE_HTTP_STATUS = {"FORGE_INVALID": 422, "PITCH_REQUIRED": 422}
+
+
+@router.post("/entities/forge")
+async def forge_entities(payload: ForgeRequest, request: Request) -> dict[str, Any]:
+    """Architecte + Critic de forge (1 réparation) ; `apply_immediately` : entités créées et introduites ensemble.
+
+    409 `SIDECAR_PENDING` si le nœud d'introduction n'est pas commité (vérifié avant tout appel LLM, puis à
+    l'écriture) ; 422 `FORGE_INVALID` avec les erreurs à clé exacte : rien n'est écrit.
+    """
+    db = _db(request)
+    if payload.apply_immediately and not payload.session_id:
+        raise HTTPException(422, detail={"code": "SESSION_REQUIRED", "message": "apply_immediately needs a session_id"})
+    existing: list[str] = []
+    world: dict[str, Any] = {}
+    node_id = None
+    if payload.session_id:
+        session = db.get_session(payload.session_id)
+        existing = [e.name for e in db.list_entities(payload.session_id)]
+        node_id = payload.node_id or session.root_node_id
+        if node_id is not None:
+            if payload.apply_immediately:
+                _, state = require_unlocked(db, node_id)
+            else:
+                state = db.get_node_state(node_id)
+            world = effective_world_state(state.world_state) if state else {}
+    forger: EntityForger = request.app.state.entity_forger
+    try:
+        result = await forger.forge(payload, existing, world)
+    except ForgeError as exc:
+        raise HTTPException(FORGE_HTTP_STATUS.get(exc.code, 502), detail={
+            "code": exc.code, "message": exc.message, "errors": exc.errors, "attempts": exc.attempts}) from exc
+    applied = None
+    if payload.apply_immediately:
+        assert payload.session_id is not None and node_id is not None
+        _, state = require_unlocked(db, node_id)
+        entities, node, new_state = db.create_and_introduce_entities(
+            payload.session_id, result.entities, node_id,
+            {"entity_forge": {"pitch": payload.pitch, "tone": payload.tone, "entities": [e.name for e in result.entities],
+                              "opening_scene": result.package.opening_scene, "attempts": result.attempts}},
+            {"mode": "manual", "reason": "entity forge (EXT-02)", **carried_scene(state.sidecar_metadata)},
+        )
+        applied = {"entities": [e.model_dump(mode="json") for e in entities], "node": node.model_dump(mode="json"),
+                   "state": new_state.model_dump(mode="json")}
+    return {"package": result.package.model_dump(mode="json"),
+            "entities": [e.model_dump(mode="json") for e in result.entities],
+            "attempts": result.attempts, "applied": applied}

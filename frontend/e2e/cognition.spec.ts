@@ -59,9 +59,12 @@ test("X-Ray « Mémoire » : rappel hors Bloc 4, projections colorées, évictio
   await expect(recalled).toContainText("fiole de poison bleu");
   await expect(recalled.getByTestId("wikilink").first()).toHaveText("[[Julien]]");
   await expect(recalled.getByTestId("perspective").filter({ hasText: "[Point de vue de Julien]" })).toHaveCount(1);
-  await expect(recalled.getByTestId("perspective").filter({ hasText: "[Point de vue de Mara]" })).toHaveCount(1);
+  // CLN-01 (M9) : le World State situe Mara dans la « Ruelle » ; le recoupement de lieu l'écarte des témoins actifs
+  // de la boutique, sa projection colorée reste donc opaque.
+  await expect(recalled.getByTestId("perspective").filter({ hasText: "[Point de vue de Mara]" })).toHaveCount(0);
   await expect(section.getByTestId("count-evicted")).toHaveText("2");
-  await expect(section).toContainText("En scène : Julien, Mara");
+  await expect(section).toContainText("En scène : Julien");
+  await expect(section).not.toContainText("En scène : Julien, Mara");
   await page.mouse.move(0, 0);
   mkdirSync(AUDIT_DIR, { recursive: true });
   await page.screenshot({ path: join(AUDIT_DIR, "01_xray_memory_recall.png"), animations: "disabled" });

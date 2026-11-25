@@ -22,6 +22,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.config import CloudApiProfile, ConfigManager
 from backend.database import Database
+from backend.memory.witnesses import resolve_speaker_name
+from backend.modules.choices import node_choices
 from backend.models.contracts import CriticVerdict, ModuleEnvelope, ModuleRequest
 from backend.modules.critic import Critic
 from backend.modules.sublimator import SUBLIMATOR_MODULE
@@ -34,6 +36,7 @@ logger = logging.getLogger("orchestrator.turns")
 
 NARRATOR_MODULE = "module_c_narrator"
 BGM_MODULE = "module_f_bgm"
+SFX_MODULE = "module_f_sfx"
 BGM_FADE_MS = 2500
 
 # Multi-Roll : M=2 en local (--parallel 2), M=3 sur connecteur Cloud.
@@ -119,13 +122,14 @@ class TurnLocks:
 
 class TurnPipeline:
     def __init__(self, db: Database, router: ProviderRouter, builder: PromptBuilder, config: ConfigManager,
-                 locks: TurnLocks, sidecar: Any | None = None):
+                 locks: TurnLocks, sidecar: Any | None = None, sfx: Any | None = None):
         self._db = db
         self._router = router
         self._builder = builder
         self._config = config
         self.locks = locks
         self.sidecar = sidecar  # SidecarRunner (MOD-E1) ; None => état T-1 reporté immédiatement
+        self.sfx = sfx  # SfxEngine (EXT-01) ; None => indications sonores non résolues
         self._critic = Critic(router, builder, config)  # MOD-D1
 
     def persist_narrative_node(self, payload: NodeCreate, parent_state: NodeState) -> Node:
@@ -146,6 +150,24 @@ class TurnPipeline:
         node = self._db.create_node(payload)  # sidecar_status = 'pending'
         self.sidecar.schedule(node.node_id)
         return node
+
+    def sfx_event(self, parsed: ParsedEvent, session_id: str, attempt: int) -> SseEvent | None:
+        """EXT-01 : `sfx_cue` résolu sur CPU en bruitage jouable (`sfx`), si le module F-SFX est actif."""
+        if parsed.event != "sfx_cue" or self.sfx is None or not self._config.routing_matrix.is_enabled(SFX_MODULE):
+            return None
+        try:
+            match = self.sfx.resolve_cue(str(parsed.data.get("cue", "")), session_id)
+        except Exception as exc:  # noqa: BLE001 — un bruitage ne doit jamais interrompre le récit
+            logger.warning("sfx resolution failed: %s", exc)
+            return None
+        if match is None:
+            return None
+        return SseEvent("sfx", {**match.public(), "cue": parsed.data.get("cue"), "vol": parsed.data.get("vol", 1.0),
+                                "attempt": attempt})
+
+    def speaker_names(self, session_id: str) -> dict[str, str]:
+        """Identifiant -> nom des entités de la session (supprimées comprises) pour `resolve_speaker_name`."""
+        return {e.id: e.name for e in self._db.list_entities(session_id, include_deleted=True)}
 
     def pacing_directives(self, parent_node_id: str) -> list[str]:
         """Consigne du Directeur de Tension calculée par le Sidecar de T-1, injectée au Bloc 5."""
@@ -182,6 +204,19 @@ class TurnPipeline:
             cue = await self._bgm_cue(committed, request.parent_node_id)
             if cue is not None:
                 yield SseEvent("bgm_cue", cue)
+            choices = self._choices_event(committed)
+            if choices is not None:
+                yield SseEvent("choices", choices)
+
+    def _choices_event(self, node_id: str) -> dict[str, Any] | None:
+        """UI-01 : 4 choix « Low-Input » s'ils sont déjà connus en fin de flux (pas de Sidecar, ou Sidecar terminé —
+        par exemple pendant l'attente bornée de `bgm_cue`). Sinon le client les lit au commit (`GET /nodes/{id}`) :
+        le flux ne retient jamais le joueur pour eux."""
+        task = self.sidecar.task_for(node_id) if self.sidecar is not None else None
+        if task is not None and not task.done():
+            return None
+        choices = node_choices(self._db, node_id)
+        return {**choices, "node_id": node_id} if choices else None
 
     async def _bgm_cue(self, node_id: str, parent_id: str) -> dict[str, Any] | None:
         """`bgm_cue` si la piste recommandée du nœud diffère de celle du parent (attente bornée du Sidecar)."""
@@ -212,6 +247,7 @@ class TurnPipeline:
         turn_input = request.user_sublimated_text or request.user_input
         critic_enabled = self._critic.enabled
         prefix = await self._builder.build_prefix(request.parent_node_id, turn_input)
+        speakers = self.speaker_names(session_id)
         yield SseEvent("turn_started", {
             "parent_node_id": request.parent_node_id, "node_type": node_type.value,
             "critic_enabled": critic_enabled, "max_retries": settings.critic_max_retries,
@@ -231,14 +267,20 @@ class TurnPipeline:
             async with aclosing(stream) as items:  # déconnexion => génération amont interrompue
                 async for item in items:
                     if isinstance(item, StreamDelta):
-                        for parsed in parser.feed(item.text):
+                        for parsed in resolve_speakers(parser.feed(item.text), speakers):
                             events.append(parsed)
                             yield SseEvent(parsed.event, {**parsed.data, "attempt": index})
+                            sfx = self.sfx_event(parsed, session_id, index)
+                            if sfx is not None:
+                                yield sfx
                     elif isinstance(item, StreamResult):
                         envelope = item.envelope
-            for parsed in parser.flush():
+            for parsed in resolve_speakers(parser.flush(), speakers):
                 events.append(parsed)
                 yield SseEvent(parsed.event, {**parsed.data, "attempt": index})
+                sfx = self.sfx_event(parsed, session_id, index)
+                if sfx is not None:
+                    yield sfx
 
             assert envelope is not None
             if envelope.status == "error":
@@ -345,7 +387,8 @@ class TurnPipeline:
         if envelope.status == "error":
             return failure | {"error": envelope.data.get("error")}
         parser = LineBufferedJsonlParser()
-        events = parser.feed(envelope.data["text"]) + parser.flush()
+        events = resolve_speakers(parser.feed(envelope.data["text"]) + parser.flush(), self.speaker_names(
+            self._db.get_node(prompt.prefix.node_id).session_id))
         text = render_plain_text(events)
         if not text.strip():
             return failure | {"error": {"code": "EMPTY_RESPONSE", "message": "narrator returned no narrative text"}}
@@ -419,6 +462,15 @@ def _narrator_xray(attempt: _Attempt) -> dict[str, Any]:
         },
         "events": [{"event": e.event, "data": e.data} for e in attempt.events],
     }
+
+
+def resolve_speakers(events: list[ParsedEvent], names: dict[str, str]) -> list[ParsedEvent]:
+    """CLN-01 : un `char` désignant une entité par son identifiant devient son nom, avant émission SSE et persistance."""
+    for parsed in events:
+        char = parsed.data.get("char")
+        if isinstance(char, str) and char:
+            parsed.data["char"] = resolve_speaker_name(char, names)
+    return events
 
 
 def roll_temperatures(base: float, m: int) -> list[float]:

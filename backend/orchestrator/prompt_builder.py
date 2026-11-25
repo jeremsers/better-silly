@@ -88,7 +88,8 @@ ROLE_INSTRUCTIONS = {
         "factuels du monde (lieux, états émotionnels, blessures, inventaires, relations). Réponds par un unique "
         'objet JSON : {"state_merge_patch": {…}, "agenda_deltas": [{"agenda_id": str, "progress_delta": float}], '
         '"scene_changed": bool, "new_scene_cue": str | null, "episodic_summary": str | null, "importance": 0.0-1.0, '
-        '"witnesses": [str], "perspective_notes": {nom: str}}. '
+        '"witnesses": [str], "perspective_notes": {nom: str}, '
+        '"suggested_choices": [{"axis": "raison"|"empathie"|"audace"|"detour", "label": str, "text": str}]}. '
         "Le patch suit RFC 7396 et s'applique au World State du Bloc 2 : dictionnaires clé-valeur uniquement "
         "(jamais de tableaux), null supprime une clé, n'écris que ce qui change. `scene_changed` n'est vrai que si "
         "l'action quitte le lieu courant (ou si le décor change radicalement) — un rebondissement dans le même lieu "
@@ -98,7 +99,12 @@ ROLE_INSTRUCTIONS = {
         "crochets [[Nom]] les personnages, lieux et objets structurants. `\"witnesses\"` liste les noms des "
         "personnages présents et témoins directs du tour (\"*\" seulement pour un événement public connu de tous). "
         "`\"perspective_notes\"` : si et seulement si importance >= 0.65, une phrase par PNJ présent résumant sa "
-        "projection colorée (sa lecture biaisée de l'événement selon ses objectifs et ses traits) ; sinon {}."
+        "projection colorée (sa lecture biaisée de l'événement selon ses objectifs et ses traits) ; sinon {}. "
+        "`\"suggested_choices\"` propose au joueur exactement 4 actions pour le tour suivant, une par axe et dans cet "
+        "ordre : raison (observer, questionner précisément, négocier, temporiser), empathie (apaiser, rassurer, "
+        "chercher un terrain d'entente), audace (confronter, exiger, intimider, agir sans détour), detour (esquiver, "
+        "bluffer, changer de sujet, dissimuler). `label` : 2 à 4 mots ; `text` : réplique ou action du joueur à la "
+        "première personne, 140 caractères au plus, ancrée dans la scène et les PNJ présents."
     ),
     Role.PACING: (
         "Tu es le Directeur de Tension. À partir des métriques de rythme (Bloc 5) et du dernier tour (Bloc 7), "
@@ -265,7 +271,12 @@ class PromptBuilder:
         display = {normalize_name(e.name): e.name for e in entities}
         # Les entités supprimées restent nommables : un `stage_cue` passé peut les désigner par identifiant.
         all_names = {e.id: e.name for e in self._db.list_entities(node.session_id, include_deleted=True)}
-        present = active_witnesses(lineage, all_names)
+        # CLN-01 : un PNJ que le World State situe ailleurs que le décor courant n'est pas témoin de la scène.
+        locations = {normalize_name(str(e.get("name"))): str(e["location"])
+                     for e in effective_world_state(state.world_state).get("entities", {}).values()
+                     if isinstance(e, dict) and e.get("name") and isinstance(e.get("location"), str)}
+        scene = (state.sidecar_metadata.get("scene") or {}).get("cue")
+        present = active_witnesses(lineage, all_names, locations, scene)
         recall_args = {"ancestor_ids": [n.node_id for n in lineage], "query": query, "active": present,
                        "cooldown": _recent_injections(lineage),
                        "names": [display.get(key, key) for key in present]}

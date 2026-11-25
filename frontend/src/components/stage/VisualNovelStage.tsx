@@ -17,28 +17,30 @@ interface VisualNovelStageProps {
   background: StageBackground | null;
   active: string | null; // interlocuteur actif : les autres sont assombris
   speaking: string | null; // parole TTS en cours : rebond vertical
+  fullscreen?: boolean; // UI-01 (M9) : scène 100vw × 100vh, décor net (sans flou), sans fondu vers le fil
 }
 
 const same = (a: string | null, b: string) => a !== null && a.toLocaleLowerCase("fr") === b.toLocaleLowerCase("fr");
 
 /** Scène Visual Novel (MM-03) : décor flouté en fond, sprites modulaires superposés au premier plan. */
-export function VisualNovelStage({ cast, entities, background, active, speaking }: VisualNovelStageProps) {
+export function VisualNovelStage({ cast, entities, background, active, speaking, fullscreen = false }: VisualNovelStageProps) {
   return (
     <section
       data-testid="vn-stage"
+      data-fullscreen={fullscreen ? "true" : undefined}
       aria-label="Scène"
-      className="ui-stage relative shrink-0 overflow-hidden border-b border-line"
+      className={fullscreen ? "ui-stage vn-stage-full absolute inset-0 overflow-hidden" : "ui-stage relative shrink-0 overflow-hidden border-b border-line"}
     >
       {background?.url && (
         <img
           data-testid="stage-background"
           src={api.assetUrl(background.url)}
           alt=""
-          className="absolute inset-0 h-full w-full scale-105 object-cover blur-[3px] brightness-75"
+          className={`absolute inset-0 h-full w-full object-cover ${fullscreen ? "vn-stage-backdrop" : "scale-105 blur-[3px] brightness-75"}`}
         />
       )}
       {background && (
-        <p data-testid="stage-scene" className="absolute top-2 left-3 z-10 rounded bg-stage-caption px-1.5 text-[11px] text-on-stage">
+        <p data-testid="stage-scene" className={`absolute z-10 rounded bg-stage-caption px-1.5 text-on-stage ${fullscreen ? "top-14 left-4 text-xs" : "top-2 left-3 text-[11px]"}`}>
           {background.cue}
         </p>
       )}
@@ -68,7 +70,7 @@ export function decorFor(decors: Record<string, { url: string }>, cue: string): 
 }
 
 /** Scène reliée au store : distribution issue de la lignée + tour en cours, décor du nœud actif. */
-export function StagePanel() {
+export function StagePanel({ fullscreen = false }: { fullscreen?: boolean } = {}) {
   const sessionId = useSession((s) => s.sessionId);
   const lineage = useSession((s) => s.lineage);
   const activeNodeId = useSession((s) => s.activeNodeId);
@@ -118,7 +120,7 @@ export function StagePanel() {
   const forge = forging && sessionId && (
     <ForgeModal sessionId={sessionId} entities={entities} cast={cast} sceneCue={currentCue} onClose={() => setForging(false)} />
   );
-  if (!shown) {
+  if (!shown && !fullscreen) {
     return (
       <div className="flex shrink-0 justify-end gap-3 border-b border-line px-2 py-0.5">
         <button type="button" onClick={() => setForging(true)} className="text-[11px] text-muted hover:text-ink">
@@ -132,15 +134,16 @@ export function StagePanel() {
     );
   }
   return (
-    <div className="relative shrink-0">
+    <div className={fullscreen ? "absolute inset-0" : "relative shrink-0"}>
       <VisualNovelStage
         cast={cast}
         entities={entities}
         background={background}
         active={activeSpeaker(speaking, liveEvents)}
         speaking={speaking}
+        fullscreen={fullscreen}
       />
-      <div className="absolute top-2 right-2 z-20 flex gap-1.5">
+      <div className={`absolute z-20 flex gap-1.5 ${fullscreen ? "top-14 right-4" : "top-2 right-2"}`}>
         <button
           type="button"
           onClick={() => setForging(true)}
@@ -149,9 +152,11 @@ export function StagePanel() {
         >
           🎨 Pause &amp; Forge
         </button>
-        <button type="button" onClick={() => setShown(false)} className="rounded bg-stage-caption px-1.5 text-[11px] text-on-stage">
-          Masquer la scène
-        </button>
+        {!fullscreen && (
+          <button type="button" onClick={() => setShown(false)} className="rounded bg-stage-caption px-1.5 text-[11px] text-on-stage">
+            Masquer la scène
+          </button>
+        )}
       </div>
       {forge}
     </div>

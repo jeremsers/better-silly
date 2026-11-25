@@ -18,6 +18,7 @@ from typing import Any
 from backend.config import ConfigManager
 from backend.database import Database, InvalidStateTransitionError
 from backend.memory.defragmenter import LineageDefragmenter
+from backend.modules.choices import complete_choices, fallback_choices, presence
 from backend.memory.memory_store import MemoryStore
 from backend.memory.witnesses import (
     PERSPECTIVE_MIN_IMPORTANCE,
@@ -188,6 +189,10 @@ class SidecarRunner:
             "pacing": pacing,
             "duration_ms": _ms(start),
         }
+        # UI-01 (M9) : 4 choix « Low-Input » du World Updater, complétés axe par axe par le repli déterministe.
+        scene = (metadata.get("scene") or {}).get("cue")
+        metadata["choices"] = complete_choices([c.model_dump() for c in update.suggested_choices],
+                                               fallback_choices(scene, presence(self._db, node_id), seed=node_id))
         scene_changed = bool(update.scene_changed and (update.new_scene_cue or "").strip())
         metadata.update(self.resolve_bgm(node.session_id, metadata, parent_state.sidecar_metadata, scene_changed))
         return self._db.commit_node_state(node_id, applied.world_state, applied.npc_agendas, metadata)

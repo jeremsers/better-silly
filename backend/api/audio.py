@@ -197,3 +197,28 @@ def global_bgm_file(path: str, request: Request) -> FileResponse:
     if root not in target.parents or not target.is_file() or target.suffix.lower() not in AUDIO_SUFFIXES:
         raise HTTPException(404, detail={"code": "BGM_NOT_FOUND", "message": "no such track file"})
     return FileResponse(target, media_type=_AUDIO_MEDIA[target.suffix.lower()])
+
+
+# --------------------------------------------------------------------------- #
+# Bruitages ponctuels (EXT-01)
+# --------------------------------------------------------------------------- #
+SFX_MODULE = "module_f_sfx"
+
+
+@router.get("/audio/sfx/catalog")
+def sfx_catalog(request: Request) -> dict[str, Any]:
+    """Banque de bruitages (manifeste auto-généré) : URL du fichier, sinon préréglage procédural côté client."""
+    engine = request.app.state.sfx
+    return {"enabled": request.app.state.config.routing_matrix.is_enabled(SFX_MODULE),
+            "matching": engine.embedder is not None, "entries": engine.catalog()}
+
+
+@router.get("/audio/sfx/files/{filename}")
+def sfx_file(filename: str, request: Request) -> FileResponse:
+    """Fichier de la banque SFX ; nom validé et résolu sous `SFX_DIR` (aucune traversée possible)."""
+    from backend.multimodal.sfx_engine import SFX_EXTENSIONS
+
+    path = request.app.state.sfx.file_path(filename)
+    if path is None:
+        raise HTTPException(404, detail={"code": "SFX_NOT_FOUND", "message": f"no such sound effect: {filename}"})
+    return FileResponse(path, media_type=SFX_EXTENSIONS[path.suffix.lower()])

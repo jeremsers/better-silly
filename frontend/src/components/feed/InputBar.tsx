@@ -1,11 +1,16 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { Sublimation } from "../../api/types";
 import { moduleEnabled, useSession } from "../../store/sessionStore";
 
 const secondary = "rounded-md border border-line px-3 py-1.5 text-sm disabled:opacity-50";
 
-export function InputBar() {
+/**
+ * Barre de saisie libre : Sublimer (1 clic, prévisualisation éditable), Multi-Roll, Initiative PNJ, Envoyer.
+ * Variante `vn` (UI-01, M9) : compacte, avec l'interrupteur persistant « Mode Flemme (4 choix) » ; le crayon d'une
+ * carte de choix y dépose son texte (`draftRequest`) pour retouche ou sublimation avant envoi.
+ */
+export function InputBar({ variant = "panel" }: { variant?: "panel" | "vn" }) {
   const activeNodeId = useSession((s) => s.activeNodeId);
   const busy = useSession((s) => (s.live !== null && !s.live.error) || s.multiRoll?.pending === true);
   // Fork / Multi-Roll / nouveau tour interdits tant que le Sidecar écrit l'état du nœud actif.
@@ -18,7 +23,18 @@ export function InputBar() {
   const [preview, setPreview] = useState<Sublimation | null>(null);
   const [prose, setProse] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const lowInput = useSession((s) => s.lowInput);
+  const setLowInput = useSession((s) => s.setLowInput);
+  const draftRequest = useSession((s) => s.draftRequest);
+  const field = useRef<HTMLTextAreaElement>(null);
   const disabled = !activeNodeId || busy || locked;
+
+  useEffect(() => {
+    if (!draftRequest) return;
+    setPreview(null);
+    setText(draftRequest.text);
+    field.current?.focus();
+  }, [draftRequest]);
 
   const reset = () => {
     setText("");
@@ -97,13 +113,15 @@ export function InputBar() {
 
   return (
     <form
-      className="shrink-0 border-t border-line bg-panel p-3"
+      data-testid="input-bar"
+      className={variant === "vn" ? "vn-input shrink-0 px-3 pt-2 pb-3" : "shrink-0 border-t border-line bg-panel p-3"}
       onSubmit={(e) => {
         e.preventDefault();
         send();
       }}
     >
       <textarea
+        ref={field}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -112,7 +130,7 @@ export function InputBar() {
             send();
           }
         }}
-        rows={2}
+        rows={variant === "vn" ? 1 : 2}
         disabled={disabled}
         aria-label="Action du joueur"
         placeholder={activeNodeId ? "Décrivez votre action… (Entrée pour envoyer)" : "Sélectionnez un nœud"}
@@ -124,6 +142,13 @@ export function InputBar() {
         </p>
       )}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        {variant === "vn" && (
+          <label className="vn-toggle mr-1 flex items-center gap-1.5 text-xs" title="4 choix pondérés : Raison, Empathie, Audace, Détour">
+            <input type="checkbox" role="switch" aria-checked={lowInput} checked={lowInput}
+                   onChange={(e) => setLowInput(e.target.checked)} />
+            Mode Flemme (4 choix)
+          </label>
+        )}
         {sublimatorEnabled ? (
         <button
           type="button"

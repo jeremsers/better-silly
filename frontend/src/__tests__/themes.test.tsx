@@ -50,8 +50,9 @@ describe("THEME-01 — registre & polarité", () => {
     expect(getTheme("aube")?.isCustom).toBe(true);
 
     // Défauts sans préférence enregistrée : classic / dark, appliqués sur <html> dès la création du store.
+    expect(DEFAULT_THEME).toBe("jrpg-vn"); // UI-01 (M9) : lancement en VN plein écran ; l'environnement de test épingle classic
     const fresh = createSessionStore();
-    expect(fresh.getState().theme).toBe(DEFAULT_THEME);
+    expect(fresh.getState().theme).toBe("classic");
     expect(fresh.getState().colorMode).toBe(DEFAULT_MODE);
     expect(html().dataset).toMatchObject({ theme: "classic", mode: "dark", layout: "feed" });
 
@@ -146,11 +147,18 @@ describe("THEME-03 — thème JRPG / Visual Novel", () => {
       expect(screen.getByTestId("feed-node-vn1")).toHaveTextContent("Julien : « Encore vous ?");
       expect(document.documentElement.dataset.layout).toBe("feed");
 
-      // Bascule à chaud sur le thème JRPG / VN.
+      // Bascule à chaud sur le thème JRPG / VN : depuis M9 (UI-01), application Visual Novel plein écran.
       act(() => sessionStore.getState().setTheme("jrpg-vn"));
       expect(document.documentElement.dataset).toMatchObject({ theme: "jrpg-vn", layout: "vn" });
+      expect(screen.getByTestId("vn-viewport")).toBeInTheDocument();
+      expect(screen.queryByTestId("col-left")).toBeNull(); // aucune colonne permanente
+      // Boîte de dialogue : le tour actif se feuillette réplique par réplique (joueur, puis Mara).
+      expect(screen.getByTestId("vn-dialog-nameplate")).toHaveTextContent("Vous");
+      await act(async () => screen.getByRole("button", { name: "Réplique suivante" }).click());
+      expect(screen.getByTestId("vn-dialog-nameplate")).toHaveTextContent("Mara");
 
-      // Répliques en boîte VN : cartouche du locuteur en surplomb, narration distincte.
+      // Répliques en boîte VN dans le Journal (Log) : cartouche du locuteur en surplomb, narration distincte.
+      await act(async () => screen.getByTestId("dock-log").click());
       const first = within(screen.getByTestId("feed-node-vn1"));
       expect(first.getByTestId("vn-nameplate")).toHaveTextContent("Julien");
       expect(first.getByTestId("vn-dialogue")).toHaveTextContent("Encore vous ? La clé n'est pas à vendre.");
@@ -162,19 +170,21 @@ describe("THEME-03 — thème JRPG / Visual Novel", () => {
       expect(active.getByTestId("vn-next")).toHaveTextContent("▼"); // indicateur de fin de réplique
       expect(screen.getAllByTestId("vn-next")).toHaveLength(1);
 
-      // Stage étendu : hauteur pilotée par --stage-height (44vh dans jrpg-vn.css), fondu bas via ::after.
+      // Scène plein écran (UI-01) : 100vw × 100vh, aucune hauteur codée en dur.
       const stage = screen.getByTestId("vn-stage");
       expect(stage).toHaveClass("ui-stage");
+      expect(stage).toHaveAttribute("data-fullscreen", "true");
       expect(stage.className).not.toMatch(/\bh-\d/); // aucune hauteur codée en dur
       expect(screen.getByTestId("sprite-Julien")).toBeInTheDocument();
 
-      // Tour en direct : la réplique streamée adopte aussi le cartouche.
+      // Tour en direct : la réplique streamée s'affiche dans la boîte de dialogue, avec sa nameplate.
       act(() => sessionStore.setState({ live: {
         parentNodeId: "vn2", userInput: "J'écoute.", attempt: 0, criticPending: true, tts: "pending", ttsSegments: [],
         notice: null, error: null,
         events: [{ event: "text_chunk", data: { kind: "dialogue", char: "Julien", text: "Approchez." } }],
       } }));
-      expect(within(screen.getByTestId("live-turn")).getByTestId("vn-nameplate")).toHaveTextContent("Julien");
+      expect(screen.getByTestId("vn-dialog-nameplate")).toHaveTextContent("Julien");
+      expect(screen.getByTestId("vn-dialog-line")).toHaveTextContent("Approchez.");
       act(() => sessionStore.setState({ live: null }));
 
       // Le mode clair ne change ni la structure ni les sélecteurs.

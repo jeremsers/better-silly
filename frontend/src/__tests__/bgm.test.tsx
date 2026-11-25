@@ -6,7 +6,7 @@ import App from "../App";
 import type { BgmCue } from "../api/types";
 import { resetSessionStore, sessionStore } from "../store/sessionStore";
 import { BgmPlayer, CROSSFADE_MS, DUCK_DOWN_MS, DUCK_RATIO, DUCK_UP_MS, setBgmPlayerFactory } from "../utils/bgmPlayer";
-import { BGM_DUCKING_KEY, BGM_VOLUME_KEY } from "../components/feed/BgmBar";
+import { BGM_DUCKING_KEY, BGM_MANUAL_TRACK_KEY, BGM_MODE_KEY, BGM_VOLUME_KEY } from "../components/feed/BgmBar";
 import { makeNode, mockBackend, modulesConfig, NODES } from "./fixtures";
 
 type Event = [string, number, number?];
@@ -227,5 +227,38 @@ describe("BGM-03 — barre BGM & auto-ducking", () => {
     await act(() => sessionStore.getState().submitTurn("J'écoute la pluie."));
     await waitFor(() => expect(screen.getByTestId("bgm-title")).toHaveTextContent(/Nuit pluvieuse|Quai brumeux/));
     expect(sessionStore.getState().live).toBeNull();
+  });
+
+  it("test_bgm_manual_track_selector_overrides_cues_and_persists", async () => {
+    // CLN-01 : bascule [Auto] / [Manuel] ; en manuel, la piste choisie ignore bgm_cue et Quick-Load.
+    const { api } = await import("../api/client");
+    vi.spyOn(api, "getNode").mockImplementation(async (id) => ({ node: NODES[id], state: null, bgm: cue }));
+    const catalog = vi.spyOn(api, "sessionBgm").mockResolvedValue({
+      enabled: true, matching: true, active: null,
+      tracks: [{ track_id: "nuit", title: "Nuit pluvieuse", url: cue.url, scope: "global" },
+               { track_id: "taverne", title: "Taverne joyeuse", url: "/assets/bgm/taverne.ogg", scope: "session" }],
+    });
+    sessionStore.setState({ sessionId: "s1" });
+    render(<App />);
+    await act(() => sessionStore.getState().selectNode("m1"));
+    const bar = screen.getByTestId("bgm-bar");
+    await waitFor(() => expect(bar).toHaveAttribute("data-track", "nuit"));
+    expect(bar).toHaveAttribute("data-mode", "auto");
+
+    await userEvent.click(screen.getByRole("button", { name: "Manuel" }));
+    await waitFor(() => expect(catalog).toHaveBeenCalledWith("s1"));
+    const select = await screen.findByRole("combobox", { name: "Piste BGM" });
+    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(
+      ["— Silence —", "Nuit pluvieuse", "Taverne joyeuse (campagne)"]);
+    fireEvent.change(select, { target: { value: "taverne" } });
+    await waitFor(() => expect(bar).toHaveAttribute("data-track", "taverne"));
+    expect(localStorage.getItem(BGM_MODE_KEY)).toBe("manual");
+    expect(localStorage.getItem(BGM_MANUAL_TRACK_KEY)).toBe("taverne");
+    // La navigation ne change pas la piste choisie.
+    await act(() => sessionStore.getState().selectNode("root"));
+    expect(bar).toHaveAttribute("data-track", "taverne");
+    // Retour en automatique : la piste du nœud reprend la main.
+    await userEvent.click(screen.getByRole("button", { name: "Auto" }));
+    await waitFor(() => expect(bar).toHaveAttribute("data-track", "nuit"));
   });
 });

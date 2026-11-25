@@ -9,7 +9,7 @@ import { resetSessionStore, sessionStore } from "../store/sessionStore";
 import { makeNode, mockBackend, modulesConfig, NODES } from "./fixtures";
 
 const OPTIONAL = ["module_b_sublimator", "module_c_pacing", "module_d_critic", "module_e_world_updater",
-  "module_f_tts", "module_f_visuals", "module_f_bgm"];
+  "module_f_tts", "module_f_visuals", "module_f_bgm", "module_f_sfx"];
 
 beforeEach(() => {
   resetSessionStore();
@@ -47,7 +47,7 @@ describe("ModuleControlPanel", () => {
       return config;
     });
     const panel = await openPanel();
-    expect(within(panel).getByText("7/7 modules optionnels actifs")).toBeInTheDocument();
+    expect(within(panel).getByText("8/8 modules optionnels actifs")).toBeInTheDocument();
     // Narrateur et Forgeur : pas d'interrupteur ; Forgeur routable en Manuel.
     expect(within(panel).queryByRole("switch", { name: /C — Narrateur/ })).toBeNull();
     expect(within(screen.getByTestId("module-module_a_forge")).getByRole("radio", { name: "Manuel" }))
@@ -77,7 +77,7 @@ describe("ModuleControlPanel", () => {
     patch.mockResolvedValueOnce(modulesConfig());
     await userEvent.click(within(panel).getByRole("button", { name: "Réinitialiser" }));
     expect(patch).toHaveBeenLastCalledWith({}, true);
-    await waitFor(() => expect(within(panel).getByText("7/7 modules optionnels actifs")).toBeInTheDocument());
+    await waitFor(() => expect(within(panel).getByText("8/8 modules optionnels actifs")).toBeInTheDocument());
   });
 
   it("test_pure_mode_hides_stage_audio_and_sublimator", async () => {

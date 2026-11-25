@@ -297,7 +297,8 @@ def test_sidecar_emits_bgm_cue_on_scene_change(config_env: Path) -> None:
         root, sid = boot["root_node"]["node_id"], boot["session"]["id"]
         # Tour 1 : nouvelle scène -> le Sidecar résout la piste ; `bgm_cue` suit `turn_committed`.
         names, events, t1 = turn(client, root, "pluie")
-        assert names[-2:] == ["turn_committed", "bgm_cue"]
+        # M9 : `choices` (mode « Flemme ») peut clore le flux après la musique.
+        assert [n for n in names if n != "choices"][-2:] == ["turn_committed", "bgm_cue"]
         cue = events["bgm_cue"]
         assert cue["track_id"] == "nuit" and cue["loop"] is True and cue["fade_ms"] == 2500
         assert cue["url"].startswith("/assets/bgm/nuit.ogg") and cue["reason"] == "initial" and cue["node_id"] == t1
@@ -348,7 +349,7 @@ def test_bgm_respects_module_toggle_and_pure_mode(config_env: Path) -> None:
         # Module coupé à chaud : ni résolution, ni `bgm_cue` ; le flux se ferme sur `turn_committed`.
         client.patch("/config/modules", json={"modules": {"module_f_bgm": {"enabled": False}}})
         names, _, t1 = turn(client, root, "pluie")
-        assert names[-1] == "turn_committed" and "bgm_cue" not in names
+        assert [n for n in names if n != "choices"][-1] == "turn_committed" and "bgm_cue" not in names
         assert "bgm" not in client.get(f"/nodes/{t1}").json()["state"]["sidecar_metadata"]
         assert client.get(f"/nodes/{t1}").json()["bgm"] is None
         body = client.get(f"/sessions/{sid}/bgm", params={"node_id": t1}).json()
@@ -360,7 +361,7 @@ def test_bgm_respects_module_toggle_and_pure_mode(config_env: Path) -> None:
         pure = client.patch("/config/modules", json={"modules": {m: {"enabled": False} for m in optional}}).json()
         assert pure["pure_mode"] is True
         names, _, t2 = turn(client, t1, "combat")
-        assert names[-1] == "turn_committed" and "bgm_cue" not in names
+        assert [n for n in names if n != "choices"][-1] == "turn_committed" and "bgm_cue" not in names
         assert client.get(f"/nodes/{t2}").json()["bgm"] is None
 
         # Réactivation à chaud : la musique reprend au changement de scène suivant.

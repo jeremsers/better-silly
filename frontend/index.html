@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="fr" data-theme="classic" data-mode="dark" data-layout="feed">
+<html lang="fr" data-theme="jrpg-vn" data-mode="dark" data-layout="vn">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Orchestrateur Narratif</title>
     <!-- Anti-FOUC (THEME-01) : (thème, mode) restaurés avant le premier rendu React. Mêmes clés et défauts que
-         src/themes/registry.ts ; le thème « jrpg-vn » est le seul intégré en mise en page Visual Novel. -->
+         src/themes/registry.ts ; « jrpg-vn » (défaut depuis M9, UI-01) est le seul thème intégré en Visual Novel plein écran. -->
     <script>
       (function () {
         var root = document.documentElement;
@@ -16,7 +16,7 @@
           if (mode === "dark" || mode === "light") root.dataset.mode = mode;
           root.dataset.layout = root.dataset.theme === "jrpg-vn" ? "vn" : "feed";
         } catch (e) {
-          /* stockage inaccessible : classic / dark */
+          /* stockage inaccessible : jrpg-vn / dark */
         }
       })();
     </script>

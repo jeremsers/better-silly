@@ -87,6 +87,8 @@ export interface NodeDetail {
   bgm?: BgmCue | null;
   /** Mémoire épistémique du nœud (M8) : trace RAG du tour, témoins indexés, consolidation de lignée. */
   memory?: MemoryView | null;
+  /** 4 choix « Low-Input » (UI-01, M9) : persistés par le Sidecar, sinon repli déterministe ; null sans état. */
+  choices?: NodeChoices | null;
 }
 
 /** Souvenir injecté au Bloc 3 pour ce tour (trace `nodes.rag_trace_json`, M8 COG-02). */
@@ -134,6 +136,23 @@ export interface MemoryView {
 }
 
 /** Piste BGM recommandée (événement SSE `bgm_cue`, `GET /nodes/{id}.bgm`). */
+/** Piste du catalogue BGM (`GET /sessions/{id}/bgm`). */
+export interface BgmTrack {
+  track_id: string;
+  title: string;
+  url: string;
+  scope?: string;
+  tags?: string;
+  tension_range?: [number, number];
+}
+
+export interface BgmCatalog {
+  enabled: boolean;
+  matching: boolean;
+  tracks: BgmTrack[];
+  active: BgmCue | null;
+}
+
 export interface BgmCue {
   track_id: string;
   title: string;
@@ -160,6 +179,8 @@ export type TurnEventName =
   | "stage_cue"
   | "text_chunk"
   | "sfx_cue"
+  | "sfx" // EXT-01 : bruitage résolu sur CPU (catalogue SFX)
+  | "choices" // UI-01 : 4 choix « Low-Input » connus en fin de flux
   | "critic_verdict"
   | "correction_applied"
   | "tts_release"
@@ -397,4 +418,52 @@ export interface ExternalTheme {
   layoutMode: "feed" | "vn";
   accentPreview: string[];
   tokens: Record<string, string | [string, string]>;
+}
+
+/** Forgeur d'entités interne (EXT-02) — pack produit par l'Architecte et validé par le Critic de forge. */
+export interface ForgedNpc {
+  name: string;
+  appearance: string;
+  traits: string[];
+  initial_state: JsonObject;
+  hidden_agendas: { id: string; objective: string; threshold: number }[];
+}
+
+export interface ForgedPackage {
+  world_state: JsonObject;
+  entities: ForgedNpc[];
+  opening_scene: string;
+}
+
+export interface EntityForgeRequest {
+  session_id: string | null;
+  pitch?: string;
+  num_npcs?: number;
+  tone?: string;
+  apply_immediately?: boolean;
+  node_id?: string | null;
+  package?: ForgedPackage;
+}
+
+export interface EntityForgeResult {
+  package: ForgedPackage;
+  entities: EntityInput[];
+  attempts: { pass: string; status: string; errors?: { key: string; message: string }[] }[];
+  applied: { entities: Entity[]; node: DagNode; state: NodeState } | null;
+}
+
+/** Mode « Flemme / Low-Input » (UI-01, M9) : 4 choix pondérés sur des axes invariants. */
+export type ChoiceAxis = "raison" | "empathie" | "audace" | "detour";
+
+export interface SuggestedChoice {
+  axis: ChoiceAxis;
+  label: string;
+  text: string;
+  source?: "llm" | "fallback";
+}
+
+export interface NodeChoices {
+  source: "llm" | "mixed" | "fallback";
+  items: SuggestedChoice[];
+  node_id?: string;
 }

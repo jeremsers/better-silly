@@ -29,6 +29,7 @@ def config_env(tmp_path: Path) -> Path:
                 f"TTS_CACHE_DIR={(tmp_path / 'tts_cache').as_posix()}",
                 f"MODULE_CONTROLS_PATH={(tmp_path / 'module_controls.json').as_posix()}",
                 f"THEMES_DIR={(tmp_path / 'themes').as_posix()}",
+                f"SFX_DIR={(tmp_path / 'sfx').as_posix()}",
                 f"ASSETS_DIR={(tmp_path / 'assets').as_posix()}",
                 "LLAMA_SERVER_URL=http://llama.test:8080",
                 "LLAMA_CHAT_TEMPLATE=false",  # prompts bruts dans les tests (template testé à part)

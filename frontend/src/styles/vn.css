@@ -1,0 +1,330 @@
+/*
+ * UI-01 (M9) — Application Visual Novel plein écran (layoutMode `vn`, thème `jrpg-vn` par défaut).
+ * Structure générique adossée aux tokens : tout thème `vn` (intégré ou externe) en hérite ; couleurs, liserés et
+ * polarité clair / sombre viennent de sa feuille. Aucun data-testid n'en dépend.
+ */
+
+.vn-viewport {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  background: var(--stage-backdrop, #05070f);
+  font-family: var(--font-ui);
+}
+
+/* ------------------------------------------------------------------ scène 100vw × 100vh */
+.ui-stage.vn-stage-full {
+  height: 100%;
+  border: 0;
+}
+.vn-stage-full::after {
+  height: 46%;
+  background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.38));
+}
+.vn-stage-backdrop {
+  transition: opacity 600ms ease;
+}
+.vn-stage-full .ui-sprite {
+  height: 86%;
+  width: 32%;
+  max-width: 30rem;
+}
+:root[data-layout="vn"] .vn-stage-full .ui-sprite img {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* ------------------------------------------------------------------ verre dépoli */
+.vn-glass {
+  background: color-mix(in oklch, var(--bg-elevated) 82%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid color-mix(in oklch, var(--border-accent) 55%, transparent);
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.42), inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+.vn-title {
+  font-family: var(--font-narrative);
+  color: var(--text-accent);
+  letter-spacing: 0.03em;
+}
+.vn-icon-button {
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0 0.55rem;
+  line-height: 1.6;
+  font-size: 0.8rem;
+}
+.vn-icon-button:hover {
+  border-color: var(--border-accent);
+}
+
+/* ------------------------------------------------------------------ barre haute */
+.vn-topbar {
+  position: absolute;
+  inset: 0.75rem 0.75rem auto 0.75rem;
+  z-index: 25;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  pointer-events: none;
+}
+.vn-topbar > * {
+  pointer-events: auto;
+}
+.vn-topbar-title {
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+}
+.vn-topbar-tools {
+  padding: 0.2rem 0.4rem;
+  border-radius: 999px;
+}
+
+/* ------------------------------------------------------------------ écran d'accueil */
+.vn-title-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 20;
+  transform: translate(-50%, -50%);
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  display: grid;
+  gap: 0.9rem;
+}
+
+/* ------------------------------------------------------------------ boîte de dialogue */
+.vn-dialog {
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  z-index: 20;
+  transform: translateX(-50%);
+  width: min(1120px, calc(100vw - 2rem));
+  display: flex;
+  flex-direction: column;
+}
+.vn-dock {
+  position: absolute;
+  right: 1rem;
+  top: 0;
+  transform: translateY(-100%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  padding-bottom: 0.4rem;
+}
+.vn-dock button {
+  border: 1px solid color-mix(in oklch, var(--border-accent) 55%, transparent);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  background: color-mix(in oklch, var(--bg-elevated) 70%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.vn-dock button:hover {
+  color: var(--text-accent);
+}
+.vn-dialog-body {
+  position: relative;
+  padding: 1.4rem 1.4rem 0.4rem;
+}
+.vn-plate {
+  position: absolute;
+  top: 0;
+  left: 1.25rem;
+  transform: translateY(-60%);
+  padding: 0.2rem 0.95rem;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: oklch(0.52 0.14 var(--plate-hue, 45));
+  border: 1px solid oklch(0.82 0.09 var(--plate-hue, 45));
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.35);
+}
+.vn-plate[data-kind="narration"] {
+  color: var(--vn-nameplate-text, #1a1405);
+  background: var(--vn-nameplate-bg, #e2b857);
+  border-color: var(--vn-nameplate-border, #fff1c7);
+}
+.vn-plate[data-kind="player"] {
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  border-color: var(--border-accent);
+}
+.vn-dialog-line {
+  min-height: 3.4em;
+  font-family: var(--font-narrative);
+  font-size: 1.08rem;
+  line-height: 1.65;
+}
+.vn-line-narration,
+.vn-line-system {
+  font-style: italic;
+  color: var(--text-secondary);
+}
+.vn-line-player {
+  color: var(--text-accent);
+}
+.vn-status {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.vn-dialog-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+}
+.vn-dialog-controls button {
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+}
+.vn-dialog-controls button:disabled {
+  opacity: 0.35;
+}
+.vn-counter {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  min-width: 3ch;
+  text-align: center;
+}
+.vn-input {
+  border-top: 1px solid color-mix(in oklch, var(--border-accent) 35%, transparent);
+}
+.vn-input textarea {
+  background: color-mix(in oklch, var(--bg-input) 80%, transparent);
+}
+
+/* ------------------------------------------------------------------ mode « Flemme » : 4 cartes */
+.vn-choices {
+  position: absolute;
+  left: 50%;
+  bottom: calc(1rem + var(--vn-dialog-height, 15.5rem) + 2.75rem); /* au-dessus du dock */
+  z-index: 21;
+  transform: translateX(-50%);
+  width: min(1120px, calc(100vw - 2rem));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.vn-choices-pending {
+  position: absolute;
+  left: 50%;
+  bottom: calc(1rem + var(--vn-dialog-height, 15.5rem) + 2.75rem);
+  z-index: 21;
+  transform: translateX(-50%);
+  padding: 0.35rem 1rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.vn-choice-card {
+  position: relative;
+  display: flex;
+  border-radius: 12px;
+  border: 1px solid color-mix(in oklch, oklch(0.7 0.13 var(--axis-hue)) 60%, transparent);
+  background: color-mix(in oklch, var(--bg-elevated) 70%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.32);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.vn-choice-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.4), 0 0 0 1px oklch(0.7 0.13 var(--axis-hue));
+}
+.vn-choice-card[data-axis="raison"] { --axis-hue: 245; }
+.vn-choice-card[data-axis="empathie"] { --axis-hue: 155; }
+.vn-choice-card[data-axis="audace"] { --axis-hue: 25; }
+.vn-choice-card[data-axis="detour"] { --axis-hue: 305; }
+.vn-choice-send {
+  flex: 1;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+}
+.vn-axis-badge {
+  width: fit-content;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  background: oklch(0.55 0.15 var(--axis-hue));
+}
+.vn-choice-label {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.vn-choice-text {
+  font-family: var(--font-narrative);
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+.vn-choice-edit {
+  align-self: flex-start;
+  margin: 0.45rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.8rem;
+}
+
+/* ------------------------------------------------------------------ modales et tiroirs */
+.vn-backdrop {
+  background: color-mix(in oklch, var(--bg-overlay) 85%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.vn-veil {
+  background: rgb(0 0 0 / 0.22);
+}
+.vn-drawer {
+  width: min(460px, calc(100vw - 1.5rem));
+  transition: transform 220ms ease, opacity 220ms ease;
+}
+.vn-drawer-left {
+  left: 0.75rem;
+}
+.vn-drawer-right {
+  right: 0.75rem;
+}
+.vn-drawer-closed {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+.vn-drawer-left.vn-drawer-closed {
+  transform: translateX(-24px);
+}
+.vn-drawer-right.vn-drawer-closed {
+  transform: translateX(24px);
+}
+
+@media (max-width: 720px) {
+  .vn-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vn-choice-card,
+  .vn-drawer,
+  .vn-stage-backdrop {
+    transition: none;
+  }
+}

@@ -83,8 +83,19 @@ async def completion(request: Request):
             "witnesses": ["Julien", "Mara"],
             "perspective_notes": {"Julien": f"Il y voit une menace pour son commerce : {said}",
                                   "Mara": f"Elle y voit une occasion : {said}"} if said else {},
+            # M9 (UI-01) : 4 choix « Low-Input », un par axe.
+            "suggested_choices": [
+                {"axis": "raison", "label": "Questionner Julien", "text": "Julien, d'où vient vraiment cette clé ?"},
+                {"axis": "empathie", "label": "Rassurer le marchand", "text": "Je ne vous veux aucun mal, Julien."},
+                {"axis": "audace", "label": "Exiger la clé", "text": "Donnez-moi cette clé, maintenant."},
+                {"axis": "detour", "label": "Feindre l'intérêt", "text": "J'examine une lanterne, l'air distrait."},
+            ],
         })
-    lines = [json.dumps(line, ensure_ascii=False) + "\n" for line in NARRATOR_LINES]
+    narrator = list(NARRATOR_LINES)
+    # M9 (EXT-01) : une action qui ouvre une porte déclenche une indication sonore (résolue sur CPU par le backend).
+    if "porte" in body.get("prompt", "").rsplit("[ROLE: NARRATOR]", 1)[-1].lower():
+        narrator.insert(0, {"type": "sfx", "cue": "porte en bois qui grince", "vol": 0.8})
+    lines = [json.dumps(line, ensure_ascii=False) + "\n" for line in narrator]
     if not body.get("stream"):
         return json_reply("".join(lines))
 

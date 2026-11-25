@@ -20,6 +20,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from backend.models.dag import Entity
+from backend.memory.witnesses import resolve_speaker_name
 
 CPU_ONLY_PROVIDERS = ["CPUExecutionProvider"]
 
@@ -100,6 +101,7 @@ class VoiceMapper:
 
     def __init__(self, entities: list[Entity], narrator_voice: str, available: set[str] | None = None):
         self._narrator = narrator_voice
+        self._ids = {entity.id: entity.name for entity in entities}  # CLN-01 : locuteur désigné par identifiant
         self._by_name: dict[str, VoiceAssignment] = {}
         taken = {narrator_voice}
         explicit: list[tuple[Entity, VoiceAssignment]] = []
@@ -123,7 +125,7 @@ class VoiceMapper:
     def for_segment(self, segment: dict[str, Any]) -> VoiceAssignment:
         char = segment.get("char")
         if segment.get("kind") == "dialogue" and isinstance(char, str):
-            assignment = self._by_name.get(char.casefold())
+            assignment = self._by_name.get(resolve_speaker_name(char, self._ids).casefold())
             if assignment:
                 return assignment
         return VoiceAssignment(self._narrator, 1.0, "narrator")

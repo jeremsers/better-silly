@@ -1,9 +1,12 @@
 import type {
   AudioSegment,
+  BgmCatalog,
   CampaignImport,
   ExternalTheme,
   DagNode,
   Entity,
+  EntityForgeRequest,
+  EntityForgeResult,
   EntityInput,
   ForgeJob,
   ForgeRequest,
@@ -65,6 +68,8 @@ export const api = {
     request<SessionBootstrap>("/sessions", { method: "POST", body: JSON.stringify({ title, entities }) }),
   getTree: (sessionId: string) => request<SessionTree>(`/sessions/${sessionId}/tree`),
   getNode: (nodeId: string) => request<NodeDetail>(`/nodes/${nodeId}`),
+  /** Catalogue BGM de la session (pistes de session puis globales) — sélecteur manuel CLN-01. */
+  sessionBgm: (sessionId: string) => request<BgmCatalog>(`/sessions/${sessionId}/bgm`),
   getLineage: (nodeId: string) => request<DagNode[]>(`/nodes/${nodeId}/lineage`),
   getChildren: (nodeId: string) => request<DagNode[]>(`/nodes/${nodeId}/children`),
   forkNode: (nodeId: string, branchLabel: string) =>
@@ -99,6 +104,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ seed, node_id: nodeId }),
     }),
+  /** Forgeur d'entités interne (EXT-02) : pitch -> pack validé ; `package` fourni : revalidation + injection. */
+  forgeEntities: (payload: EntityForgeRequest) =>
+    request<EntityForgeResult>("/entities/forge", { method: "POST", body: JSON.stringify(payload) }),
   importPromptPackage: (
     sessionId: string,
     responseText: string,

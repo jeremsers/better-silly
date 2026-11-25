@@ -46,11 +46,16 @@ test("Bascule à chaud thème × mode, sans interrompre le stream SSE ni la lect
   await expect(page.getByTestId("live-turn")).toBeVisible();
   await setMode(page, "light");
   await chooseTheme(page, "Chronique JRPG", "jrpg-vn");
-  await expect(page.getByTestId("live-turn").getByTestId("vn-nameplate").first()).toHaveText("Julien");
-  await expect(page.getByTestId("xray-panel")).not.toHaveAttribute("data-active-node", t1);
-  await expect(page.getByTestId("xray-panel").locator("header")).toContainText("committed", { timeout: 30_000 });
+  // UI-01 (M9) : jrpg-vn = Visual Novel plein écran ; le tour en cours se lit dans la boîte de dialogue.
+  await expect(page.getByTestId("vn-viewport")).toBeVisible();
+  await expect(page.getByTestId("vn-dialog")).toContainText(/Julien|Narration/);
+  await expect(page.getByTestId("vn-viewport")).not.toHaveAttribute("data-active-node", t1, { timeout: 30_000 });
+  await page.getByTestId("dock-xray").click();
+  await expect(page.getByTestId("vn-xray-drawer").getByTestId("xray-panel").locator("header"))
+    .toContainText("committed", { timeout: 30_000 });
+  await page.keyboard.press("Escape");
   await expect(page.locator("html")).toHaveAttribute("data-layout", "vn");
-  expect(await stageHeight(page)).toBeCloseTo(0.44 * 1000, 0); // 44vh
+  expect(await stageHeight(page)).toBeCloseTo(1000, 0); // 100vh
 
   // Bascule pendant la lecture TTS : le même segment continue.
   const now = page.getByTestId("audio-now");
@@ -88,24 +93,32 @@ test("Audit visuel comparatif 2×2 — classic / jrpg-vn × sombre / clair", asy
   await expect(page.getByTestId("sprite-Julien").locator("img")).toHaveCount(3);
   mkdirSync(AUDIT_DIR, { recursive: true });
 
+  // UI-01 (M9) : jrpg-vn = Visual Novel plein écran (100vh, aucune colonne) ; classic = layout 3 colonnes.
   const matrix = [
     { file: "01_classic_dark.png", theme: ["Classique", "classic"], mode: "dark", stage: 220, vn: false },
     { file: "02_classic_light.png", theme: ["Classique", "classic"], mode: "light", stage: 220, vn: false },
-    { file: "03_jrpg_vn_dark.png", theme: ["Chronique JRPG", "jrpg-vn"], mode: "dark", stage: 440, vn: true },
-    { file: "04_jrpg_vn_light.png", theme: ["Chronique JRPG", "jrpg-vn"], mode: "light", stage: 440, vn: true },
+    { file: "03_jrpg_vn_dark.png", theme: ["Chronique JRPG", "jrpg-vn"], mode: "dark", stage: 1000, vn: true },
+    { file: "04_jrpg_vn_light.png", theme: ["Chronique JRPG", "jrpg-vn"], mode: "light", stage: 1000, vn: true },
   ] as const;
   for (const combo of matrix) {
     await chooseTheme(page, combo.theme[0], combo.theme[1]);
     await setMode(page, combo.mode);
     await expect(page.locator("html")).toHaveAttribute("data-layout", combo.vn ? "vn" : "feed");
     expect(await stageHeight(page)).toBeCloseTo(combo.stage, 0);
-    // Contrats de test invariants : mêmes data-testid quel que soit le couple (thème, mode).
-    for (const id of ["nav-panel", "feed-panel", "xray-panel", "vn-stage", "sprite-Julien", "audio-player",
-      `feed-node-${t2}`, `nav-node-${t2}`, "theme-switcher", "color-mode-toggle"]) {
+    // Contrats de test invariants par mise en page : mêmes data-testid quel que soit le mode clair / sombre.
+    const ids = combo.vn
+      ? ["vn-viewport", "vn-stage", "sprite-Julien", "vn-dialog", "vn-dock", "vn-dialog-nameplate", "theme-switcher",
+         "color-mode-toggle"]
+      : ["nav-panel", "feed-panel", "xray-panel", "vn-stage", "sprite-Julien", "audio-player", `feed-node-${t2}`,
+         `nav-node-${t2}`, "theme-switcher", "color-mode-toggle"];
+    for (const id of ids) {
       await expect(page.getByTestId(id)).toBeVisible();
     }
-    await expect(page.getByTestId("vn-nameplate")).toHaveCount(combo.vn ? 2 : 0);
-    await expect(page.getByTestId("vn-next")).toHaveCount(combo.vn ? 1 : 0);
+    for (const id of combo.vn ? ["nav-panel", "feed-panel", "xray-panel"] : ["vn-viewport", "vn-dialog"]) {
+      await expect(page.getByTestId(id)).toHaveCount(0);
+    }
+    await expect(page.getByTestId("vn-nameplate")).toHaveCount(0); // cartouches du fil : seulement dans le Log (VN)
+    await expect(page.getByTestId("vn-next")).toHaveCount(0);
     // Polarité effective : couleur de fond calculée cohérente avec le mode.
     const luminance = await page.evaluate(() => {
       const [r, g, b] = getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g)!.map(Number);

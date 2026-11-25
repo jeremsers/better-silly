@@ -89,13 +89,18 @@ test("Barre BGM en classic / jrpg-vn, clair / sombre — captures", async ({ pag
   ] as const;
   for (const [label, id, mode, file] of combos) {
     await chooseTheme(page, label, id, mode);
+    // UI-01 (M9) : en Visual Novel plein écran, la barre BGM vit dans le tiroir Audio du dock (toujours monté).
+    if (id === "jrpg-vn") await page.getByTestId("dock-audio").click();
     await expect(bar).toBeVisible();
+    await expect(bar).toHaveAttribute("data-track", "boutique_nuit");
     await expect(bar.getByRole("slider", { name: "Volume BGM" })).toBeVisible();
     await expect(bar.getByRole("checkbox", { name: "Auto-ducking" })).toBeChecked();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: join(AUDIT_DIR, file), animations: "disabled" });
+    if (id === "jrpg-vn") await page.keyboard.press("Escape");
   }
   // Volume persisté, indépendant du TTS.
+  await page.getByTestId("dock-audio").click();
   await bar.getByRole("slider", { name: "Volume BGM" }).fill("0.3");
   expect(await page.evaluate(() => localStorage.getItem("better-silly.bgm.volume"))).toBe("0.3");
 });

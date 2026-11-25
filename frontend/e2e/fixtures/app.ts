@@ -30,7 +30,26 @@ interface Guard {
   serverErrors: string[];
 }
 
-export const test = base.extend<{ guard: Guard; api: APIRequestContext }>({
+export const test = base.extend<{ guard: Guard; api: APIRequestContext; classicLayout: boolean; layoutPin: void }>({
+  // UI-01 (M9) : l'application démarre en Visual Novel plein écran (`jrpg-vn`). Les parcours historiques testent le
+  // layout 3 colonnes : sans préférence enregistrée, `classic` est épinglé. `test.use({ classicLayout: false })`
+  // teste le vrai lancement (e2e/vn_fullscreen.spec.ts).
+  classicLayout: [true, { option: true }],
+  layoutPin: [
+    async ({ page, classicLayout }, use) => {
+      if (classicLayout) {
+        await page.addInitScript(() => {
+          try {
+            if (!localStorage.getItem("better-silly.theme")) localStorage.setItem("better-silly.theme", "classic");
+          } catch {
+            /* stockage inaccessible */
+          }
+        });
+      }
+      await use();
+    },
+    { auto: true },
+  ],
   api: async ({ playwright }, use) => {
     const context = await playwright.request.newContext({ baseURL: BACKEND_URL });
     await use(context);

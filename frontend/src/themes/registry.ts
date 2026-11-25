@@ -6,7 +6,7 @@
  * s'applique sans duplication. Les thèmes externes (THEME-05) s'enregistrent ici avec `isCustom: true`.
  */
 
-export type ThemeLayoutMode = "feed" | "vn";
+export type ThemeLayoutMode = "feed" | "vn"; // `vn` : application Visual Novel plein écran (UI-01, M9)
 export type ColorMode = "dark" | "light";
 
 export interface ThemeDefinition {
@@ -20,7 +20,19 @@ export interface ThemeDefinition {
 
 export const THEME_STORAGE_KEY = "better-silly.theme";
 export const MODE_STORAGE_KEY = "better-silly.mode";
-export const DEFAULT_THEME = "classic";
+/** Thème de lancement (UI-01, M9) : l'expérience Visual Novel plein écran. `classic` garde le layout 3 colonnes. */
+export const DEFAULT_THEME = "jrpg-vn";
+let launchDefault = DEFAULT_THEME;
+
+/** Thème appliqué sans préférence enregistrée (et en repli d'un thème inconnu). */
+export function defaultTheme(): string {
+  return launchDefault;
+}
+
+/** Remplace le thème par défaut (environnements de test : les suites historiques épinglent `classic`). */
+export function setDefaultTheme(id: string): void {
+  launchDefault = id;
+}
 export const DEFAULT_MODE: ColorMode = "dark";
 export const THEME_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
@@ -90,7 +102,7 @@ export function readStoredPreferences(): { theme: string; mode: ColorMode } {
     /* lecture refusée : valeurs par défaut */
   }
   return {
-    theme: theme && THEME_ID_PATTERN.test(theme) ? theme : DEFAULT_THEME,
+    theme: theme && THEME_ID_PATTERN.test(theme) ? theme : defaultTheme(),
     mode: isColorMode(mode) ? mode : DEFAULT_MODE,
   };
 }

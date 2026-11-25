@@ -1,10 +1,11 @@
 import { createStore, useStore } from "zustand";
 import { api as defaultApi } from "../api/client";
+import { getSfxPlayer, type SfxCue } from "../utils/sfxPlayer";
 import {
   applyTheme,
   type ColorMode,
   DEFAULT_MODE,
-  DEFAULT_THEME,
+  defaultTheme,
   getTheme,
   listThemes,
   persistPreferences,
@@ -14,6 +15,7 @@ import {
 import type {
   AudioSegment,
   BgmCue,
+  NodeChoices,
   DagNode,
   JsonObject,
   MetaPin,
@@ -112,6 +114,12 @@ export interface SessionState {
   /** Thème (`data-theme`) et polarité (`data-mode`) — axes orthogonaux, persistés dans localStorage (THEME-01). */
   /** Piste d'ambiance du nœud actif (M7) — pilotée par `bgm_cue` et par la navigation (Quick-Load). */
   bgm: BgmCue | null;
+  /** Mode « Flemme / Low-Input » (UI-01, M9) : 4 cartes de choix au-dessus de la boîte de dialogue, persisté. */
+  lowInput: boolean;
+  setLowInput(enabled: boolean): void;
+  /** Texte à placer dans la saisie libre (crayon d'une carte de choix) ; `nonce` distingue deux demandes égales. */
+  draftRequest: { text: string; nonce: number } | null;
+  requestDraft(text: string): void;
   theme: string;
   colorMode: ColorMode;
   themes: ThemeDefinition[]; // thèmes enregistrés (intégrés + externes)
@@ -141,10 +149,22 @@ const initialData = {
   modules: null,
   modulesError: null,
   bgm: null,
-  theme: DEFAULT_THEME,
+  lowInput: false,
+  draftRequest: null,
+  theme: "classic", // remplacé à la création et à la réinitialisation par `defaultTheme()`
   colorMode: DEFAULT_MODE,
   themes: listThemes(),
 } satisfies Partial<SessionState>;
+
+export const LOW_INPUT_KEY = "better-silly.low-input";
+
+function readLowInput(): boolean {
+  try {
+    return localStorage.getItem(LOW_INPUT_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 function describe(error: unknown): string {
   if (error && typeof error === "object" && "body" in error) {
@@ -179,6 +199,20 @@ export function createSessionStore(api: Api = defaultApi) {
     ...initialData,
     theme: preferences.theme,
     colorMode: preferences.mode,
+    lowInput: readLowInput(),
+
+    setLowInput(enabled) {
+      try {
+        localStorage.setItem(LOW_INPUT_KEY, String(enabled));
+      } catch {
+        /* stockage inaccessible : valable pour la session */
+      }
+      set({ lowInput: enabled });
+    },
+
+    requestDraft(text) {
+      set({ draftRequest: { text, nonce: (get().draftRequest?.nonce ?? 0) + 1 } });
+    },
 
     async loadSessions() {
       set({ sessions: await api.listSessions() });
@@ -265,6 +299,22 @@ export function createSessionStore(api: Api = defaultApi) {
           ? { parent_node_id: parentNodeId, user_input: userInput, user_sublimated_text: sublimated }
           : { parent_node_id: parentNodeId, user_input: userInput };
         await api.executeTurn(payload, (event) => {
+          if (event.event === "sfx") {
+            // EXT-01 : bruitage résolu sur CPU, joué sur son canal propre (jamais atténué par le ducking BGM).
+            if (moduleEnabled(get(), "module_f_sfx")) {
+              const cue = event.data as unknown as SfxCue;
+              void getSfxPlayer().play({ ...cue, url: cue.url ? api.assetUrl(cue.url) : null });
+            }
+            return;
+          }
+          if (event.event === "choices") {
+            // UI-01 : choix « Low-Input » connus en fin de flux (sinon relus au commit via GET /nodes/{id}).
+            const detail = get().detail;
+            if (detail && detail.node.node_id === String(event.data.node_id)) {
+              set({ detail: { ...detail, choices: event.data as unknown as NodeChoices } });
+            }
+            return;
+          }
           if (event.event === "bgm_cue") {
             const target = String(event.data.node_id ?? committed);
             if (target === committed || target === get().activeNodeId) set({ bgm: event.data as unknown as BgmCue });
@@ -435,7 +485,7 @@ export function createSessionStore(api: Api = defaultApi) {
     },
 
     setTheme(id) {
-      const theme = getTheme(id) ? id : DEFAULT_THEME;
+      const theme = getTheme(id) ? id : defaultTheme();
       applyTheme(theme, get().colorMode);
       persistPreferences(theme, get().colorMode);
       set({ theme });
@@ -453,7 +503,7 @@ export function createSessionStore(api: Api = defaultApi) {
 
     refreshThemes() {
       set({ themes: listThemes() });
-      if (!getTheme(get().theme)) get().setTheme(DEFAULT_THEME);
+      if (!getTheme(get().theme)) get().setTheme(defaultTheme());
     },
 
     async saveStateOverride(entitiesOverrides) {
@@ -483,7 +533,8 @@ export function useSession<T>(selector: (state: SessionState) => T): T {
 
 export function resetSessionStore(): void {
   clearPendingTimer();
-  sessionStore.setState(initialData);
+  sessionStore.setState({ ...initialData, theme: defaultTheme() });
+  applyTheme(defaultTheme(), initialData.colorMode); // <html> suit l'état réinitialisé (data-theme / data-layout)
 }
 
 function moduleEnabledIn(modules: ModulesConfig | null, moduleId: string): boolean {

@@ -18,7 +18,7 @@ from backend.orchestrator.prompt_builder import AssembledPrompt, PromptBuilder, 
 from backend.router.provider_router import ProviderRouter
 
 WORLD_UPDATER_MODULE = "module_e_world_updater"
-UPDATER_MAX_TOKENS = 768
+UPDATER_MAX_TOKENS = 1280  # M9 : + 4 choix « Low-Input » (≈ 250 tokens)
 
 
 class WorldUpdateError(Exception):

@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     bgm_min_similarity: float = Field(default=0.50, ge=-1.0, le=1.0)
     bgm_hysteresis: float = Field(default=0.08, ge=0.0, le=1.0)
     bgm_cue_wait_s: float = Field(default=20.0, ge=0.0)
+    # EXT-01 (M9) : bruitages ponctuels — banque locale, seuil de résolution, anti-spam par bruitage
+    sfx_dir: Path = Path("data/audio/sfx")
+    sfx_min_score: float = Field(default=0.55, ge=0.0, le=1.0)
+    sfx_cooldown_s: float = Field(default=3.0, ge=0.0)
     comfyui_audio_checkpoint: str = ""  # vide : détection automatique (ACE-Step / Stable Audio) via /object_info
     cloud_default_provider: Literal["openai", "openrouter", "anthropic", "gemini"] = "openrouter"
     cloud_default_model: str = "anthropic/claude-3-5-sonnet"
@@ -244,6 +248,7 @@ MODULE_CATALOG: dict[str, ModuleSpec] = {spec.module_id: spec for spec in (
     ModuleSpec("module_f_tts", "F — TTS", optional=True, llm=False),
     ModuleSpec("module_f_visuals", "F — Visuals", optional=True, llm=False),
     ModuleSpec("module_f_bgm", "F — BGM", optional=True, llm=False),
+    ModuleSpec("module_f_sfx", "F — SFX", optional=True, llm=False),
 )}
 OPTIONAL_MODULES: tuple[str, ...] = tuple(m for m, spec in MODULE_CATALOG.items() if spec.optional)
 

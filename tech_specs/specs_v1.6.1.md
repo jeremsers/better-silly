@@ -672,6 +672,125 @@ onglet « Mémoire » de l'inspecteur affiche la section « Mémoire Épistémiq
 | `superseded_by` = un `node_id` | `superseded_by_json` : liste JSON de `node_id` ; une même source consolidée dans deux branches reste correcte |
 | `top_k = 3` | `RAG_TOP_K` passe de 5 à 3 par défaut |
 
+### 5.7 Extensions, Forge Interne & Visual Novel Plein Écran (Jalon M9 — v1.4.0-extensions)
+
+> **Intégré à l'ouverture du sprint `v1.4.0-extensions` (2026-11-16)** depuis `specs_v1.4.0_extensions.md`, archivé
+> dans `tech_specs/M9_v1.4.0-extensions/`. Quatre sprints séquentiels : CLN-01 → EXT-01 → EXT-02 → UI-01. Le
+> document de sprint désigne des chemins et des contrats absents du code : ils sont rattachés à l'existant (tableau de
+> réconciliation en fin de section). L'identifiant `UI-01` du jalon M9 est homonyme du ticket M1 `UI-01` (layout
+> 3 colonnes). Il est conservé tel que l'ordre de sprint le nomme, et désigné « UI-01 (M9) » lorsqu'il faut lever
+> l'ambiguïté.
+
+**Invariants.**
+1. 0 Mo de VRAM supplémentaire : le moteur SFX réutilise l'embedder bge-m3 CPU. Le forgeur et les 4 choix utilisent
+   les slots existants de llama-server.
+2. DAG immuable, cloisonnement épistémique M8, isolation des branches, grammaires GBNF strictes, mode pur.
+3. Aucun tableau mutable dans les `initial_state` produits par le forgeur (RFC 7396).
+
+**CLN-01 — Assainissement M8 et finition audio M7.**
+- **Résolution `id → nom`.** `resolve_speaker_name(speaker, entities)` (`backend/memory/witnesses.py`) : un `char`
+  égal à l'identifiant d'une entité, ou à un préfixe non ambigu d'au moins 8 caractères d'un identifiant, est remplacé
+  par le nom de l'entité. Ailleurs, le texte est inchangé. La résolution s'applique :
+  - dans le `TurnPipeline`, à chaque événement `dialogue` et `stage_cue` avant son émission SSE, donc aussi au texte
+    persisté (`assistant_output`, événements X-Ray) ;
+  - au choix de la voix TTS (`VoiceMapper.for_segment`) ;
+  - dans le frontend, à l'affichage des nœuds antérieurs (fil, cartouches VN).
+- **Hygiène des témoins.** `PLAYER_ALIASES` (joueur, le joueur, player, the player, user, utilisateur, narrateur,
+  narrator, moi, me) est retiré par `normalize_witnesses`.
+- **Recoupement de lieu.** `active_witnesses(…, locations, current_location)` écarte un PNJ en scène dont la `location`
+  du World State ne partage aucun token significatif avec le décor courant (`scene.cue`). Le recoupement ne s'applique
+  que si les deux lieux sont connus.
+- **Sélecteur de piste.** `BgmBar` propose une bascule `[Auto]` / `[Manuel]`. En manuel, la piste choisie dans le
+  catalogue de session (`GET /sessions/{id}/bgm`) est jouée, et `bgm_cue` comme Quick-Load sont ignorés. Le choix est
+  persisté.
+
+**EXT-01 — Moteur SFX réactif.**
+- **Banque.** `SFX_DIR` (`data/audio/sfx/`), avec un manifeste `manifest.json` auto-généré s'il est absent. Il compte
+  8 entrées procédurales : `door_creak`, `footsteps_stone`, `rain_thunder`, `glass_clink`, `sword_unsheath`,
+  `paper_rustle`, `coin_pouch`, `fire_crackle`. Chaque entrée porte `id`, `label`, `filename?`, `procedural_preset`,
+  `tags` (français et anglais) et `category`.
+- **Résolution** (`SfxEngine.resolve_cue`, `backend/multimodal/sfx_engine.py`). Le score vaut
+  0,7 × cos(bge-m3) + 0,3 × S_lex (`graph_rag`), avec un seuil de 0,55. Sans bge-m3, le recouvrement lexical seul est
+  utilisé. Les embeddings du catalogue et les requêtes passent par un cache LRU, et un cooldown de 3,0 s s'applique
+  par `sfx_id` et par session.
+- **Pipeline.** Chaque `sfx_cue` du Narrateur résolu émet un événement SSE `sfx`
+  `{sfx_id, label, url, preset, vol, score, cue}`. Il n'est émis que si le module `module_f_sfx` est actif (toggle à
+  chaud, coupé en mode pur).
+- **Endpoints.** `GET /audio/sfx/catalog` et `GET /audio/sfx/files/{filename}` (anti-traversée).
+- **Lecteur** (`frontend/src/utils/sfxPlayer.ts`). Polyphonique, au plus 4 voix simultanées. Il bascule sur un
+  synthétiseur procédural WebAudio quand `url` est nul. Son volume et son mode muet sont propres, et il n'agit pas sur
+  l'auto-ducking BGM.
+
+**EXT-02 — Forgeur d'entités interne.**
+- **Contrat.** `ForgeRequest{session_id, pitch, num_npcs 1..5, tone, apply_immediately, node_id?}`.
+- **Passes** (`EntityForger.forge`, `backend/modules/entity_forger.py`) :
+  1. **Architecte** : `{world_state, entities[], opening_scene}` sur la route `module_a_forge` (slot 0, grammaire
+     `entity_forge.gbnf`) ;
+  2. **Critic de forge** : validation Pydantic (`EntityCreate`, aucun tableau dans `initial_state`, au moins un agenda
+     par PNJ, clés normalisées), puis une réparation automatique au plus (`max_retries = 1`), où les erreurs sont
+     renvoyées à l'Architecte.
+- **Application.** `POST /entities/forge` applique la forge atomiquement si `apply_immediately` : entités créées et
+  introduites dans un seul nœud `state_override` enfant du nœud courant. Le serveur répond 409 `SIDECAR_PENDING` si ce
+  nœud n'est pas encore commité.
+- **Interface.** Nouvel onglet par défaut « Forger avec l'IA (Interne) » dans `PromptPackageModal`, avec une
+  prévisualisation éditable avant injection. L'onglet « Import / Export JSON (Hand-off externe) » est conservé.
+
+**UI-01 — Visual Novel plein écran et mode « Flemme ».**
+- **Contrat 3.** `suggested_choices: [SuggestedChoice{axis, label, text}]`, au plus 4 choix. `axis` prend l'une des
+  valeurs `raison`, `empathie`, `audace` ou `detour`. `label` fait de 2 à 4 mots, et `text` est une réplique ou une
+  action à la première personne de 140 caractères au plus. Le contrat est mis en place dans `WorldUpdate`, la
+  grammaire et la consigne du World Updater.
+- **Persistance.** Les choix sont écrits dans `sidecar_metadata.choices`.
+- **Exposition.** `GET /nodes/{id}` renvoie `choices` `{source: llm | fallback, items}`, et un événement SSE `choices`
+  suit `turn_committed`, après une attente bornée du Sidecar.
+- **Repli déterministe** (`backend/modules/choices.py`). Quatre gabarits par axe, construits sur le décor et le PNJ
+  présent. Ils servent quand le World Updater est coupé, en mode pur, ou quand le LLM ne couvre pas les 4 axes.
+- **Plein écran.** Le thème `jrpg-vn` (`layoutMode: vn`) devient le thème par défaut et affiche une application
+  Visual Novel en `100vw × 100vh` (`VnViewport`) :
+  - la scène est fixe en arrière-plan ;
+  - une boîte de dialogue est ancrée en bas (`max-width: 1120px`), avec nameplate dynamique, pagination `<` / `>` des
+    répliques du tour et les actions Lecture, Épingler, Modifier et Fork ici ;
+  - un dock regroupe Log, Arbre, Entités, Campagnes, X-Ray, Audio et Mode ;
+  - les outils s'ouvrent dans des modales et tiroirs vitrés, fermés par `Esc` ou un clic extérieur.
+- **Thème `classic`.** Il conserve le layout 3 colonnes historique.
+- **Mode « Flemme ».** `ChoiceOverlay` affiche 4 cartes, une par axe. Un clic sur une carte envoie le tour ; le
+  crayon copie le texte dans la saisie libre. Cette saisie reste toujours accessible, avec Sublimer, Initiative PNJ
+  et Envoyer. L'interrupteur « Mode Flemme (4 choix) » est persisté.
+
+**Réconciliation document de sprint ↔ code réel.**
+
+| Document de sprint | Implémentation |
+| --- | --- |
+| Préfixe `/api/…` des endpoints | Routes backend sans préfixe ; `/api` est le proxy Vite du frontend |
+| `speaker` des segments `dialogue` | Champ `char` du JSONL (MM-01) |
+| `get_voice_for_speaker` (`tts_engine.py`) | `VoiceMapper.for_segment` |
+| `extract_active_witnesses(...)` | `active_witnesses(lineage, names, locations, current_location)` |
+| `GET /api/audio/bgm/catalog` | `GET /sessions/{id}/bgm` (catalogue existant, M7) |
+| `ModulesConfig.sfx_engine: bool` | Module `module_f_sfx` (catalogue + matrice de routage, toggle à chaud, mode pur) : 8 modules optionnels |
+| `WorldStateUpdateOutput` | `WorldUpdate` (Contrat 3) |
+| `POST /api/entities/forge` | `POST /entities/forge` ; route LLM `module_a_forge` |
+| `GET /api/sessions/{id}/nodes/{node_id}` | `GET /nodes/{id}` (`choices`) |
+| `frontend/src/components/vn/VnViewport.tsx` | Créé ; `App.tsx` choisit `VnViewport` (`layoutMode: vn`) ou `Layout3Col` |
+| VN plein écran « par défaut » | Thème par défaut `jrpg-vn` ; les suites existantes (Vitest, Playwright) épinglent `classic` dans leur environnement |
+| « recouvrement lexical » SFX | Couverture de l'indication (part de ses tokens significatifs, hors `SFX_FILLERS`, retrouvés dans label / tags / id) : S_lex (M8) normalise par la longueur du document et pénaliserait les longues listes de tags |
+
+> **Précisions d'implémentation (livraison M9, 2026-11-16).**
+>
+> - **SFX.** Les indications réelles de gemma-4 sont longues et descriptives (« bruit de verre qui s'entrechoque »,
+>   « tonnerre sourd »). `SFX_FILLERS` (bruit, son, lointain, sourd, ambiance…) est retiré de l'indication avant la
+>   couverture lexicale, et les tags par défaut sont enrichis. Mesure sur bge-m3 réel : 25/26 indications résolues,
+>   aucun faux positif sur les 4 indications sans équivalent.
+> - **Témoins.** `normalize_name` retire l'article de tête (« L'aubergiste » = « aubergiste ») : défaut révélé par
+>   l'essai réel.
+> - **Forge.** Le nœud d'introduction est `node_id`, sinon la racine de la session. Monde de départ et accroche sont
+>   prévisualisés et tracés dans le nœud (`xray_metadata.entity_forge`). Le World State de la session n'est pas réécrit,
+>   seules les entités y entrent (DAG immuable).
+> - **SSE `choices`.** Il est émis en fin de flux seulement si les choix sont déjà connus : pas de Sidecar, ou Sidecar
+>   terminé pendant l'attente bornée de `bgm_cue`. Sinon, le client les lit au commit (`GET /nodes/{id}`). Le flux ne
+>   retient jamais le joueur.
+> - **Grammaires.** `entity_forge.gbnf` est compilée sur llama-server réel (`test_real_gbnf_grammars_compile_and_constrain`).
+>   Sa règle `char` est identique à celle des grammaires validées (garde-fou unitaire).
+
 ---
 
 ## 6. Architecture d'Interopérabilité, Routage Hybride & Contrats d'Interface
@@ -1114,13 +1233,14 @@ des balises scéniques.
 
 Gate M8 validée le 2026-11-16 (tag `v1.3.0-cognition`) ; amendements actés au § 5.6.
 
-### 8.10 Jalon M9 — Post-MVP & Extensions Immersives (Backlog Futur v1.4+)
+### 8.10 Jalon M9 — Extensions, Forge Interne & Visual Novel Plein Écran (v1.4.0-extensions)
 
 | ID Ticket | Titre | Critères d'Acceptation & Sous-tâches | Statut |
 |---|---|---|---|
-| EXT-01 | Moteur SFX Réactif (Effets Sonores) | Extension du parseur scénique (événement JSONL `{"type": "sfx", "cue": "gallop\|sword_clash\|footsteps_stone", "vol": 0.6}`) reliée à une banque locale via embeddings CPU. | [ ] À faire |
-| EXT-02 | Forgeur d'Entités Multi-Agents Interne | Génération autonome et poussée de PNJ par boucle dialectique interne et audit Critic sans recours aux exports SOTA externes. | [ ] À faire |
-
+| CLN-01 | Assainissement M8 & Finition Audio M7 | `resolve_speaker_name` (SSE, SQLite, fil, TTS), `PLAYER_ALIASES`, recoupement de lieu des témoins actifs, sélecteur de piste `[Auto]` / `[Manuel]` dans `BgmBar`. | [x] Terminé |
+| EXT-01 | Moteur SFX Réactif & Canal Polyphonique WebAudio | `SfxEngine` CPU (manifeste auto-généré, score ≥ 0,55, LRU, cooldown 3 s), SSE `sfx`, module `module_f_sfx` (mode pur), endpoints catalogue / fichiers, `sfxPlayer.ts` polyphonique et procédural, hors ducking. | [x] Terminé |
+| EXT-02 | Forgeur d'Entités Multi-Agents Interne | `EntityForger` (Architecte + Critic Pydantic + 1 réparation), `POST /entities/forge` (application atomique, 409), onglet « Forger avec l'IA » éditable. | [x] Terminé |
+| UI-01 | Visual Novel Plein Écran & Mode « Flemme » à 4 Axes | `suggested_choices` (Contrat 3, GBNF, repli déterministe) ; `VnViewport` 100vw × 100vh, boîte de dialogue, dock, modales et tiroirs vitrés ; `ChoiceOverlay` ; layout `classic` conservé. | [x] Terminé |
 ---
 
 ## 9. Fiches Détaillées des Tickets & Plan de Validation (Definition of Done — v1.6.1 — Clean Baseline)
@@ -1765,32 +1885,55 @@ pytest dédiée et la suite de non-régression complète à 100 % avant d'ouvrir
     validation réelle sur llama-server (gemma-4-26B-A4B, 2 slots) : isolation entre deux PNJ, éviction Bloc 4,
     cooldown, dérive VRAM nulle (`nvidia-smi`), captures X-Ray ; rapport `tech_specs/M8_v1.3.0-cognition/gate_review_m8.md`.
 
-### 9.10 Jalon M9 — Post-MVP & Extensions Immersives (Backlog Futur v1.4+)
+### 9.10 Jalon M9 — Extensions, Forge Interne & Visual Novel Plein Écran (v1.4.0-extensions)
+
+Architecture et réconciliation : § 5.7. Quatre sprints séquentiels ; chacun se clôt par sa suite dédiée et la
+non-régression complète à 100 % (Gates 1 à 4).
+
+#### CLN-01 — Résolution UUID Fil / TTS, Hygiène des Témoins & Sélecteur Manuel BGM
+
+- **Jalon & Version cible** : M9 (v1.4.0-extensions) | **Dépendances amont** : COG-01, MM-02, BGM-03.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `backend/memory/witnesses.py`, `backend/orchestrator/turn_pipeline.py`, `backend/multimodal/tts_engine.py`,
+    `backend/orchestrator/prompt_builder.py`, `frontend/src/utils/tagParser.ts`, `frontend/src/components/feed/MessageBubble.tsx`,
+    `frontend/src/components/feed/BgmBar.tsx`, `frontend/src/store/sessionStore.ts`.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - Un identifiant inconnu ou un nom libre (« Garde ») reste inchangé. Lieux inconnus : aucun recoupement.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - `tests/test_cln01_cleanup.py` ; Vitest `bgm.test.tsx`, `stage.test.tsx` ; non-régression complète (Gate 1).
 
 #### EXT-01 — Moteur SFX Réactif (Bruitages Environnementaux)
 
-- **Jalon & Version cible** : M9 (v1.4+) | **Dépendances amont** : MM-01, MM-02.
+- **Jalon & Version cible** : M9 (v1.4.0-extensions) | **Dépendances amont** : MM-01, BGM-01, MVP-01, CLN-01.
 - **Spécification Technique & Fichiers Cibles** :
-  - Fichiers : `backend/multimodal/sfx_engine.py`, `frontend/src/utils/audioMixer.ts`.
-  - Extension du parseur pour prendre en charge les événements JSONL streamables contraints par la grammaire GBNF :
-    `{"type": "sfx", "cue": "gallop|sword_clash|footsteps_stone", "vol": 0.6}`. Recherche sémantique d'effets sonores
-    dans une banque locale via embeddings CPU et mixage audio sur un canal WebAudio indépendant du TTS.
+  - Fichiers : `backend/multimodal/sfx_engine.py`, `backend/orchestrator/turn_pipeline.py`, `backend/api/audio.py`,
+    `backend/config.py`, `config/routing_matrix.json`, `frontend/src/utils/sfxPlayer.ts`.
 - **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
-  - Si aucun fichier sonore ne correspond au cue demandé, l'événement est ignoré silencieusement sans altérer la
-    synthèse vocale TTS.
+  - Aucun bruitage au-dessus du seuil : l'événement est ignoré silencieusement, sans altérer le TTS ni la BGM.
 - **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
-  - Succès du test : `test_sfx_tag_extraction_and_semantic_lookup`.
+  - `tests/test_ext01_sfx.py` ; Vitest `sfx.test.tsx` ; non-régression complète (Gate 2).
 
 #### EXT-02 — Forgeur d'Entités Multi-Agents Interne
 
-- **Jalon & Version cible** : M9 (v1.4+) | **Dépendances amont** : MOD-A1, MOD-D1.
+- **Jalon & Version cible** : M9 (v1.4.0-extensions) | **Dépendances amont** : MOD-A1, MOD-A2, MOD-D1.
 - **Spécification Technique & Fichiers Cibles** :
-  - Fichiers : `backend/modules/entity_forge.py`.
-  - Génération automatisée locale d'entités complexes en 3 passes : (1) Archétypes de base, (2) Contradictions
-    psychologiques & agendas, (3) Critique et affinement anti-cliché. Injection directe du payload validé dans la base
-    du Module A.
+  - Fichiers : `backend/modules/entity_forger.py`, `backend/models/contracts.py`, `grammars/entity_forge.gbnf`,
+    `backend/api/entities.py`, `backend/database.py`, `frontend/src/components/entities/PromptPackageModal.tsx`.
 - **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
-  - Si l'une des passes échoue par timeout sur un modèle local lent, chaque étape est sauvegardée comme un nœud
-    brouillon inspectable.
+  - Échec après réparation : 422 `FORGE_INVALID` avec les erreurs Pydantic, rien n'est écrit. Sidecar `pending` : 409.
 - **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
-  - Passage du test pytest : `test_internal_entity_forge_produces_valid_entity_package`.
+  - `tests/test_ext02_entity_forger.py` ; Vitest `handoff.test.tsx` ; non-régression complète (Gate 3).
+
+#### UI-01 — Visual Novel Plein Écran & Mode « Flemme / Low-Input » à 4 Axes
+
+- **Jalon & Version cible** : M9 (v1.4.0-extensions) | **Dépendances amont** : MOD-E1, MM-03, THEME-01, CLN-01.
+- **Spécification Technique & Fichiers Cibles** :
+  - Fichiers : `backend/models/contracts.py`, `grammars/json_merge_patch.gbnf`, `backend/orchestrator/prompt_builder.py`,
+    `backend/modules/sidecar.py`, `backend/modules/choices.py`, `backend/api/nodes.py`, `frontend/src/components/vn/*`,
+    `frontend/src/App.tsx`, `frontend/src/themes/registry.ts`, `frontend/src/components/feed/InputBar.tsx`.
+- **Attendus Fonctionnels & Gestion des Cas Limites (Edge Cases)** :
+  - World Updater coupé, mode pur ou choix LLM incomplets : repli déterministe ; le mode Flemme reste utilisable.
+- **Definition of Done (DoD) & Tests Unitaires / Intégration Requis** :
+  - `tests/test_ui01_choices.py`, Vitest `vn_ui.test.tsx`, Playwright `e2e/vn_fullscreen.spec.ts`, essai réel sur
+    llama-server ; captures dans `tech_specs/v1.4.0-extensions_ui_audit/` ; rapport
+    `tech_specs/M9_v1.4.0-extensions/gate_review_m9.md` (Gate 4).

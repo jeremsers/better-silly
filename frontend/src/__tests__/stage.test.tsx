@@ -8,6 +8,7 @@ import type { AudioSegment, Entity, TurnEvent } from "../api/types";
 import { VisualNovelStage } from "../components/stage/VisualNovelStage";
 import { resetSessionStore, sessionStore } from "../store/sessionStore";
 import { activeSpeaker, applyStageCue, castFromLineage, resolveSprite, type StageCharacter } from "../utils/stage";
+import { resolveSpeakerName } from "../utils/tagParser";
 import { makeNode, makeState, mockBackend, NODES, STATES } from "./fixtures";
 
 const MANIFEST = {
@@ -99,6 +100,25 @@ describe("Scène Visual Novel", () => {
     const crowded = applyStageCue(next, { char: "Valer", action: "enter", pos: "left" });
     expect(new Set(crowded.map((c) => c.pos)).size).toBe(3);
     expect(resolveSprite(null, "tendu", null)).toMatchObject({ base: null, expression: null, fallback: true });
+  });
+
+  it("test_feed_resolves_entity_id_speakers_in_old_nodes", async () => {
+    // CLN-01 : un nœud persisté avant la résolution backend affiche le nom de l'entité, pas son identifiant.
+    const id = "12df1477-dadb-4984-84f3-f01b3dad36d4";
+    expect(resolveSpeakerName(id, { [id]: { name: "Julien" } })).toBe("Julien");
+    expect(resolveSpeakerName("12DF1477-dadb", { [id]: { name: "Julien" } })).toBe("Julien");
+    expect(resolveSpeakerName("12df14", { [id]: { name: "Julien" } })).toBe("12df14");
+    expect(resolveSpeakerName("Garde", { [id]: { name: "Julien" } })).toBe("Garde");
+    NODES.u1 = makeNode("u1", "root", { assistant_output: `${id} : « Vous revoilà. »\nLa pluie tombe.` });
+    STATES.u1 = makeState("u1", { entities: { [id]: { name: "Julien" } }, entities_overrides: {} });
+    mockBackend();
+    render(<App />);
+    await act(() => sessionStore.getState().selectNode("u1"));
+    const feed = screen.getByTestId("feed-panel");
+    expect(feed.textContent).toContain("Julien : « Vous revoilà. »");
+    expect(feed.textContent).not.toContain(id);
+    delete NODES.u1;
+    delete STATES.u1;
   });
 
   it("test_stage_cue_naming_an_entity_by_id_resolves_to_its_name", () => {

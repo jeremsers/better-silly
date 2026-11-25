@@ -73,6 +73,18 @@ async def test_real_gbnf_grammars_compile_and_constrain(connector: LlamaCppConne
     update = WorldUpdate.model_validate(extract_json_object(patch.text))  # aucun tableau : garanti par la grammaire
     assert 0.0 <= update.importance <= 1.0
 
+    # M9 (EXT-02) : grammaire de l'Architecte du forgeur — compilée par llama.cpp, états sans tableau.
+    from backend.models.contracts import ForgeRequest
+    from backend.models.dag import find_list_paths
+    from backend.modules.entity_forger import FORGE_MAX_TOKENS, architect_prompt
+
+    forge = await connector.complete(_profile("entity_forge.gbnf", 0, 0.7), ModuleRequest(
+        prompt=architect_prompt(ForgeRequest(pitch="Un port pluvieux et une contrebandière.", num_npcs=1), [], {}),
+        max_tokens=FORGE_MAX_TOKENS))
+    assert forge.finish_reason == "stop", forge.text[-200:]
+    pack = extract_json_object(forge.text)
+    assert pack["entities"] and all(not find_list_paths(e["initial_state"], "s") for e in pack["entities"])
+
     # Une grammaire invalide est refusée par llama.cpp lui-même.
     from backend.connectors.base import ConnectorError, post_json
 

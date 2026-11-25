@@ -1,0 +1,41 @@
+# Forgeur d'entités interne (EXT-02, M9) — sortie de l'Architecte, validée ensuite par le Critic de forge (Pydantic).
+# {"world_state": {…}, "entities": [{"name", "appearance", "traits": [str], "initial_state": {…},
+#  "hidden_agendas": [{"id", "objective", "threshold"}]}], "opening_scene": str}
+#
+# Invariant RFC 7396 : `state-value` n'admet AUCUN tableau — world_state et initial_state sont des dictionnaires
+# clé-valeur. Seuls `entities`, `traits` et `hidden_agendas` (définitions, non mutables) sont des listes.
+# (Parseur GBNF de llama.cpp : une règle sur plusieurs lignes doit être entre parenthèses.)
+
+root          ::= ( "{" ws "\"world_state\"" ws ":" ws state-object ws
+                  "," ws "\"entities\"" ws ":" ws npcs ws
+                  "," ws "\"opening_scene\"" ws ":" ws scene ws "}" )
+
+npcs          ::= "[" ws npc ( ws "," ws npc ){0,4} ws "]"
+npc           ::= ( "{" ws "\"name\"" ws ":" ws name ws
+                  "," ws "\"appearance\"" ws ":" ws text ws
+                  "," ws "\"traits\"" ws ":" ws traits ws
+                  "," ws "\"initial_state\"" ws ":" ws state-object ws
+                  "," ws "\"hidden_agendas\"" ws ":" ws agendas ws "}" )
+traits        ::= "[" ws trait ( ws "," ws trait ){0,4} ws "]"
+agendas       ::= "[" ws agenda ( ws "," ws agenda ){0,2} ws "]"
+agenda        ::= ( "{" ws "\"id\"" ws ":" ws agenda-id ws
+                  "," ws "\"objective\"" ws ":" ws text ws
+                  "," ws "\"threshold\"" ws ":" ws unit ws "}" )
+
+state-object  ::= "{" ws ( state-member ( ws "," ws state-member ){0,11} )? ws "}"
+state-member  ::= key ws ":" ws state-value
+state-value   ::= state-object | value-string | number | boolean
+
+boolean       ::= "true" | "false"
+unit          ::= "0" ( "." [0-9] [0-9]? )? | "1" ( ".0" "0"? )?
+number        ::= "-"? ( "0" | [1-9] [0-9]{0,6} ) ( "." [0-9] [0-9]? [0-9]? )?
+agenda-id     ::= "\"" [a-z0-9_]{1,40} "\""
+key           ::= "\"" [a-z0-9_]{1,40} "\""
+name          ::= "\"" char{1,48} "\""
+trait         ::= "\"" char{1,40} "\""
+value-string  ::= "\"" char{0,120} "\""
+text          ::= "\"" char{1,240} "\""
+scene         ::= "\"" char{1,600} "\""
+char          ::= [^"\\\x7F\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" hex hex hex hex )
+hex           ::= [0-9a-fA-F]
+ws            ::= [ \t\n]?

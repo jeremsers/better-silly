@@ -17,7 +17,8 @@ from backend.orchestrator.turn_pipeline import TurnRequest
 from .conftest import REPO_ROOT, drain_sidecar, sidecar_reply
 
 ALLOWED_EVENTS = {"turn_started", "stage_cue", "text_chunk", "sfx_cue", "critic_verdict",
-                  "correction_applied", "tts_release", "tts_withheld", "turn_committed", "error"}
+                  "correction_applied", "tts_release", "tts_withheld", "turn_committed", "error",
+                  "sfx"}  # M9 : bruitage résolu (EXT-01)
 
 GODMODING = [
     '{"type": "narration", "text": "Tu cèdes et tu lui tends ta bourse."}\n',

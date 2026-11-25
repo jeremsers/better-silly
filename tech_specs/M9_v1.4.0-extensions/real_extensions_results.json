@@ -1,0 +1,595 @@
+{
+  "vram": [
+    {
+      "label": "llama prêt",
+      "nvidia_smi_used_mib": 14721,
+      "llama_dedicated_mib": 13951.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après forge",
+      "nvidia_smi_used_mib": 14729,
+      "llama_dedicated_mib": 13975.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après tour 1",
+      "nvidia_smi_used_mib": 14736,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après tour 2",
+      "nvidia_smi_used_mib": 14785,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après tour 3",
+      "nvidia_smi_used_mib": 14785,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après sondage SFX (bge-m3 CPU)",
+      "nvidia_smi_used_mib": 14785,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    }
+  ],
+  "turns": [
+    {
+      "input": "J'ouvre la lourde porte de la taverne et je secoue mon manteau trempé.",
+      "wall_s": 11.63,
+      "events": [
+        "choices",
+        "critic_verdict",
+        "sfx",
+        "sfx_cue",
+        "stage_cue",
+        "text_chunk",
+        "tts_release",
+        "turn_committed",
+        "turn_started"
+      ],
+      "sfx_cues": [
+        "grincement_porte_et_orage",
+        "bruit_pas_cadencés",
+        "tonnerre_lointain"
+      ],
+      "sfx": [
+        {
+          "sfx_id": "door_creak",
+          "score": 0.6589,
+          "cosine": 0.6556,
+          "lexical": 0.6667,
+          "cue": "grincement_porte_et_orage"
+        },
+        {
+          "sfx_id": "rain_thunder",
+          "score": 0.6255,
+          "cosine": 0.465,
+          "lexical": 1.0,
+          "cue": "tonnerre_lointain"
+        }
+      ],
+      "choices_streamed": true,
+      "choices": {
+        "source": "llm",
+        "items": [
+          {
+            "axis": "raison",
+            "label": "Observer la salle",
+            "text": "Je m'installe discrètement et j'observe les interactions entre les clients pour déceler une anomalie.",
+            "source": "llm"
+          },
+          {
+            "axis": "empathie",
+            "label": "Apaiser Barnabé",
+            "text": "« Pardonnez-moi, Barnabé. Je vais la refermer tout de suite, je ne voulais pas gâcher votre bois sec. »",
+            "source": "llm"
+          },
+          {
+            "axis": "audace",
+            "label": "Interpeller Thorne",
+            "text": "Je m'approche du comptoir et lance : « Un verre pour l'inspecteur, et un pour moi. La pluie est rude ce soir. »",
+            "source": "llm"
+          },
+          {
+            "axis": "detour",
+            "label": "Se fondre dans la masse",
+            "text": "Je cherche une table isolée dans l'ombre, loin des regards de l'inspecteur et de la femme au regard gris.",
+            "source": "llm"
+          }
+        ]
+      },
+      "speakers": [
+        "Barnabé l'Écorché",
+        "Elara 'La Vipère' Vance",
+        "Inspecteur Silas Thorne"
+      ],
+      "uuid_in_stream": false,
+      "uuid_in_output": false,
+      "witnesses": [
+        "barnabe l'ecorche",
+        "elara 'la vipere' vance",
+        "inspecteur silas thorne"
+      ],
+      "narration": "La lourde porte de la taverne grince sur ses gonds rouillés, laissant entrer une bouffée d'air froid et l'odeur âcre de la pluie battante. À l'intérieur, la lueur vacillante des chandelles révèle une atmosphère lourde de secrets et de fumée de tabac.\nBarnabé l'Écorché : « Ferme cette porte, l'ami ! Tu laisses entrer toute la flotte du port, et ça coûte cher en bois sec. »\nDans un coin d'ombre, une femme au regard gris d'orage lève brièvement les yeux de sa table, ses mains tachées d'encre serran"
+    },
+    {
+      "input": "Je m'assieds au comptoir et je demande discrètement des nouvelles de la cargaison disparue.",
+      "wall_s": 12.52,
+      "events": [
+        "choices",
+        "critic_verdict",
+        "sfx",
+        "sfx_cue",
+        "stage_cue",
+        "text_chunk",
+        "tts_release",
+        "turn_committed",
+        "turn_started"
+      ],
+      "sfx_cues": [
+        "bruit de verre qui s'entrechoque",
+        "tonnerre lointain"
+      ],
+      "sfx": [
+        {
+          "sfx_id": "glass_clink",
+          "score": 0.7524,
+          "cosine": 0.6463,
+          "lexical": 1.0,
+          "cue": "bruit de verre qui s'entrechoque"
+        },
+        {
+          "sfx_id": "rain_thunder",
+          "score": 0.6255,
+          "cosine": 0.465,
+          "lexical": 1.0,
+          "cue": "tonnerre lointain"
+        }
+      ],
+      "choices_streamed": true,
+      "choices": {
+        "source": "llm",
+        "items": [
+          {
+            "axis": "raison",
+            "label": "Négocier discrètement",
+            "text": "« Je ne cherche que la vérité, Barnabé. Un peu de mon argent pour un peu d'information. »",
+            "source": "llm"
+          },
+          {
+            "axis": "empathie",
+            "label": "Apaiser Barnabé",
+            "text": "« Je ne veux pas d'ennuis, je veux juste savoir ce qui se passe dans ce port. »",
+            "source": "llm"
+          },
+          {
+            "axis": "audace",
+            "label": "Confronter l'inspecteur",
+            "text": "Je me tourne vers Thorne : « Et vous, Inspecteur, qu'en dites-vous de cette cargaison ? »",
+            "source": "llm"
+          },
+          {
+            "axis": "detour",
+            "label": "Changer de sujet",
+            "text": "« Oubliez ça. Apportez-moi simplement ce vin, le meilleur, comme demandé. »",
+            "source": "llm"
+          }
+        ]
+      },
+      "speakers": [
+        "Barnabé l'Écorché",
+        "Elara 'La Vipère' Vance",
+        "Inspecteur Silas Thorne"
+      ],
+      "uuid_in_stream": false,
+      "uuid_in_output": false,
+      "witnesses": [
+        "barnabe l'ecorche",
+        "elara 'la vipere' vance",
+        "inspecteur silas thorne"
+      ],
+      "narration": "Le bois du comptoir est collant sous vos doigts, imprégné de vieux alcools et de sueur. Barnabé s'approche, essuyant un verre avec un chiffon douteux, tandis que le silence se fait soudain plus dense autour de votre demande.\nBarnabé l'Écorché : « La cargaison ? Tu cherches des ennuis ou juste des histoires de taverne ? Parle moins fort si tu tiens à ta langue. »\nÀ quelques pas de vous, Elara se redresse imperceptiblement, son regard gris d'orage ancré sur le dos de l'inspecteur qui vient de s'in"
+    },
+    {
+      "input": "Je fais tinter quelques pièces sur le bois du comptoir pour délier les langues.",
+      "wall_s": 21.15,
+      "events": [
+        "choices",
+        "correction_applied",
+        "critic_verdict",
+        "sfx",
+        "sfx_cue",
+        "stage_cue",
+        "text_chunk",
+        "tts_release",
+        "turn_committed",
+        "turn_started"
+      ],
+      "sfx_cues": [
+        "tintement de pièces",
+        "tonnerre lointain",
+        "cliquetis de pièces de monnaie sur du bois",
+        "tonnerre lointain"
+      ],
+      "sfx": [
+        {
+          "sfx_id": "coin_pouch",
+          "score": 0.5556,
+          "cosine": 0.5794,
+          "lexical": 0.5,
+          "cue": "tintement de pièces"
+        },
+        {
+          "sfx_id": "rain_thunder",
+          "score": 0.6255,
+          "cosine": 0.465,
+          "lexical": 1.0,
+          "cue": "tonnerre lointain"
+        },
+        {
+          "sfx_id": "coin_pouch",
+          "score": 0.6964,
+          "cosine": 0.6734,
+          "lexical": 0.75,
+          "cue": "cliquetis de pièces de monnaie sur du bois"
+        },
+        {
+          "sfx_id": "rain_thunder",
+          "score": 0.6255,
+          "cosine": 0.465,
+          "lexical": 1.0,
+          "cue": "tonnerre lointain"
+        }
+      ],
+      "choices_streamed": true,
+      "choices": {
+        "source": "llm",
+        "items": [
+          {
+            "axis": "raison",
+            "label": "Négocier discrètement",
+            "text": "Je glisse une pièce supplémentaire sous le comptoir en murmurant : « Juste une information, Barnabé. »",
+            "source": "llm"
+          },
+          {
+            "axis": "empathie",
+            "label": "Apaiser Barnabé",
+            "text": "« Je ne cherche que la vérité, pas d'ennuis avec la douane. »",
+            "source": "llm"
+          },
+          {
+            "axis": "audace",
+            "label": "Confronter Thorne",
+            "text": "Je me tourne vers l'inspecteur : « Vous semblez aussi tendu que l'ambiance, Monsieur l'Inspecteur. »",
+            "source": "llm"
+          },
+          {
+            "axis": "detour",
+            "label": "Changer de sujet",
+            "text": "Je range mes pièces et commande simplement un verre pour détourner l'attention.",
+            "source": "llm"
+          }
+        ]
+      },
+      "speakers": [
+        "Barnabé l'Écorché",
+        "Elara 'La Vipère' Vance",
+        "Inspecteur Silas Thorne"
+      ],
+      "uuid_in_stream": false,
+      "uuid_in_output": false,
+      "witnesses": [
+        "barnabe l'ecorche",
+        "elara 'la vipere' vance",
+        "inspecteur silas thorne"
+      ],
+      "narration": "Le tintement métallique des pièces résonne étrangement dans le silence tendu de la taverne. Barnabé s'immobilise, ses yeux fuyants fixés sur l'or, avant de lancer un regard rapide et fébrile par-dessus son épaule vers l'Inspecteur Thorne.\nBarnabé l'Écorché : « L'or ne fait pas taire les fantômes, l'ami... et il ne fait pas oublier la présence de la loi. Garde tes pièces pour plus tard. »\nÀ la table d'ombre, Elara serre sa fiole contre elle, ses phalanges blanchies par la pression, tandis que Tho"
+    }
+  ],
+  "health": {
+    "version": "1.4.0-extensions",
+    "rag_memory": "enabled",
+    "tts": "enabled",
+    "llama_process": {
+      "pid": 25300,
+      "owned": true,
+      "relaunchable": true
+    }
+  },
+  "forge": {
+    "status_code": 200,
+    "wall_s": 6.9,
+    "attempts": [
+      {
+        "pass": "architect",
+        "status": "accepted",
+        "errors": [],
+        "latency_ms": 6905,
+        "tokens_used": 736
+      }
+    ],
+    "entities": [
+      {
+        "name": "Elara 'La Vipère' Vance",
+        "traits": [
+          "calculatrice",
+          "vulnérable",
+          "déterminée"
+        ],
+        "initial_state": {
+          "inventory": {
+            "fiole_de_cyanure": {
+              "qty": 1
+            },
+            "pirogue_de_fuite": {
+              "qty": 1
+            }
+          },
+          "stress_level": 0.7
+        },
+        "agendas": [
+          "administrer le poison dans le vin de l'aubergiste"
+        ]
+      },
+      {
+        "name": "Barnabé l'Écorché",
+        "traits": [
+          "cupide",
+          "paranoïaque",
+          "charismatique"
+        ],
+        "initial_state": {
+          "inventory": {
+            "carnet_de_chantage": {
+              "qty": 1
+            },
+            "caisse_de_monnaie": {
+              "qty": 450
+            }
+          },
+          "reputation": "temérée"
+        },
+        "agendas": [
+          "vendre les secrets de la cargaison disparue pour quitter la ville"
+        ]
+      },
+      {
+        "name": "Inspecteur Silas Thorne",
+        "traits": [
+          "intègre",
+          "obsessionnel",
+          "impassible"
+        ],
+        "initial_state": {
+          "inventory": {
+            "registre_des_importations": {
+              "qty": 1
+            },
+            "pistolet_de_service": {
+              "qty": 1
+            }
+          },
+          "determination": 0.9
+        },
+        "agendas": [
+          "découvrir l'emplacement de la cargaison perdue avant l'aube"
+        ]
+      }
+    ],
+    "world_state": {
+      "location": "Port-Brume, XVIIIe siècle",
+      "atmosphere": "pluie_perpétuelle_et_opacité",
+      "weather": "orageux",
+      "current_tension": "élevée"
+    },
+    "opening_scene": "La pluie s'abat lourdement sur les pavés luisants de Port-Brume, noyant les cris des mouettes. Dans l'auberge du 'Fou de Mer', Elara ajuste nerveusement sa bourse tandis que Barnabé sert une pinte trouble. À la porte, la silhouette austère de l'inspecteur Thorne déchire l'obscurité, son regard balayant déjà la salle à la recherche de la moindre anomalie.",
+    "arrays_in_initial_state": 0,
+    "applied_node": "361e44e8-ea9b-4292-ab07-5326fec95ef0"
+  },
+  "sfx_bge": {
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "rows": [
+      {
+        "cue": "porte en bois qui grince",
+        "expected": "door_creak",
+        "got": "door_creak",
+        "score": 0.8295,
+        "cosine": 0.7565,
+        "lexical": 1.0,
+        "cold_ms": 430.09,
+        "warm_ms": 0.2179,
+        "ok": true
+      },
+      {
+        "cue": "door_creak",
+        "expected": "door_creak",
+        "got": "door_creak",
+        "score": 0.7032,
+        "cosine": 0.5759,
+        "lexical": 1.0,
+        "cold_ms": 36.19,
+        "warm_ms": 0.232,
+        "ok": true
+      },
+      {
+        "cue": "bruit de pas sur les pavés",
+        "expected": "footsteps_stone",
+        "got": "footsteps_stone",
+        "score": 0.738,
+        "cosine": 0.6257,
+        "lexical": 1.0,
+        "cold_ms": 36.97,
+        "warm_ms": 0.2554,
+        "ok": true
+      },
+      {
+        "cue": "tonnerre qui gronde au loin",
+        "expected": "rain_thunder",
+        "got": "rain_thunder",
+        "score": 0.7481,
+        "cosine": 0.6402,
+        "lexical": 1.0,
+        "cold_ms": 37.25,
+        "warm_ms": 0.192,
+        "ok": true
+      },
+      {
+        "cue": "verres qui trinquent",
+        "expected": "glass_clink",
+        "got": "glass_clink",
+        "score": 0.6483,
+        "cosine": 0.7118,
+        "lexical": 0.5,
+        "cold_ms": 39.4,
+        "warm_ms": 0.2918,
+        "ok": true
+      },
+      {
+        "cue": "une épée tirée de son fourreau",
+        "expected": "sword_unsheath",
+        "got": "sword_unsheath",
+        "score": 0.6119,
+        "cosine": 0.5884,
+        "lexical": 0.6667,
+        "cold_ms": 41.79,
+        "warm_ms": 0.2628,
+        "ok": true
+      },
+      {
+        "cue": "froissement d'une lettre",
+        "expected": "paper_rustle",
+        "got": "paper_rustle",
+        "score": 0.7698,
+        "cosine": 0.6711,
+        "lexical": 1.0,
+        "cold_ms": 36.37,
+        "warm_ms": 0.1936,
+        "ok": true
+      },
+      {
+        "cue": "pièces d'or dans une bourse",
+        "expected": "coin_pouch",
+        "got": "coin_pouch",
+        "score": 0.7792,
+        "cosine": 0.6845,
+        "lexical": 1.0,
+        "cold_ms": 38.42,
+        "warm_ms": 0.2724,
+        "ok": true
+      },
+      {
+        "cue": "feu de cheminée qui crépite",
+        "expected": "fire_crackle",
+        "got": "fire_crackle",
+        "score": 0.8436,
+        "cosine": 0.7766,
+        "lexical": 1.0,
+        "cold_ms": 37.51,
+        "warm_ms": 0.2319,
+        "ok": true
+      },
+      {
+        "cue": "une mélodie triste au violon",
+        "expected": null,
+        "got": null,
+        "score": null,
+        "cosine": null,
+        "lexical": null,
+        "cold_ms": 39.81,
+        "warm_ms": 0.2903,
+        "ok": true
+      }
+    ],
+    "accuracy": 1.0
+  },
+  "playwright_real": {
+    "returncode": 0,
+    "tail": "\nRunning 1 test using 1 worker\n\n\u001b[1A\u001b[2K[1/1] [chromium] › e2e\\real\\vn.real.spec.ts:18:1 › Session réelle : Visual Novel plein écran, 4 choix du World Updater, X-Ray et Forge\n\u001b[1A\u001b[2K  1 passed (5.6s)\n"
+  },
+  "vram_summary": {
+    "samples": 160,
+    "marks": 6,
+    "device_total_gib": 15.992,
+    "telemetry_errors": [],
+    "device_peak_gib": 14.791,
+    "device_peak_at": "t=75.65s",
+    "llama_dedicated_peak_gib": 13.652,
+    "llama_shared_peak_gib": 0.111,
+    "llama_dedicated_peak_at": "t=20.32s",
+    "comfyui_dedicated_peak_gib": 0.0,
+    "comfyui_shared_peak_gib": 0.0,
+    "comfyui_dedicated_peak_at": null,
+    "engine_peak_gib": 13.652
+  },
+  "vram_marks": [
+    [
+      "llama prêt",
+      14.683,
+      {
+        "llama": 13.625
+      }
+    ],
+    [
+      "après forge",
+      14.691,
+      {
+        "llama": 13.648
+      }
+    ],
+    [
+      "après tour 1",
+      14.698,
+      {
+        "llama": 13.652
+      }
+    ],
+    [
+      "après tour 2",
+      14.745,
+      {
+        "llama": 13.652
+      }
+    ],
+    [
+      "après tour 3",
+      14.745,
+      {
+        "llama": 13.652
+      }
+    ],
+    [
+      "après sondage SFX (bge-m3 CPU)",
+      14.745,
+      {
+        "llama": 13.652
+      }
+    ]
+  ],
+  "vram_drift": {
+    "llama_dedicated_mib": [
+      13951.5,
+      13975.5,
+      13979.5,
+      13979.5,
+      13979.5,
+      13979.5
+    ],
+    "llama_drift_mib": 28.0,
+    "backend_dedicated_max_mib": 0.0,
+    "nvidia_smi_used_mib": [
+      14721,
+      14729,
+      14736,
+      14785,
+      14785,
+      14785
+    ]
+  }
+}

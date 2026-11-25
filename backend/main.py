@@ -28,9 +28,11 @@ from backend.memory.memory_store import MemoryStore, OnnxEmbedder
 from backend.modules.sidecar import SidecarRunner
 from backend.models.dag import EntityUpdate
 from backend.multimodal.bgm_engine import BgmEngine
+from backend.multimodal.sfx_engine import SfxEngine
 from backend.multimodal.comfy_bridge import AssetForge, AssetStore, ComfyBridge, ProcessLifecycleManager
 from backend.multimodal.tts_engine import KokoroSynthesizer, TtsEngine
 from backend.modules.sublimator import Sublimator
+from backend.modules.entity_forger import EntityForger
 from backend.orchestrator.prompt_builder import PromptBudgetError, PromptBuilder
 from backend.orchestrator.tokens import LlamaServerTokenCounter
 from backend.orchestrator.turn_pipeline import TurnLocks, TurnPipeline
@@ -103,6 +105,11 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
         app.state.bgm = BgmEngine(lambda: manager.settings.assets_dir,
                                   app.state.memory.embedder if app.state.memory is not None else None,
                                   lambda: manager.settings)
+        # EXT-01 : bruitages résolus sur la même instance bge-m3 CPU (0 Mo VRAM) ; sans bge-m3, lexical seul.
+        app.state.sfx = SfxEngine(lambda: manager.settings.sfx_dir,
+                                  app.state.memory.embedder if app.state.memory is not None else None,
+                                  min_score=lambda: manager.settings.sfx_min_score,
+                                  cooldown_s=lambda: manager.settings.sfx_cooldown_s)
         http_client = httpx.AsyncClient(transport=transport)
         settings = lambda: manager.settings  # noqa: E731 — résolu à chaque appel (hot-reload)
         llama = LlamaCppConnector(http_client, settings)
@@ -111,10 +118,12 @@ def create_app(config_manager: ConfigManager | None = None, env_file: Path | str
         app.state.prompt_builder = PromptBuilder(app.state.db, app.state.token_counter, settings, app.state.memory)
         locks = TurnLocks()
         app.state.sublimator = Sublimator(app.state.router, app.state.prompt_builder, manager)
+        app.state.entity_forger = EntityForger(app.state.router)  # EXT-02 : forge interne (slot 0)
         app.state.sidecar = SidecarRunner(app.state.db, app.state.router, app.state.prompt_builder, manager, locks,
                                           app.state.memory, app.state.bgm)
         app.state.turn_pipeline = TurnPipeline(
-            app.state.db, app.state.router, app.state.prompt_builder, manager, locks, app.state.sidecar
+            app.state.db, app.state.router, app.state.prompt_builder, manager, locks, app.state.sidecar,
+            sfx=app.state.sfx,
         )
         # MM-04 : cycle de vie de llama-server et Asset Factory (ComfyUI)
         router = app.state.router

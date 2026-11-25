@@ -3,6 +3,7 @@ import type { DagNode } from "../../api/types";
 import { moduleEnabled, useSession } from "../../store/sessionStore";
 import { layoutModeOf } from "../../themes/registry";
 import { playerText } from "../../utils/nodes";
+import { resolveSpeakerName } from "../../utils/tagParser";
 
 export function PlayerBubble({ text }: { text: string }) {
   return (
@@ -40,10 +41,16 @@ export function VnDialogue({ char, text }: { char: string; text: string }) {
  */
 export function Narration({ text, endMarker = false }: { text: string; endMarker?: boolean }) {
   const vn = useSession((s) => layoutModeOf(s.theme) === "vn");
-  if (!vn) return <div className="font-serif text-[15px] leading-relaxed whitespace-pre-wrap">{text}</div>;
+  const entities = useSession((s) => s.detail?.state?.world_state.entities);
+  const lines = parseNarration(text).map((line) => ({ ...line, char: line.char && resolveSpeakerName(line.char, entities) }));
+  if (!vn) {
+    // CLN-01 : un ancien nœud peut porter l'identifiant d'une entité à la place de son nom.
+    const resolved = lines.map((l) => (l.char ? `${l.char} : « ${l.text} »` : l.text)).join("\n");
+    return <div className="font-serif text-[15px] leading-relaxed whitespace-pre-wrap">{resolved}</div>;
+  }
   return (
     <div data-testid="vn-narration">
-      {parseNarration(text).map((line, i) =>
+      {lines.map((line, i) =>
         line.char ? (
           <VnDialogue key={i} char={line.char} text={line.text} />
         ) : (
@@ -59,20 +66,22 @@ export function Narration({ text, endMarker = false }: { text: string; endMarker
   );
 }
 
-type Mode = "view" | "edit" | "fork";
+export type BubbleMode = "view" | "edit" | "fork";
+type Mode = BubbleMode;
 
 const action = "rounded border border-line px-2 py-0.5 text-xs disabled:opacity-40";
 
 interface MessageBubbleProps {
   node: DagNode;
   active: boolean;
+  initialMode?: BubbleMode; // UI-01 (M9) : « Modifier » / « Fork ici » depuis la boîte de dialogue VN (Log)
 }
 
 /**
  * Message du fil (un nœud de la lignée). L'édition inline ne modifie jamais le nœud :
  * elle crée un nœud frère (POST /nodes/{id}/edit-sibling) ; « Fork ici » crée une ancre de branche.
  */
-export function MessageBubble({ node, active }: MessageBubbleProps) {
+export function MessageBubble({ node, active, initialMode = "view" }: MessageBubbleProps) {
   const selectNode = useSession((s) => s.selectNode);
   const editSibling = useSession((s) => s.editSibling);
   const forkNode = useSession((s) => s.forkNode);
@@ -84,7 +93,7 @@ export function MessageBubble({ node, active }: MessageBubbleProps) {
   const [pinned, setPinned] = useState(false);
   const busy = useSession((s) => s.live !== null && !s.live.error);
 
-  const [mode, setMode] = useState<Mode>("view");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [input, setInput] = useState(node.user_raw_input ?? "");
   const [output, setOutput] = useState(node.assistant_output);
   const [label, setLabel] = useState("");

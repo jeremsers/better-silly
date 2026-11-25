@@ -1,0 +1,494 @@
+{
+  "vram": [
+    {
+      "label": "llama prêt",
+      "nvidia_smi_used_mib": 14989,
+      "llama_dedicated_mib": 13951.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après forge",
+      "nvidia_smi_used_mib": 14989,
+      "llama_dedicated_mib": 13951.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après tour 1",
+      "nvidia_smi_used_mib": 15012,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après tour 2",
+      "nvidia_smi_used_mib": 14831,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après tour 3",
+      "nvidia_smi_used_mib": 14750,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    },
+    {
+      "label": "après sondage SFX (bge-m3 CPU)",
+      "nvidia_smi_used_mib": 14732,
+      "llama_dedicated_mib": 13979.5,
+      "backend_dedicated_mib": 0.0
+    }
+  ],
+  "turns": [
+    {
+      "input": "J'ouvre la lourde porte de la taverne et je secoue mon manteau trempé.",
+      "wall_s": 9.37,
+      "events": [
+        "choices",
+        "critic_verdict",
+        "sfx",
+        "sfx_cue",
+        "stage_cue",
+        "text_chunk",
+        "tts_release",
+        "turn_committed",
+        "turn_started"
+      ],
+      "sfx_cues": [
+        "heavy_door_creak",
+        "rain_ambient",
+        "muttering_crowd"
+      ],
+      "sfx": [
+        {
+          "sfx_id": "door_creak",
+          "score": 0.6293,
+          "cosine": 0.6133,
+          "lexical": 0.6667,
+          "cue": "heavy_door_creak"
+        },
+        {
+          "sfx_id": "rain_thunder",
+          "score": 0.5546,
+          "cosine": 0.5779,
+          "lexical": 0.5,
+          "cue": "rain_ambient"
+        }
+      ],
+      "choices_streamed": true,
+      "choices": {
+        "source": "llm",
+        "items": [
+          {
+            "axis": "raison",
+            "label": "S'informer",
+            "text": "Combien coûte une chambre et un repas pour ce soir ?",
+            "source": "llm"
+          },
+          {
+            "axis": "empathie",
+            "label": "Remercier",
+            "text": "Merci pour l'accueil, une soupe chaude est exactement ce qu'il me faut.",
+            "source": "llm"
+          },
+          {
+            "axis": "audace",
+            "label": "Ignorer",
+            "text": "Je m'installe au comptoir sans répondre aux commentaires.",
+            "source": "llm"
+          },
+          {
+            "axis": "detour",
+            "label": "Se fondre dans la masse",
+            "text": "Je cherche une table isolée dans un coin sombre.",
+            "source": "llm"
+          }
+        ]
+      },
+      "speakers": [
+        "Client assis",
+        "L'aubergiste"
+      ],
+      "uuid_in_stream": false,
+      "uuid_in_output": false,
+      "witnesses": [
+        "aubergiste",
+        "client assis",
+        "l'aubergiste"
+      ],
+      "narration": "Les gonds de la porte grincent lourdement, laissant entrer une bouffée d'air froid et une pluie battante qui s'engouffre dans la salle chauffée par la cheminée.\nL'aubergiste : « Vous arrivez un peu tard pour le dîner, étranger. Mais la soupe est encore chaude. »\nL'odeur de ragoût et de bois brûlé remplit l'espace, tandis que quelques clients tournent la tête vers l'entrée.\nClient assis : « Encore un voyageur qui cherche des ennuis... »\nL'aubergiste : « Une place au comptoir ou une chambre pour l"
+    },
+    {
+      "input": "Je m'assieds au comptoir et je demande discrètement des nouvelles de la cargaison disparue.",
+      "wall_s": 10.67,
+      "events": [
+        "choices",
+        "critic_verdict",
+        "sfx",
+        "sfx_cue",
+        "stage_cue",
+        "text_chunk",
+        "tts_release",
+        "turn_committed",
+        "turn_started"
+      ],
+      "sfx_cues": [
+        "bruit de cuillère contre un bol",
+        "crépitement de la cheminée",
+        "pluie battante"
+      ],
+      "sfx": [
+        {
+          "sfx_id": "fire_crackle",
+          "score": 0.791,
+          "cosine": 0.7014,
+          "lexical": 1.0,
+          "cue": "crépitement de la cheminée"
+        },
+        {
+          "sfx_id": "rain_thunder",
+          "score": 0.5854,
+          "cosine": 0.622,
+          "lexical": 0.5,
+          "cue": "pluie battante"
+        }
+      ],
+      "choices_streamed": true,
+      "choices": {
+        "source": "llm",
+        "items": [
+          {
+            "axis": "raison",
+            "label": "Négocier",
+            "text": "« Je ne cherche pas les ennuis, juste des informations. Combien vous faut-il pour m'en dire plus ? »",
+            "source": "llm"
+          },
+          {
+            "axis": "empathie",
+            "label": "Apaiser",
+            "text": "« Je ne veux pas faire de vagues, je suis juste un voyageur fatigué par la route. »",
+            "source": "llm"
+          },
+          {
+            "axis": "audace",
+            "label": "Confronter",
+            "text": "Je lance un regard noir au client assis : « Et vous, qu'est-ce que vous cachez derrière vos avertissements ? »",
+            "source": "llm"
+          },
+          {
+            "axis": "detour",
+            "label": "Changer de sujet",
+            "text": "« Oubliez ça. Apportez-moi simplement cette boisson et un peu de ragoût. »",
+            "source": "llm"
+          }
+        ]
+      },
+      "speakers": [
+        "Aubergiste",
+        "Client assis"
+      ],
+      "uuid_in_stream": false,
+      "uuid_in_output": false,
+      "witnesses": [
+        "aubergiste",
+        "client assis",
+        "l'aubergiste"
+      ],
+      "narration": "L'aubergiste s'essuie les mains sur un tablier taché avant de s'appuyer contre le bois verni du comptoir, réduisant la distance pour mieux entendre votre question.\nAubergiste : « C'est un sujet qui ne fait pas rire les gens ici, étranger. On parle de malchance, rien de plus. »\nÀ quelques mètres de là, l'homme qui vous observait cesse de boire et fixe votre profil avec une intensité renouvelée.\nClient assis : « Certaines questions valent mieux que d'être posées à haute voix. »\nUn silence pesant s"
+    },
+    {
+      "input": "Je fais tinter quelques pièces sur le bois du comptoir pour délier les langues.",
+      "wall_s": 17.04,
+      "events": [
+        "choices",
+        "correction_applied",
+        "critic_verdict",
+        "sfx_cue",
+        "stage_cue",
+        "text_chunk",
+        "tts_release",
+        "turn_committed",
+        "turn_started"
+      ],
+      "sfx_cues": [
+        "clink_coins",
+        "wind_howl",
+        "cliquetis_monnaie",
+        "vent_fenetre"
+      ],
+      "sfx": [],
+      "choices_streamed": true,
+      "choices": {
+        "source": "llm",
+        "items": [
+          {
+            "axis": "raison",
+            "label": "Négocier",
+            "text": "Je pose une pièce de plus et demande : « Juste un nom, pour savoir à qui je dois m'adresser. »",
+            "source": "llm"
+          },
+          {
+            "axis": "empathie",
+            "label": "Apaiser",
+            "text": "Je range mes pièces et dis doucement : « Je ne cherche que la vérité, pas d'ennuis. »",
+            "source": "llm"
+          },
+          {
+            "axis": "audace",
+            "label": "Confronter",
+            "text": "Je fixe l'aubergiste droit dans les yeux : « L'argent achète la discrétion, ou l'information. Choisissez. »",
+            "source": "llm"
+          },
+          {
+            "axis": "detour",
+            "label": "Changer de sujet",
+            "text": "Je range mon argent et demande : « Quel est votre meilleur breuvage pour oublier la pluie ? »",
+            "source": "llm"
+          }
+        ]
+      },
+      "speakers": [
+        "Aubergiste",
+        "Client assis"
+      ],
+      "uuid_in_stream": false,
+      "uuid_in_output": false,
+      "witnesses": [
+        "aubergiste",
+        "client assis",
+        "l'aubergiste"
+      ],
+      "narration": "Le cliquetis métallique des pièces sur le bois verni semble résonner anormalement fort dans le silence de la taverne.\nAubergiste : « L'argent ne fait pas toujours taire les rumeurs, étranger. Parfois, il ne fait qu'attirer les mauvaises oreilles. »\nClient assis : « Certains silences ont un prix que même l'or ne peut payer. »\nL'aubergiste jette un regard furtif vers la porte, puis vers le client, avant de fixer vos mains avec une prudence manifeste.\nAubergiste : « Je vous servirai un breuvage. Po"
+    }
+  ],
+  "health": {
+    "version": "1.3.0-cognition",
+    "rag_memory": "enabled",
+    "tts": "enabled",
+    "llama_process": {
+      "pid": 26228,
+      "owned": true,
+      "relaunchable": true
+    }
+  },
+  "forge": {
+    "status_code": 502,
+    "wall_s": 0.0,
+    "detail": {
+      "code": "INVALID_GRAMMAR",
+      "message": "{\"error\":{\"code\":400,\"message\":\"Failed to initialize samplers: failed to parse grammar\",\"type\":\"invalid_request_error\"}}",
+      "errors": [],
+      "attempts": [
+        {
+          "pass": "architect",
+          "status": "provider_error",
+          "error": {
+            "code": "INVALID_GRAMMAR",
+            "message": "{\"error\":{\"code\":400,\"message\":\"Failed to initialize samplers: failed to parse grammar\",\"type\":\"invalid_request_error\"}}",
+            "status_code": 400
+          },
+          "provider_profile": "local_llama_server_slot_0"
+        }
+      ]
+    }
+  },
+  "sfx_bge": {
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "rows": [
+      {
+        "cue": "porte en bois qui grince",
+        "expected": "door_creak",
+        "got": "door_creak",
+        "score": 0.8356,
+        "cosine": 0.7652,
+        "lexical": 1.0,
+        "cold_ms": 328.34,
+        "warm_ms": 0.4885,
+        "ok": true
+      },
+      {
+        "cue": "door_creak",
+        "expected": "door_creak",
+        "got": "door_creak",
+        "score": 0.7106,
+        "cosine": 0.5866,
+        "lexical": 1.0,
+        "cold_ms": 36.27,
+        "warm_ms": 0.2258,
+        "ok": true
+      },
+      {
+        "cue": "bruit de pas sur les pavés",
+        "expected": "footsteps_stone",
+        "got": "footsteps_stone",
+        "score": 0.5979,
+        "cosine": 0.6398,
+        "lexical": 0.5,
+        "cold_ms": 38.03,
+        "warm_ms": 0.1883,
+        "ok": true
+      },
+      {
+        "cue": "tonnerre qui gronde au loin",
+        "expected": "rain_thunder",
+        "got": null,
+        "score": null,
+        "cosine": null,
+        "lexical": null,
+        "cold_ms": 37.94,
+        "warm_ms": 0.2077,
+        "ok": false
+      },
+      {
+        "cue": "verres qui trinquent",
+        "expected": "glass_clink",
+        "got": "glass_clink",
+        "score": 0.6679,
+        "cosine": 0.7398,
+        "lexical": 0.5,
+        "cold_ms": 37.09,
+        "warm_ms": 0.2274,
+        "ok": true
+      },
+      {
+        "cue": "une épée tirée de son fourreau",
+        "expected": "sword_unsheath",
+        "got": "sword_unsheath",
+        "score": 0.6119,
+        "cosine": 0.5884,
+        "lexical": 0.6667,
+        "cold_ms": 39.32,
+        "warm_ms": 0.1952,
+        "ok": true
+      },
+      {
+        "cue": "froissement d'une lettre",
+        "expected": "paper_rustle",
+        "got": "paper_rustle",
+        "score": 0.7698,
+        "cosine": 0.6711,
+        "lexical": 1.0,
+        "cold_ms": 36.6,
+        "warm_ms": 0.2014,
+        "ok": true
+      },
+      {
+        "cue": "pièces d'or dans une bourse",
+        "expected": "coin_pouch",
+        "got": "coin_pouch",
+        "score": 0.7892,
+        "cosine": 0.6988,
+        "lexical": 1.0,
+        "cold_ms": 38.44,
+        "warm_ms": 0.2336,
+        "ok": true
+      },
+      {
+        "cue": "feu de cheminée qui crépite",
+        "expected": "fire_crackle",
+        "got": "fire_crackle",
+        "score": 0.8436,
+        "cosine": 0.7766,
+        "lexical": 1.0,
+        "cold_ms": 38.02,
+        "warm_ms": 0.2211,
+        "ok": true
+      },
+      {
+        "cue": "une mélodie triste au violon",
+        "expected": null,
+        "got": null,
+        "score": null,
+        "cosine": null,
+        "lexical": null,
+        "cold_ms": 38.77,
+        "warm_ms": 0.1966,
+        "ok": true
+      }
+    ],
+    "accuracy": 0.9
+  },
+  "playwright_real": {
+    "returncode": 0,
+    "tail": "\nRunning 1 test using 1 worker\n\n\u001b[1A\u001b[2K[1/1] [chromium] › e2e\\real\\vn.real.spec.ts:18:1 › Session réelle : Visual Novel plein écran, 4 choix du World Updater, X-Ray et Forge\n\u001b[1A\u001b[2K  1 passed (5.8s)\n"
+  },
+  "vram_summary": {
+    "samples": 152,
+    "marks": 6,
+    "device_total_gib": 15.992,
+    "telemetry_errors": [],
+    "device_peak_gib": 14.984,
+    "device_peak_at": "t=34.27s",
+    "llama_dedicated_peak_gib": 13.652,
+    "llama_shared_peak_gib": 0.111,
+    "llama_dedicated_peak_at": "t=23.69s",
+    "comfyui_dedicated_peak_gib": 0.0,
+    "comfyui_shared_peak_gib": 0.0,
+    "comfyui_dedicated_peak_at": null,
+    "engine_peak_gib": 13.652
+  },
+  "vram_marks": [
+    [
+      "llama prêt",
+      14.944,
+      {
+        "llama": 13.625
+      }
+    ],
+    [
+      "après forge",
+      14.944,
+      {
+        "llama": 13.625
+      }
+    ],
+    [
+      "après tour 1",
+      14.967,
+      {
+        "llama": 13.652
+      }
+    ],
+    [
+      "après tour 2",
+      14.791,
+      {
+        "llama": 13.652
+      }
+    ],
+    [
+      "après tour 3",
+      14.712,
+      {
+        "llama": 13.652
+      }
+    ],
+    [
+      "après sondage SFX (bge-m3 CPU)",
+      14.693,
+      {
+        "llama": 13.652
+      }
+    ]
+  ],
+  "vram_drift": {
+    "llama_dedicated_mib": [
+      13951.5,
+      13951.5,
+      13979.5,
+      13979.5,
+      13979.5,
+      13979.5
+    ],
+    "llama_drift_mib": 28.0,
+    "backend_dedicated_max_mib": 0.0,
+    "nvidia_smi_used_mib": [
+      14989,
+      14989,
+      15012,
+      14831,
+      14750,
+      14732
+    ]
+  }
+}

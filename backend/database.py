@@ -405,6 +405,40 @@ class Database:
             )
             return self._get_entity(conn, entity_id)
 
+    def create_and_introduce_entities(
+        self, session_id: str, payloads: list[EntityCreate], node_id: str, xray_metadata: dict[str, Any],
+        sidecar_metadata: dict[str, Any],
+    ) -> tuple[list[Entity], Node, NodeState]:
+        """Forge interne (EXT-02) : entités créées et introduites dans UN nœud enfant `state_override`, en une
+        seule transaction (tout ou rien). Le nœud source doit être commité (état existant)."""
+        with self.transaction() as conn:
+            self._get_session(conn, session_id)
+            source = self._get_node(conn, node_id)
+            state = self._get_node_state(conn, node_id)
+            if source.session_id != session_id or state is None:
+                raise InvalidStateTransitionError(f"node {node_id} is not a committed node of session {session_id}")
+            entities = []
+            for payload in payloads:
+                entity_id = new_id()
+                conn.execute(
+                    "INSERT INTO entities (id, session_id, name, invariants_json, initial_state_json,"
+                    " initial_agendas_json, sprite_manifest_json) VALUES (?, ?, ?, ?, ?, ?, NULL)",
+                    (entity_id, session_id, payload.name, _dumps(payload.invariants), _dumps(payload.initial_state),
+                     _dumps(payload.agendas_state())),
+                )
+                entities.append(self._get_entity(conn, entity_id))
+            world_state = {**state.world_state, "entities": {
+                **state.world_state.get("entities", {}),
+                **{e.id: {**e.initial_state, "name": e.name} for e in entities}}}
+            agendas = {**state.npc_agendas, **{e.id: e.initial_agendas for e in entities}}
+            child_id = new_id()
+            self._insert_node(conn, child_id, NodeCreate(
+                session_id=session_id, parent_id=node_id, node_type=NodeType.STATE_OVERRIDE, assistant_output="",
+                xray_metadata=xray_metadata))
+            self._insert_node_state(conn, child_id, world_state, agendas, sidecar_metadata)
+            conn.execute("UPDATE nodes SET sidecar_status = 'committed' WHERE node_id = ?", (child_id,))
+            return entities, self._get_node(conn, child_id), self._get_node_state(conn, child_id)
+
     def update_entity(self, entity_id: str, payload: EntityUpdate) -> Entity:
         """Seuls les champs fournis sont écrits ; `sprite_manifest: null` efface le manifeste."""
         provided = payload.model_fields_set

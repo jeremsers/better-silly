@@ -1,19 +1,25 @@
 import { useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { useSession } from "../../store/sessionStore";
+import { EntityForgePanel } from "./EntityForgePanel";
 
 type Tab = "export" | "import";
+type View = "forge" | "handoff";
 
 interface ImportError {
   key: string;
   message: string;
 }
 
-/** Hand-off SOTA (MOD-A2) : export d'un Prompt-Package autonome, import validé de la réponse de l'agent externe. */
+/**
+ * Forge d'entités (EXT-02, onglet par défaut) et Hand-off SOTA (MOD-A2) : export d'un Prompt-Package autonome,
+ * import validé de la réponse de l'agent externe.
+ */
 export function PromptPackageModal({ onClose }: { onClose: () => void }) {
   const sessionId = useSession((s) => s.sessionId);
   const activeNodeId = useSession((s) => s.activeNodeId);
   const selectNode = useSession((s) => s.selectNode);
+  const [view, setView] = useState<View>("forge");
   const [tab, setTab] = useState<Tab>("export");
   const [seed, setSeed] = useState("");
   const [packageText, setPackageText] = useState("");
@@ -70,8 +76,20 @@ export function PromptPackageModal({ onClose }: { onClose: () => void }) {
     </button>
   );
 
+  const viewButton = (id: View, label: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={view === id}
+      onClick={() => setView(id)}
+      className={`px-3 py-2 text-sm ${view === id ? "border-b-2 border-accent font-medium" : "text-muted"}`}
+    >
+      {label}
+    </button>
+  );
+
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center ui-backdrop p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center ui-backdrop p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -80,16 +98,24 @@ export function PromptPackageModal({ onClose }: { onClose: () => void }) {
         className="ui-dialog flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-line bg-canvas shadow-xl"
       >
         <header className="flex items-center justify-between border-b border-line px-4 pt-3">
-          <div role="tablist" className="flex">
-            {tabButton("export", "Exporter un Prompt-Package")}
-            {tabButton("import", "Importer la réponse")}
+          <div role="tablist" aria-label="Mode de création" className="flex">
+            {viewButton("forge", "Forger avec l'IA (Interne)")}
+            {viewButton("handoff", "Import / Export JSON (Hand-off externe)")}
           </div>
           <button type="button" aria-label="Fermer" onClick={onClose} className="mb-2 rounded border border-line px-2 text-sm">
             ×
           </button>
         </header>
+        {view === "handoff" && (
+          <div role="tablist" aria-label="Hand-off externe" className="flex border-b border-line px-4">
+            {tabButton("export", "Exporter un Prompt-Package")}
+            {tabButton("import", "Importer la réponse")}
+          </div>
+        )}
         <div className="space-y-3 overflow-y-auto p-4">
-          {tab === "export" ? (
+          {view === "forge" ? (
+            <EntityForgePanel />
+          ) : tab === "export" ? (
             <>
               <label className="block space-y-1 text-xs font-medium">
                 Graine du personnage

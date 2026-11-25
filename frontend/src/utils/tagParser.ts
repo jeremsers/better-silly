@@ -147,3 +147,28 @@ export function parseJsonl(stream: string): { events: SceneEvent[]; malformed: s
   const events = [...parser.feed(stream), ...parser.flush()];
   return { events, malformed: parser.malformed };
 }
+
+/** Préfixe minimal d'un identifiant d'entité accepté par `resolveSpeakerName` (miroir du backend, CLN-01). */
+const MIN_ID_PREFIX = 8;
+
+/**
+ * Nom canonique d'un locuteur (CLN-01, miroir de `backend/memory/witnesses.resolve_speaker_name`) : un identifiant
+ * d'entité (casse ignorée) ou un préfixe non ambigu d'au moins 8 caractères devient le nom de l'entité. Sert aux
+ * nœuds antérieurs à la résolution côté backend. `entities` : identifiant -> entité (`world_state.entities`) ou nom.
+ */
+export function resolveSpeakerName(speaker: string, entities: Record<string, unknown> | null | undefined): string {
+  const wanted = speaker.trim().toLowerCase();
+  if (!wanted || !entities) return speaker;
+  const names = new Map<string, string>();
+  for (const [id, value] of Object.entries(entities)) {
+    const name = typeof value === "string" ? value : (value as { name?: unknown } | null)?.name;
+    if (typeof name === "string" && name.trim()) names.set(id.toLowerCase(), name);
+  }
+  const exact = names.get(wanted);
+  if (exact) return exact;
+  if (wanted.length >= MIN_ID_PREFIX) {
+    const matches = new Set([...names].filter(([id]) => id.startsWith(wanted)).map(([, name]) => name));
+    if (matches.size === 1) return [...matches][0];
+  }
+  return speaker;
+}

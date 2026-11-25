@@ -209,7 +209,7 @@ async def test_router_unknown_and_non_llm_modules(config_env: Path) -> None:
 
 async def test_envelope_metrics_capture(config_env: Path, grammars: Path) -> None:
     async def slow_llama(request: httpx.Request) -> httpx.Response:
-        await asyncio.sleep(0.03)
+        await asyncio.sleep(0.04)  # marge : sous Windows, la granularité d'horloge peut réveiller ~1 ms trop tôt
         return await llama_ok('{"pass": true, "violations": [], "fix_directive": null}', 85, 1200)(request)
 
     router = make_router(config_env, FakeProviders(llama=slow_llama))

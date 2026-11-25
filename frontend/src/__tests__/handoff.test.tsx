@@ -1,4 +1,5 @@
 // MOD-A2 (UI) — PromptPackageModal : export + copie en un clic, import avec erreurs par clé exacte.
+// EXT-02 (M9) — onglet par défaut « Forger avec l'IA (Interne) » : pitch, prévisualisation éditable, injection.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,12 +18,19 @@ afterEach(() => {
   delete NODES.intro;
 });
 
-async function openHandoff() {
+async function openModal() {
   render(<App />);
   await act(() => sessionStore.getState().openSession(SESSION));
   await act(() => sessionStore.getState().selectNode("a"));
   await userEvent.click(screen.getByRole("button", { name: "Hand-off" }));
   return screen.getByRole("dialog", { name: "Hand-off SOTA" });
+}
+
+/** M9 : la forge interne est l'onglet par défaut ; le Hand-off externe reste à un clic. */
+async function openHandoff() {
+  const dialog = await openModal();
+  await userEvent.click(within(dialog).getByRole("tab", { name: "Import / Export JSON (Hand-off externe)" }));
+  return dialog;
 }
 
 describe("PromptPackageModal", () => {
@@ -69,5 +77,59 @@ describe("PromptPackageModal", () => {
     expect(await within(dialog).findByRole("status")).toHaveTextContent(
       "Entité « Capitaine Valer » importée et introduite dans la scène.");
     await waitFor(() => expect(sessionStore.getState().activeNodeId).toBe("intro"));
+  });
+
+  it("test_entity_forge_tab_is_default_previews_edits_and_injects", async () => {
+    const pkg = {
+      world_state: { ville: { nom: "Port-Brume" } },
+      entities: [{ name: "Aldric", appearance: "Capitaine", traits: ["Intègre", "Endetté"], initial_state: { humeur: "tendue" },
+                   hidden_agendas: [{ id: "rembourser", objective: "Rembourser la guilde", threshold: 0.7 }] }],
+      opening_scene: "La cloche du port sonne minuit.",
+    };
+    const forge = vi.spyOn(api, "forgeEntities")
+      .mockResolvedValueOnce({ package: pkg, entities: [], attempts: [{ pass: "architect", status: "rejected" },
+                                                                    { pass: "repair", status: "accepted" }], applied: null })
+      .mockImplementationOnce(async () => {
+        NODES.forged = makeNode("forged", "a", { node_type: "state_override", assistant_output: "", user_raw_input: null });
+        return { package: pkg, entities: [], attempts: [], applied: {
+          entities: [{ id: "e-aldric", session_id: "s1", name: "Aldric Ier", invariants: {}, initial_state: {}, initial_agendas: {},
+                       sprite_manifest: null, deleted_at: null }],
+          node: NODES.forged, state: null as never } };
+      });
+    const dialog = await openModal();
+    expect(within(dialog).getByRole("tab", { name: "Forger avec l'IA (Interne)" })).toHaveAttribute("aria-selected", "true");
+    const button = within(dialog).getByRole("button", { name: "Forger" });
+    expect(button).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText("Pitch"), "Un port pluvieux");
+    fireEvent.change(within(dialog).getByLabelText("Nombre de PNJ"), { target: { value: "1" } });
+    await userEvent.click(button);
+    expect(forge).toHaveBeenCalledWith({ session_id: "s1", pitch: "Un port pluvieux", num_npcs: 1, tone: "" });
+    const preview = await within(dialog).findByTestId("forge-preview");
+    expect(preview).toHaveTextContent("Pack réparé automatiquement puis validé par le Critic de forge.");
+    expect(within(preview).getAllByTestId("forge-npc")[0]).toHaveTextContent("Aldric");
+    expect(preview).toHaveTextContent("La cloche du port sonne minuit.");
+
+    // Édition avant injection : le JSON modifié est renvoyé tel quel (revalidé côté backend, sans appel LLM).
+    const editor = within(dialog).getByLabelText("Pack forgé (JSON éditable)");
+    fireEvent.change(editor, { target: { value: JSON.stringify({ ...pkg, entities: [{ ...pkg.entities[0], name: "Aldric Ier" }] }) } });
+    expect(within(preview).getAllByTestId("forge-npc")[0]).toHaveTextContent("Aldric Ier");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Injecter dans la scène (nœud actif)" }));
+    expect(forge).toHaveBeenLastCalledWith(expect.objectContaining({ session_id: "s1", apply_immediately: true, node_id: "a",
+                                                                     package: expect.objectContaining({ opening_scene: pkg.opening_scene }) }));
+    expect(await within(dialog).findByText("Entités injectées dans la scène : Aldric Ier.")).toBeInTheDocument();
+    await waitFor(() => expect(sessionStore.getState().activeNodeId).toBe("forged"));
+    delete NODES.forged;
+  });
+
+  it("test_entity_forge_reports_critic_errors_by_key", async () => {
+    vi.spyOn(api, "forgeEntities").mockRejectedValue(new ApiError(422, {
+      detail: { code: "FORGE_INVALID", message: "invalid", errors: [{ key: "entities.0.initial_state.inventaire",
+                                                                     message: "tableau interdit dans initial_state (RFC 7396)" }] } }));
+    const dialog = await openModal();
+    await userEvent.type(within(dialog).getByLabelText("Pitch"), "Un port");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Forger" }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("entities.0.initial_state.inventaire");
+    expect(within(dialog).queryByTestId("forge-preview")).toBeNull();
   });
 });
