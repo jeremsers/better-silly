@@ -26,16 +26,23 @@ En fin de sprint ou de boucle de correction, **`EXPORT_AUDIT_MD.bat`** (ou `RUN_
 | **Correction 1 (`κ=4.5`)** | [20261125_050725_sprint1_cpu_calibration_bge_m3/](v2/sprint_1_tax01_audit01/20261125_050725_sprint1_cpu_calibration_bge_m3/) | CPU contrôle réel `bge-m3` (5 sondes) | 5 220 runs | **`0,0 %` flagged** · `5 FORTE_INFLUENCE`, `5 SEAM_CRITICAL`, `0 INSTABLE`, `2 CANDIDAT_GEL` · Sonde 1 `Δθ = -0,82` |
 | **Correction 1 (`κ=4.5`)** | [20261125_050746_sprint1_cpu_calibration/](v2/sprint_1_tax01_audit01/20261125_050746_sprint1_cpu_calibration/) | CPU `mock` (12 HPs OFAT + 3 grilles 2D) | 5 220 runs | **`0,0 %` flagged** · `0` anomalie · `4 FORTE_INFLUENCE`, `5 SEAM_CRITICAL`, `3 INSTABLE`, `0 CANDIDAT_GEL` |
 | **Correction 1 (`κ=4.5`)** | [20261125_052736_sprint1_gemma4_blind_ab/](v2/sprint_1_tax01_audit01/20261125_052736_sprint1_gemma4_blind_ab/) | `gemma-4` + `bge-m3` réel (Blind A/B) | 80 runs (240 tours) | **`0,0 %` flagged (`80/80 passed`)** · `V2-J1` validé à l'aveugle (`full_engine` vainqueur 7/12 tours, 3/4 duels) |
-| **Prélude S2 (`κ=3.1`)** | [20261125_061803_sprint1_cpu_calibration_bge_m3/](v2/sprint_1_tax01_audit01/20261125_061803_sprint1_cpu_calibration_bge_m3/) | CPU contrôle réel `bge-m3` (`bipolar_gain_kappa=3.1`) | 5 220 runs | **`0,0 %` flagged** · Sonde 1 `Δθ = -0,68` (100 % refus), Sonde 2 `framing_flip = 97,3 %`, Sonde 3 `24,4 %`, Sonde 5 `K=1` `56,0 %` |
+| **Prélude S2 (`κ=3.1`)** | [20261125_061803_sprint1_cpu_calibration_bge_m3/](v2/sprint_1_tax01_audit01/20261125_061803_sprint1_cpu_calibration_bge_m3/) | CPU contrôle réel `bge-m3` (`κ=3.1`, `high=0.58`) | 5 220 runs | **`0,0 %` flagged** · Sonde 1 `Δθ = -0,68`, Sonde 2 `framing_flip = 97,3 %`, `K=3 : 5` tours |
+| **Apurement S3 (`κ=3.1, K3=0.46`)** | [20261125_064859_sprint1_cpu_calibration_bge_m3/](v2/sprint_1_tax01_audit01/20261125_064859_sprint1_cpu_calibration_bge_m3/) | CPU contrôle réel `bge-m3` (`κ=3.1`, `intelligence_thresholds=(0.28, 0.46)`) | 5 220 runs | **`0,0 %` flagged** · **`K=3` rouvert (`1 615` tours)** sur les 5 sondes · Sonde 1 `Δθ = -0,67` · Daran `K=1` `56,0 %` préservé |
 
 ### `sprint_2_civ01` (Jalon `V2-J2` — Genèse Civilisationnelle `CIV-01` & Pré-Seeding Décors)
 
 | Passe | Dossier archivé (`v2/sprint_2_civ01/`) | Type | Volume | Résumé |
 | :--- | :--- | :--- | :---: | :--- |
-| **Sprint 2 (`CIV-01`)** | [20261125_061824_sprint2_civ01_audit/](v2/sprint_2_civ01/20261125_061824_sprint2_civ01_audit/) | CPU simulation multi-générationnelle (`10 HPs OFAT + 3 grilles 2D`) | 924 runs | **`0,0 %` flagged** · `6 SEAM_CRITICAL` (dont **`weight_lr`** & `alignment_lr`), `3 FORTE_INFLUENCE`, `1 CANDIDAT_GEL` · `48,15 ms` moy. · `entropie = 0,962` |
+| **Sprint 2 (`CIV-01`, seuil `0.30`)** | [20261125_061824_sprint2_civ01_audit/](v2/sprint_2_civ01/20261125_061824_sprint2_civ01_audit/) | CPU simulation multi-générationnelle (`10 HPs OFAT + 3 grilles 2D`) | 924 runs | **`0,0 %` flagged** · `6 SEAM_CRITICAL` (dont `weight_lr` & `alignment_lr`) · `48,15 ms` moy. · densité jalons `92,0 %` |
+| **Apurement S3 (`seuil=0.52`, FR)** | [20261125_064921_sprint2_civ01_audit/](v2/sprint_2_civ01/20261125_064921_sprint2_civ01_audit/) | CPU simulation multi-générationnelle (`milestone_delta_threshold=0.52`, libellés FR) | 924 runs | **`0,0 %` flagged** · densité jalons **`30,8 %`** (`1,3–1,8`/gén.) · libellés 100 % FR · `46,40 ms` moy. · entropie `0,961` |
 
-### Emplacements réservés (`Sprints 3 & 4` — DoD clause 8)
-* `v2/sprint_3_lazy01_sfx01/` — Hydratation paresseuse `LAZY-01` (Sonde 6), RAG épistémique & garde-fous `SFX-01` (`V2-J3`).
+### `sprint_3_lazy01` (Jalon `V2-J3` — Population Latente Fermée, Mass RP, Réveil & `LAZY-01` / `SFX-01`)
+
+| Passe | Dossier archivé (`v2/sprint_3_lazy01/`) | Type | Volume | Résumé |
+| :--- | :--- | :--- | :---: | :--- |
+| **Sprint 3 (`LAZY-01`)** | [20261125_065008_sprint3_lazy01_audit/](v2/sprint_3_lazy01/20261125_065008_sprint3_lazy01_audit/) | CPU cycle de vie `LAZY-01` (`5 HPs OFAT + 2 grilles 2D`) | 516 runs | **`0,0 %` flagged** · conservation `N` `100 %`, 0 calcul dormant `100 %`, silence SFX `100 %`, `lazy_wake_threshold` `SEAM_CRITICAL`, `1,76 ms` moy. |
+
+### Emplacements réservés (`Sprint 4` — DoD clause 8)
 * `v2/sprint_4_ui02_audit02/` — Interface `UI-02`, Audits multimodaux « Fancy » & E2E Playwright (`V2-J4`).
 
 ---

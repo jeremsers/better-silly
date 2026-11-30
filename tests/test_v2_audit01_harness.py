@@ -428,9 +428,9 @@ def test_cli_end_to_end_all_5_probes_and_compile_only(tmp_path: Path) -> None:
     from backend.audit.cli import main as audit_cli_main
     from backend.audit.probes import get_probe
 
-    # Sonde 6 enregistrée en stub jusqu'au Sprint 3
-    with pytest.raises(NotImplementedError):
-        get_probe("lazy_hydration").build_scenario(1, AuditProfile(audit_id="x").base_hyperparams)
+    # Sonde 6 activée en Sprint 3 (LAZY-01.4) : scénario complet en 3 tours
+    s6 = get_probe("lazy_hydration").build_scenario(1, AuditProfile(audit_id="x").base_hyperparams)
+    assert s6.probe_id == "lazy_hydration" and len(s6.turns) == 3
 
     profile = AuditProfile(
         audit_id="cli_all5_test",

@@ -238,13 +238,15 @@ class PromptBuilder:
 
     # ---------------------------------------------------------------- API
     async def build(self, node_id: str, user_input: str | None, role: Role, *,
-                    candidate_output: str | None = None, directives: Sequence[str] = ()) -> AssembledPrompt:
-        prefix = await self.build_prefix(node_id, user_input)
+                    candidate_output: str | None = None, directives: Sequence[str] = (),
+                    dormant_resonances: Sequence[str] = ()) -> AssembledPrompt:
+        prefix = await self.build_prefix(node_id, user_input, dormant_resonances=dormant_resonances)
         return await self.assemble(prefix, role, user_input, candidate_output=candidate_output,
                                    directives=directives)
 
     async def build_prefix(self, node_id: str, user_input: str | None,
-                           tail_reserve: int | None = None) -> PromptPrefix:
+                           tail_reserve: int | None = None,
+                           dormant_resonances: Sequence[str] = ()) -> PromptPrefix:
         node = self._db.get_node(node_id)
         state = self._db.get_node_state(node_id)
         if state is None:
@@ -287,7 +289,7 @@ class PromptBuilder:
             fixed = [
                 await self._block(1, "\n".join(universe)),
                 await self._block(2, world),
-                await self._block(3, _rag_block(recall.hits, pins, display)),
+                await self._block(3, _rag_block(recall.hits, pins, display, dormant_resonances)),
             ]
             prefix = PromptPrefix(node_id=node_id, session_id=node.session_id, blocks=fixed, budget=0,
                                   history_turns=0, evicted_turns=0, _turns=turns, rag_trace=recall.trace,
@@ -387,8 +389,9 @@ def _recent_injections(lineage: list[Node]) -> set[str]:
     return {node_id for node in lineage[-2:] for node_id in (node.rag_trace or {}).get("injected_node_ids", [])}
 
 
-def _rag_block(hits: list[MemoryHit], pins: list, display: dict[str, str]) -> str:
-    """Bloc 3 compact : souvenirs Hop 0 / Hop 1 et projections colorées des seuls personnages présents."""
+def _rag_block(hits: list[MemoryHit], pins: list, display: dict[str, str],
+               dormant_resonances: Sequence[str] = ()) -> str:
+    """Bloc 3 compact : souvenirs Hop 0 / Hop 1, projections colorées et encarts LAZY-01 Niveau 1."""
     rag = ["Souvenirs pertinents (lignée active) :"]
     for hit in hits:
         rag.append(f"- [Souvenir (Hop {hit.hop})] {strip_wikilinks(hit.summary_text)}")
@@ -398,6 +401,9 @@ def _rag_block(hits: list[MemoryHit], pins: list, display: dict[str, str]) -> st
         rag.append("(aucun)")
     rag += ["Méta-connaissances épinglées :"]
     rag += [f"- {p.extracted_fact}" for p in pins] or ["(aucune)"]
+    if dormant_resonances:
+        rag += ["Entités du monde mentionnées (hydratation paresseuse) :"]
+        rag += [f"- {encart}" for encart in dormant_resonances]
     return "\n".join(rag)
 
 

@@ -70,6 +70,15 @@ _EVENT_KINDS: tuple[tuple[EventKind, CutDomain, float], ...] = (
     ("schism", "moral", 0.86),
 )
 
+# Libellés français canoniques pour chroniques, cicatrices et récits de pôles (zéro mot-clé anglais brut)
+EVENT_KIND_LABELS_FR: dict[EventKind, tuple[str, str, str]] = {
+    "trade": ("accord commercial", "un accord commercial", "d'accord commercial"),
+    "dispute": ("querelle", "une querelle", "de querelle"),
+    "purge": ("purge", "une purge", "de purge"),
+    "alliance": ("alliance", "une alliance", "d'alliance"),
+    "schism": ("schisme", "un schisme", "de schisme"),
+}
+
 # Signatures de projection par (event_kind, grille, colonne) pour simuler l'impact sur les 7 axes en CPU pur
 _EVENT_COL_BIAS: dict[EventKind, dict[str, tuple[float, float, float]]] = {
     "trade": {
@@ -578,8 +587,9 @@ class SilentCivilizationSimulator:
                     update={"tension": round(new_tension, 4), "prosperity": round(new_prosp, 4), "controlling_pole": new_pole}
                 )
 
-                # Cicatrices historiques sur les participants lors des jalons majeurs
-                scar_label = f"G{gen}C{cyc} ({ev_kind} à {terr.name})"
+                # Cicatrices historiques sur les participants lors des jalons majeurs (libellé français)
+                fr_noun, fr_indef, fr_de = EVENT_KIND_LABELS_FR[ev_kind]
+                scar_label = f"G{gen}C{cyc} ({fr_noun} à {terr.name})"
                 if is_milestone:
                     for p_i in participants:
                         ent = entities[p_i]
@@ -596,13 +606,13 @@ class SilentCivilizationSimulator:
                     territory_id=terr.territory_id,
                     territory_name=terr.name,
                     event_kind=ev_kind,
-                    objective_summary=f"Épisode de {ev_kind} à {terr.name} (Génération {gen}, Cycle {cyc}).",
+                    objective_summary=f"Épisode {fr_de} à {terr.name} (Génération {gen}, Cycle {cyc}).",
                     pole_a_mean_j=round(mean_a, 4),
                     pole_b_mean_j=round(mean_b, 4),
                     divergence_gap=round(div_gap, 4),
                     is_bifurcation=is_bif,
-                    pole_a_narrative=f"{pole_a.name} lit {ev_kind} à {terr.name} comme {'une nécessité légitime' if mean_a >= 0 else 'une menace subversive'}.",
-                    pole_b_narrative=f"{pole_b.name} lit {ev_kind} à {terr.name} comme {'une avancée juste' if mean_b >= 0 else 'une oppression intolérable'}.",
+                    pole_a_narrative=f"{pole_a.name} lit {fr_indef} à {terr.name} comme {'une nécessité légitime' if mean_a >= 0 else 'une menace subversive'}.",
+                    pole_b_narrative=f"{pole_b.name} lit {fr_indef} à {terr.name} comme {'une avancée juste' if mean_b >= 0 else 'une oppression intolérable'}.",
                     affected_factions=sorted(affected_factions),
                     affected_entity_ids=affected_ids,
                     delta_magnitude=delta_mag,

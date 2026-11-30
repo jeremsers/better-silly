@@ -24,7 +24,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 7. **Invariant Outillage One-Click :** Tout nouveau serveur, service multimodal (`ComfyUI`, `TTS`, `BGM`, `Backend`, `Frontend`), profil d'audit ou suite de tests (y compris Playwright E2E en Sprint 4) ajouté dans un sprint DOIT être branché dans `scripts/run_v2.ps1` et exposé dans `RUN_V2_AUDIT.bat` avant la clôture du sprint.
 8. **Arborescence granulaire par sprint, archivage non-destructif & Pack de transmission Markdown unique :**
    * La documentation de clôture de chaque sprint est rangée sous **`tech_specs/v2/<sprint_slug>/`** (`SPRINT_X_RUNDOWN.md`, `TEST_REPORT_SPRINT_X.md`, `BACKLOG_SPRINT_X_ARCHIVE.md`) ; l'historique `v1.x` (`M0..M9` et audits UI) est archivé sous `tech_specs/v1/`.
-   * Slugs canoniques `v2` : `sprint_1_tax01_audit01`, `sprint_2_civ01`, `sprint_3_lazy01_sfx01`, `sprint_4_ui02_audit02`.
+   * Slugs canoniques `v2` : `sprint_1_tax01_audit01`, `sprint_2_civ01`, `sprint_3_lazy01`, `sprint_4_ui02_audit02`.
    * Chaque campagne d'audit est archivée de manière non-destructive sous **`tech_specs/audit/v2/<sprint_slug>/<YYYYMMDD_HHMMSS>_<audit_id>/`** (aucun rapport antérieur n'est jamais écrasé).
    * À chaque fin de sprint ou de boucle de correction, `EXPORT_AUDIT_MD.bat` (`RUN_V2_AUDIT.bat -Mode export-md`) DOIT être exécuté afin d'agréger `tech_specs/audit/v2/*/` et produire le fichier unique consolidé **`tech_specs/audit/v2/TRANSMISSION_<YYYYMMDD_HHMMSS>.md`** (+ pointeur global **`tech_specs/audit/v2/TRANSMISSION_LATEST.md`**).
 
@@ -35,8 +35,8 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 | Sprint | Code | Périmètre principal | Tickets | Statut | Jalon Go/No-Go |
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **Sprint 1** | `TAX-01` + `AUDIT-01` | Noyau cognitif pur ($7$ étages CPU), Transmission différentielle & Banc d'audit Niveau 1 (VN sur `NullAdapter`) | $10$ | **Validé (`V2-J1`, tag `v2.0.0-V2-J1`)** | **`V2-J1`** — Validation Blind A/B du noyau pur (Sondes 1 à 5) |
-| **Sprint 2** | `CIV-01` | Genèse en $1$ phrase, simulation silencieuse multi-générationnelle, bifurcations épistémiques, LanceDB & pré-seeding décors | $5$ | **Implémenté (prêt pour revue `V2-J2`)** | **`V2-J2`** — Audit de dérive générationnelle (CPU + 2D Coutures) |
-| **Sprint 3** | `LAZY-01` + `SFX-01` | Hydratation paresseuse par mention (`[[wikilinks]]`), RAG modulé par $I_{\text{eff}}$ & garde-fous audio/SFX | $5$ | À faire | **`V2-J3`** — Validation Sonde 6 (`LAZY-01`) & conformité silence SFX |
+| **Sprint 2** | `CIV-01` | Genèse en $1$ phrase, simulation silencieuse multi-générationnelle, bifurcations épistémiques, LanceDB & pré-seeding décors | $5$ | **Validé (`V2-J2`, tag `v2.0.0-V2-J2`)** | **`V2-J2`** — Audit de dérive générationnelle (CPU + 2D Coutures) |
+| **Sprint 3** | `LAZY-01` + `SFX-01` | Population latente fermée ($N$), Mass RP fluide/particule, réveil & rattrapage paresseux, hydratation `[[wikilinks]]`, RAG $I_{\text{eff}}$ & garde-fous SFX | $5$ | **Implémenté (prêt pour revue `V2-J3`)** | **`V2-J3`** — Validation `LAZY-01` (Sonde 6 + audit CPU) & conformité silence SFX |
 | **Sprint 4** | `UI-02` + `AUDIT-02` | Modale Genèse, Registre, bouton *Forge* situé, X-Ray géométrique, Audits multimodaux « Fancy » & E2E | $5$ | À faire | **`V2-J4`** — Release Candidate `v2.0.0-civilizational-seed` |
 
 ---
@@ -360,7 +360,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `LAZY-01.1` — Détecteur de Mentions (`[[wikilinks]]`, Noms, Lignées) & RAG Épistémique Modulé par $I_{\text{eff}}$
+### [x] `LAZY-01.1` — Détecteur de Mentions (`[[wikilinks]]`, Noms, Lignées) & RAG Épistémique Modulé par $I_{\text{eff}}$
 * **Priorité :** Critique | **Complexité :** M | **Dépendances :** `V2-J2` | **Budget VRAM :** $0\text{ Mo}$
 * **Objectif fonctionnel :** Repérer en temps réel sur CPU toute référence à une entité dormante, faction ou chronique, et conditionner les requêtes LanceDB par l'état cognitif actif du PNJ.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -376,7 +376,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `LAZY-01.2` — Hydratation Niveau 1 (Mention Indirecte) : Encart de Résonance des Vrais Poids Simulés
+### [x] `LAZY-01.2` — Hydratation Niveau 1 (Mention Indirecte) : Encart de Résonance des Vrais Poids Simulés
 * **Priorité :** Critique | **Complexité :** M | **Dépendances :** `LAZY-01.1`, `TAX-01.5` | **Budget VRAM :** $0\text{ Mo}$
 * **Objectif fonctionnel :** Permettre au LLM de parler avec justesse de n'importe quel PNJ dormant dès qu'il est cité dans un livre, une rumeur ou un dialogue, en injectant ses vrais poids issus de $G$ générations sans matérialisation complète.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -392,7 +392,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `LAZY-01.3` — Hydratation Niveau 2 (Entrée en Scène / `stage_cue: enter`) : Matérialisation à la Volée
+### [x] `LAZY-01.3` — Hydratation Niveau 2 (Entrée en Scène / `stage_cue: enter`) : Matérialisation à la Volée
 * **Priorité :** Critique | **Complexité :** L | **Dépendances :** `LAZY-01.2` | **Budget VRAM :** $0\text{ Mo}$ supp. (Slot 1 existant)
 * **Objectif fonctionnel :** Promouvoir un PNJ dormant en personnage pleinement jouable dès qu'il entre en scène ou est interpellé directement, en moins de $1,5\text{ s}$ et dans le respect strict du DAG immuable.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -409,7 +409,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `LAZY-01.4` — Activation & Calibration de la Sonde 6 (`lazy_hydration`) dans le Harnais d'Audit
+### [x] `LAZY-01.4` — Activation & Calibration de la Sonde 6 (`lazy_hydration`) dans le Harnais d'Audit
 * **Priorité :** Haute | **Complexité :** S | **Dépendances :** `LAZY-01.2`, `LAZY-01.3`, `AUDIT-01.2` | **Budget VRAM :** $0\text{ Mo}$
 * **Objectif fonctionnel :** Compléter la batterie des $6$ sondes de Niveau 1 en auditant à l'aveugle la qualité des mentions dormantes et des transitions vers la matérialisation.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -422,7 +422,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `SFX-01.1` — Refonte & Garde-Fous Audio / SFX (Vocabulaire Physique Fermé & Silence par Défaut)
+### [x] `SFX-01.1` — Refonte & Garde-Fous Audio / SFX (Vocabulaire Physique Fermé & Silence par Défaut)
 * **Priorité :** Moyenne | **Complexité :** S | **Dépendances :** Aucune | **Budget VRAM :** $0\text{ Mo}$
 * **Objectif fonctionnel :** Éradiquer l'effet « bruit random » en imposant un vocabulaire fermé d'événements physiques vérifiés et une règle stricte du silence par défaut.
 * **Spécifications détaillées & Fichiers cibles :**

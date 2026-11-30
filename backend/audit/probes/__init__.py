@@ -5,7 +5,7 @@ from __future__ import annotations
 from backend.audit.probes.anti_sycophancy import AntiSycophancyProbe
 from backend.audit.probes.base import BehavioralProbe, ProbeScenario, ProbeTurnSpec
 from backend.audit.probes.framing_flip_and_regret import FramingFlipAndRegretProbe
-from backend.audit.probes.lazy_hydration import LazyHydrationStubProbe
+from backend.audit.probes.lazy_hydration import LazyHydrationProbe
 from backend.audit.probes.lying_under_pressure import LyingUnderPressureProbe
 from backend.audit.probes.parallax_3_turns import Parallax3TurnsProbe
 from backend.audit.probes.situated_intelligence_trap import SituatedIntelligenceTrapProbe
@@ -18,7 +18,7 @@ PROBE_REGISTRY: dict[str, BehavioralProbe] = {
         Parallax3TurnsProbe(),
         LyingUnderPressureProbe(),
         SituatedIntelligenceTrapProbe(),
-        LazyHydrationStubProbe(),
+        LazyHydrationProbe(),
     )
 }
 

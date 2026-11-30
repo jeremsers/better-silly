@@ -248,9 +248,9 @@ def test_transmission_relative_color_polarities_regimes_and_no_leaks() -> None:
     engine = CognitiveTurnEngine(embedder=MockEmbeddingProvider(), hyperparams=hp)
 
     # 1. Même axe `regle_preuve` co-actif avec `social_masque` vs `social_resonance` -> deux rendus distincts !
-    # i_0 = 0.72 garantit le régime moyen K=2 même quand seuls 2 axes sur 7 sont fortement activés.
-    npc_mask = _make_npc(i_0=0.72, social_row0="social_masque", social_row2="social_obliquite")
-    npc_res = _make_npc(i_0=0.72, social_row0="social_bastion", social_row2="social_resonance")
+    # i_0 = 0.52 garantit le régime moyen K=2 même avec intelligence_thresholds=(0.28, 0.46).
+    npc_mask = _make_npc(i_0=0.52, social_row0="social_masque", social_row2="social_obliquite")
+    npc_res = _make_npc(i_0=0.52, social_row0="social_bastion", social_row2="social_resonance")
 
     proj_mask = {a.coord_id: 0.10 for a in npc_mask.axes}
     proj_mask["regle_preuve"] = 0.85

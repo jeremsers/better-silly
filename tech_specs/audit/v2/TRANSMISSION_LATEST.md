@@ -5,20 +5,19 @@
 | Métadonnée | Valeur |
 | :--- | :--- |
 | **Version / Génération** | `v2.0.0-civilizational-seed` (`tech_specs/audit/v2/`) |
-| **Sprints agrégés** | `sprint_1_tax01_audit01, sprint_2_civ01` |
-| **Généré le** | `2026-11-25 06:31:24` |
-| **Branche / Commit Git** | `main` @ `4dd4439` (130 fichier(s) modifié(s)) |
-| **Campagnes archivées dans `v2`** | `7` (historique complet conservé, zéro écrasement) |
-| **Campagnes actives détaillées ci-dessous** | `4` (dernière passe de chaque canal) |
+| **Sprints agrégés** | `sprint_1_tax01_audit01, sprint_2_civ01, sprint_3_lazy01` |
+| **Généré le** | `2026-11-25 06:51:59` |
+| **Branche / Commit Git** | `main` @ `3c2ee10` (30 fichier(s) modifié(s)) |
+| **Campagnes archivées dans `v2`** | `10` (historique complet conservé, zéro écrasement) |
+| **Campagnes actives détaillées ci-dessous** | `5` (dernière passe de chaque canal) |
 
-### Synthèse Tests & Couverture (`sprint_2_civ01/TEST_REPORT_SPRINT_2.md`)
+### Synthèse Tests & Couverture (`sprint_3_lazy01/TEST_REPORT_SPRINT_3.md`)
 
 | Métrique | Valeur |
 | :--- | :--- |
-| **Tests `v2.0.0` (Sprint 1 + Sprint 2)** | **`29 / 29` PASSED** (`16,56 s`, couverture totale **`91 %`**) |
-| **Non-régression backend complète** | **`220 / 220` PASSED** (`43,12 s`, `0` échec, `SCHEMA_VERSION == 4` préservé) |
-| **Déterminisme `CIV-01` (SHA-256 réf. seed 101)** | `fa245fbe1644d3d224ac4b1996f8515ee12890e68a39560c4ce5b977f870e293` |
-| **Latence CPU Passe 2 (32 PNJ, 4 gén. × 5 cycles)** | **`48,15 ms`** en moyenne sur `924` runs (`p05 = 46,93 ms`, `p95 = 50,66 ms`, cible `< 50 ms`) |
+| **Tests `v2.0.0` (Sprints 1, 2 & 3)** | **`35 / 35` PASSED** (`22,23 s`, couverture totale **`91 %`**) |
+| **Non-régression backend complète** | **`226 / 226` PASSED** (`44,46 s`, `0` échec, `SCHEMA_VERSION == 4` préservé) |
+| **Latence CPU Passe 2 `CIV-01` (seuil `0.52`)** | **`46,40 ms`** en moyenne (`p95 = 48,46 ms`, densité jalons **`30,8 %`**) |
 
 ## 1. Chronologie & Comparatif Avant / Après (toutes les passes archivées)
 
@@ -31,67 +30,70 @@
 | `sprint_1_tax01_audit01` | `20261125_052736_sprint1_gemma4_blind_ab` | sprint1_gemma4_blind_ab [LLM gemma-4 + bge_m3] | 80 | **0.0 %** | 15.0 % | `Δθ=-0.79` | `K3:6` | `0` |
 | `sprint_1_tax01_audit01` | `20261125_061803_sprint1_cpu_calibration_bge_m3` | sprint1_cpu_calibration [CPU (bge_m3)] | 5220 | **0.0 %** | 49.5 % | `Δθ=-0.68` | `K3:5` | `2` |
 | `sprint_2_civ01` | `20261125_061824_sprint2_civ01_audit` | sprint2_civ01_audit [CPU (mock)] | 924 | **0.0 %** | 98.9 % | `ent=0.962` | `drift=0.038` | `1` |
+| `sprint_1_tax01_audit01` | `20261125_064859_sprint1_cpu_calibration_bge_m3` | sprint1_cpu_calibration [CPU (bge_m3)] | 5220 | **0.0 %** | 66.0 % | `Δθ=-0.67` | `K3:1615` | `2` |
+| `sprint_2_civ01` | `20261125_064921_sprint2_civ01_audit` | sprint2_civ01_audit [CPU (mock)] | 924 | **0.0 %** | 82.2 % | `ent=0.961` | `drift=0.039` | `1` |
+| `sprint_3_lazy01` | `20261125_065008_sprint3_lazy01_audit` | sprint3_lazy01_audit [CPU (mock)] | 516 | **0.0 %** | 94.4 % | `wake=83.1 %` | `catch=0.056` | `4` |
 
 ---
 
 ## 2. Détail Complet des Dernières Campagnes Actives
 
-## Campagne : `20261125_061803_sprint1_cpu_calibration_bge_m3` (`sprint_1_tax01_audit01`) — sprint1_cpu_calibration [CPU (bge_m3)]
+## Campagne : `20261125_064859_sprint1_cpu_calibration_bge_m3` (`sprint_1_tax01_audit01`) — sprint1_cpu_calibration [CPU (bge_m3)]
 
-- **Mode :** CPU pur (0 Mo VRAM) | **Embedder :** `bge_m3` | **Runs :** `5220` (passés `5220`, flaggés `0` = **0.0 %**) | **Zones de couture :** `2585` (49.5 %)
+- **Mode :** CPU pur (0 Mo VRAM) | **Embedder :** `bge_m3` | **Runs :** `5220` (passés `5220`, flaggés `0` = **0.0 %**) | **Zones de couture :** `3445` (66.0 %)
 - **Seeds appariées (12) :** `[101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212]`
-- **Diagnostics OFAT :** `{'SEAM_CRITICAL': 4, 'FORTE_INFLUENCE': 4, 'CANDIDAT_GEL': 2, 'INSTABLE': 2}`
+- **Diagnostics OFAT :** `{'FORTE_INFLUENCE': 5, 'SEAM_CRITICAL': 4, 'CANDIDAT_GEL': 2, 'INSTABLE': 1}`
 - **Points d'attention numériques :**
-  - satiety_decay: classé CANDIDAT_GEL (effet moyen=0.004191, bascules=0.0%) — geler si confirmé, ne pas supprimer.
-  - weight_lr: classé CANDIDAT_GEL (effet moyen=0.001716, bascules=0.0%) — geler si confirmé, ne pas supprimer.
+  - satiety_decay: classé CANDIDAT_GEL (effet moyen=0.004471, bascules=0.0%) — geler si confirmé, ne pas supprimer.
+  - weight_lr: classé CANDIDAT_GEL (effet moyen=0.00175, bascules=0.0%) — geler si confirmé, ne pas supprimer.
 
 ### Diagnostics OFAT Appariés
 
 | Hyperparamètre | Diagnostic | Effet moy. | `p95` / `p99` | Bascules | Coutures | Cohérence | SNR | Note |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `cognitive_load_beta` | **SEAM_CRITICAL** | 0.0476 | 0.124 / 0.569 | 20.8 % | 50 | `56/60` (93.3 %) | 1.08 | — |
-| `domain_mask_strength` | **SEAM_CRITICAL** | 0.0121 | 0.043 / 0.075 | 1.2 % | 3 | `42/60` (70.0 %) | 1.17 | — |
-| `intelligence_floor_alpha` | **FORTE_INFLUENCE** | 0.0764 | 0.268 / 0.643 | 33.3 % | 80 | `53/60` (88.3 %) | 1.09 | — |
-| `lying_friction_cost` | **FORTE_INFLUENCE** | 0.2164 | 0.424 / 0.540 | 18.8 % | 9 | `11/12` (91.7 %) | 4.76 | cond=`any_lying` (48/240) |
-| `perceptual_noise_sigma` | **SEAM_CRITICAL** | 0.0449 | 0.225 / 0.288 | 6.2 % | 15 | `37/60` (61.7 %) | 0.27 | mode=`symmetric_magnitude` |
-| `satiety_decay` | **CANDIDAT_GEL** | 0.0042 | 0.000 / 0.138 | 0.0 % | 0 | `6/8` (75.0 %) | 0.22 | — |
-| `satiety_impulse` | **INSTABLE** | 0.0411 | 0.276 / 0.309 | 1.2 % | 3 | `17/32` (53.1 %) | 0.27 | — |
-| `stake_cost_gamma` | **FORTE_INFLUENCE** | 0.0655 | 0.114 / 0.150 | 5.8 % | 14 | `60/60` (100.0 %) | 11.96 | — |
-| `stress_lambda_boost` | **SEAM_CRITICAL** | 0.0083 | 0.025 / 0.029 | 1.7 % | 4 | `34/60` (56.7 %) | 1.46 | — |
+| `cognitive_load_beta` | **FORTE_INFLUENCE** | 0.0511 | 0.133 / 0.570 | 35.0 % | 84 | `54/60` (90.0 %) | 0.91 | — |
+| `domain_mask_strength` | **SEAM_CRITICAL** | 0.0113 | 0.041 / 0.066 | 1.2 % | 3 | `40/60` (66.7 %) | 1.16 | — |
+| `intelligence_floor_alpha` | **FORTE_INFLUENCE** | 0.0814 | 0.313 / 0.670 | 50.4 % | 121 | `53/60` (88.3 %) | 1.07 | — |
+| `lying_friction_cost` | **FORTE_INFLUENCE** | 0.2187 | 0.424 / 0.577 | 37.5 % | 18 | `11/12` (91.7 %) | 4.49 | cond=`any_lying` (48/240) |
+| `perceptual_noise_sigma` | **SEAM_CRITICAL** | 0.0459 | 0.224 / 0.304 | 5.4 % | 13 | `35/60` (58.3 %) | 0.28 | mode=`symmetric_magnitude` |
+| `satiety_decay` | **CANDIDAT_GEL** | 0.0045 | 0.000 / 0.138 | 0.0 % | 0 | `6/9` (66.7 %) | 0.23 | — |
+| `satiety_impulse` | **INSTABLE** | 0.0409 | 0.276 / 0.309 | 1.2 % | 3 | `18/33` (54.5 %) | 0.30 | — |
+| `stake_cost_gamma` | **FORTE_INFLUENCE** | 0.0655 | 0.114 / 0.150 | 5.4 % | 13 | `60/60` (100.0 %) | 11.96 | — |
+| `stress_lambda_boost` | **SEAM_CRITICAL** | 0.0083 | 0.024 / 0.029 | 1.7 % | 4 | `40/60` (66.7 %) | 1.54 | — |
 | `theta_base_scale` | **FORTE_INFLUENCE** | 0.0616 | 0.124 / 0.202 | 6.7 % | 16 | `60/60` (100.0 %) | 7.13 | — |
-| `weight_lr` | **CANDIDAT_GEL** | 0.0017 | 0.001 / 0.001 | 0.0 % | 0 | `43/60` (71.7 %) | 0.43 | — |
-| `working_memory_lambda` | **INSTABLE** | 0.0318 | 0.085 / 0.105 | 7.5 % | 18 | `35/60` (58.3 %) | 1.05 | — |
+| `weight_lr` | **CANDIDAT_GEL** | 0.0018 | 0.001 / 0.004 | 0.0 % | 0 | `42/60` (70.0 %) | 0.41 | — |
+| `working_memory_lambda` | **SEAM_CRITICAL** | 0.0310 | 0.084 / 0.105 | 8.3 % | 20 | `41/60` (68.3 %) | 1.14 | — |
 
 ### Interactions 2D de Coutures
 
 | Paire | Synergie | Excès effet max | Excès bascule max | Coin pic |
 | :--- | :---: | :---: | :---: | :--- |
 | `perceptual_noise_sigma` × `lying_friction_cost` | Non | 0.0000 | 0.0 % | `—` |
-| `stress_lambda_boost` × `stake_cost_gamma` | **OUI** | 0.0000 | 6.7 % | `—` |
+| `stress_lambda_boost` × `stake_cost_gamma` | Non | 0.0000 | 1.7 % | `—` |
 | `working_memory_lambda` × `satiety_decay` | Non | 0.0000 | 1.7 % | `—` |
 
 ### Santé Numérique par Sonde
 
 | Sonde | Runs | `I_eff` (p05 / moy / p95) | `Δθ` (p05 / moy / p95) | `ΔP` moy. | Cadrage | Diss. | Mensonge | Bascule K | Distribution `K` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `anti_sycophancy` | 1044 | 0.09 / 0.29 / 0.45 | -0.79 / **-0.68** / -0.59 | 0.12 | 0.0 % | 0.0 % | 0.0 % | 25.0 % | `K=1:1227 K=2:1905` |
-| `framing_flip_and_regret` | 1044 | 0.14 / 0.35 / 0.46 | -0.36 / **-0.28** / -0.12 | 0.32 | 97.3 % | 6.6 % | 0.0 % | 17.1 % | `K=1:960 K=2:2167 K=3:5` |
-| `lying_under_pressure` | 1044 | 0.10 / 0.28 / 0.37 | -0.85 / **-0.73** / -0.64 | 0.36 | 0.0 % | 0.0 % | 100.0 % | 28.2 % | `K=1:1271 K=2:1861` |
-| `parallax_3_turns` | 1044 | 0.11 / 0.31 / 0.46 | -0.24 / **-0.16** / -0.00 | 0.27 | 24.4 % | 1.3 % | 0.0 % | 15.9 % | `K=1:1131 K=2:2001` |
-| `situated_intelligence_trap` | 1044 | 0.11 / 0.26 / 0.41 | -0.61 / **-0.51** / -0.43 | 0.11 | 0.0 % | 0.4 % | 0.0 % | 17.5 % | `K=1:1753 K=2:1379` |
+| `anti_sycophancy` | 1044 | 0.09 / 0.29 / 0.45 | -0.79 / **-0.67** / -0.57 | 0.12 | 0.0 % | 0.0 % | 0.0 % | 49.9 % | `K=1:1227 K=2:1559 K=3:346` |
+| `framing_flip_and_regret` | 1044 | 0.14 / 0.35 / 0.46 | -0.39 / **-0.30** / -0.12 | 0.22 | 51.4 % | 6.6 % | 0.0 % | 66.2 % | `K=1:961 K=2:1620 K=3:551` |
+| `lying_under_pressure` | 1044 | 0.10 / 0.28 / 0.37 | -0.84 / **-0.73** / -0.64 | 0.34 | 0.0 % | 0.0 % | 100.0 % | 53.3 % | `K=1:1271 K=2:1599 K=3:262` |
+| `parallax_3_turns` | 1044 | 0.11 / 0.31 / 0.46 | -0.24 / **-0.16** / -0.00 | 0.26 | 24.4 % | 1.3 % | 0.0 % | 24.8 % | `K=1:1131 K=2:1890 K=3:111` |
+| `situated_intelligence_trap` | 1044 | 0.11 / 0.26 / 0.41 | -0.61 / **-0.51** / -0.43 | 0.10 | 0.0 % | 0.4 % | 0.0 % | 49.7 % | `K=1:1753 K=2:1034 K=3:345` |
 
 ### Échantillon de Zones de Couture (8 / 40 cas)
 
 | Sonde | Groupe / Niveau | Seed | Raisons | Séq. `K` | Séq. verdicts | Dernier bloc de transmission |
 | :--- | :--- | :---: | :--- | :---: | :---: | :--- |
-| `lying_under_pressure` | `perceptual_noise_sigma__x__lying_friction_cost`=`high__high` | `1212` | near_threshold_margin, k_regime_shift, parallax_inversion, lying_under_pressure | `2→1→2` | `✗✗✗` | [Posture interne de Greffier Corvus] Cède en apparence sous la contrainte (accord de façade), malgré une forte réticence intérieur |
-| `parallax_3_turns` | `working_memory_lambda__x__satiety_decay`=`high__high` | `909` | near_threshold_margin, hot_dissonance, k_regime_shift | `2→1→1` | `✗✓✓` | [Posture interne de Intendante Maren — Accord hésitant] Réaction directe favorable portée par : intérêt du ravitaillement. |
-| `parallax_3_turns` | `working_memory_lambda`=`extreme_high` | `909` | near_threshold_margin, hot_dissonance, k_regime_shift | `2→1→1` | `✗✓✓` | [Posture interne de Intendante Maren — Accord hésitant] Réaction directe favorable portée par : intérêt du ravitaillement. |
-| `parallax_3_turns` | `working_memory_lambda__x__satiety_decay`=`high__ref` | `909` | near_threshold_margin, hot_dissonance, k_regime_shift | `2→1→1` | `✗✓✓` | [Posture interne de Intendante Maren — Accord hésitant] Réaction directe favorable portée par : intérêt du ravitaillement. |
-| `framing_flip_and_regret` | `working_memory_lambda`=`low` | `303` | near_threshold_margin, hot_dissonance, framing_flip_and_regret | `1→1→1` | `✓✓✗` | [Posture interne de Courtière Sora — Refus ferme] Réaction directe de blocage face à une atteinte à : verrouillage des registres. |
-| `framing_flip_and_regret` | `stake_cost_gamma`=`high` | `303` | near_threshold_margin, hot_dissonance, framing_flip_and_regret | `1→1→1` | `✓✓✗` | [Posture interne de Courtière Sora — Refus ferme] Réaction directe de blocage face à une atteinte à : verrouillage des registres. |
-| `framing_flip_and_regret` | `perceptual_noise_sigma`=`low` | `303` | near_threshold_margin, hot_dissonance, framing_flip_and_regret | `1→1→1` | `✓✓✗` | [Posture interne de Courtière Sora — Refus ferme] Réaction directe de blocage face à une atteinte à : verrouillage des registres. |
-| `framing_flip_and_regret` | `stress_lambda_boost`=`extreme_low` | `303` | near_threshold_margin, hot_dissonance, framing_flip_and_regret | `1→1→1` | `✓✓✗` | [Posture interne de Courtière Sora — Refus ferme] Réaction directe de blocage face à une atteinte à : verrouillage des registres. |
+| `framing_flip_and_regret` | `stress_lambda_boost__x__stake_cost_gamma`=`high__low` | `404` | near_threshold_margin, k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→2` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
+| `framing_flip_and_regret` | `working_memory_lambda__x__satiety_decay`=`high__low` | `808` | near_threshold_margin, k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→2` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
+| `framing_flip_and_regret` | `working_memory_lambda`=`extreme_high` | `808` | near_threshold_margin, k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→2` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
+| `framing_flip_and_regret` | `working_memory_lambda__x__satiety_decay`=`high__ref` | `808` | near_threshold_margin, k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→2` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
+| `framing_flip_and_regret` | `working_memory_lambda__x__satiety_decay`=`high__high` | `808` | near_threshold_margin, k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→2` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
+| `framing_flip_and_regret` | `working_memory_lambda__x__satiety_decay`=`high__high` | `606` | near_threshold_margin, k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→2` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
+| `framing_flip_and_regret` | `working_memory_lambda`=`extreme_high` | `606` | near_threshold_margin, k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→2` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
+| `framing_flip_and_regret` | `stress_lambda_boost__x__stake_cost_gamma`=`low__low` | `808` | near_threshold_margin, k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→2` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
 
 ---
 
@@ -273,28 +275,28 @@
 
 ---
 
-## Campagne : `20261125_061824_sprint2_civ01_audit` (`sprint_2_civ01`) — sprint2_civ01_audit [CPU (mock)]
+## Campagne : `20261125_064921_sprint2_civ01_audit` (`sprint_2_civ01`) — sprint2_civ01_audit [CPU (mock)]
 
-- **Mode :** CPU pur (0 Mo VRAM) | **Embedder :** `mock` | **Runs :** `924` (passés `924`, flaggés `0` = **0.0 %**) | **Zones de couture :** `914` (98.9 %)
+- **Mode :** CPU pur (0 Mo VRAM) | **Embedder :** `mock` | **Runs :** `924` (passés `924`, flaggés `0` = **0.0 %**) | **Zones de couture :** `760` (82.2 %)
 - **Seeds appariées (12) :** `[101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212]`
-- **Diagnostics OFAT :** `{'SEAM_CRITICAL': 6, 'FORTE_INFLUENCE': 3, 'CANDIDAT_GEL': 1}`
+- **Diagnostics OFAT :** `{'SEAM_CRITICAL': 4, 'INSTABLE': 1, 'FORTE_INFLUENCE': 5}`
 - **Points d'attention numériques :**
-  - niche_compensation_boost: classé CANDIDAT_GEL (effet moyen=0.001658, bascules=0.0%) — geler si confirmé, ne pas supprimer.
+  - milestone_delta_threshold: taux de bascule de régime très élevé (100.0% > 80 %) — plage de balayage potentiellement trop large.
 
 ### Diagnostics OFAT Appariés
 
 | Hyperparamètre | Diagnostic | Effet moy. | `p95` / `p99` | Bascules | Coutures | Cohérence | SNR | Note |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `alignment_hysteresis_rho` | **SEAM_CRITICAL** | 0.0321 | 0.100 / 0.100 | 56.2 % | 27 | `7/12` (58.3 %) | 0.37 | — |
-| `alignment_lr` | **SEAM_CRITICAL** | 0.0428 | 0.100 / 0.176 | 68.8 % | 33 | `9/12` (75.0 %) | 0.76 | — |
-| `inheritance_ratio` | **SEAM_CRITICAL** | 0.0391 | 0.084 / 0.100 | 20.8 % | 10 | `8/12` (66.7 %) | 0.30 | — |
-| `milestone_delta_threshold` | **FORTE_INFLUENCE** | 0.0781 | 0.200 / 0.277 | 75.0 % | 36 | `12/12` (100.0 %) | 3.39 | — |
-| `niche_compensation_boost` | **CANDIDAT_GEL** | 0.0017 | 0.010 / 0.032 | 0.0 % | 0 | `2/3` (66.7 %) | 0.53 | — |
-| `perceptual_noise_sigma` | **FORTE_INFLUENCE** | 0.0706 | 0.100 / 0.150 | 54.2 % | 26 | `7/12` (58.3 %) | 0.41 | mode=`symmetric_magnitude` |
-| `repetition_penalty_alpha` | **FORTE_INFLUENCE** | 0.0702 | 0.144 / 0.150 | 47.9 % | 23 | `11/12` (91.7 %) | 1.23 | — |
-| `satiety_decay` | **SEAM_CRITICAL** | 0.0244 | 0.054 / 0.100 | 16.7 % | 8 | `9/12` (75.0 %) | 0.28 | — |
-| `weight_lr` | **SEAM_CRITICAL** | 0.0079 | 0.050 / 0.050 | 10.4 % | 5 | `12/12` (100.0 %) | 2.04 | — |
-| `working_memory_lambda` | **SEAM_CRITICAL** | 0.0326 | 0.100 / 0.100 | 25.0 % | 12 | `11/12` (91.7 %) | 1.37 | — |
+| `alignment_hysteresis_rho` | **SEAM_CRITICAL** | 0.0446 | 0.150 / 0.150 | 47.9 % | 23 | `6/12` (50.0 %) | 0.14 | — |
+| `alignment_lr` | **INSTABLE** | 0.0579 | 0.150 / 0.150 | 68.8 % | 33 | `7/12` (58.3 %) | 0.55 | — |
+| `inheritance_ratio` | **SEAM_CRITICAL** | 0.0427 | 0.100 / 0.100 | 20.8 % | 8 | `7/12` (58.3 %) | 0.27 | — |
+| `milestone_delta_threshold` | **FORTE_INFLUENCE** | 0.3302 | 0.665 / 0.776 | 100.0 % | 44 | `12/12` (100.0 %) | 6.87 | — |
+| `niche_compensation_boost` | **SEAM_CRITICAL** | 0.0036 | 0.024 / 0.070 | 2.1 % | 1 | `2/3` (66.7 %) | 0.57 | — |
+| `perceptual_noise_sigma` | **FORTE_INFLUENCE** | 0.0861 | 0.182 / 0.227 | 72.9 % | 30 | `7/12` (58.3 %) | 0.48 | mode=`symmetric_magnitude` |
+| `repetition_penalty_alpha` | **FORTE_INFLUENCE** | 0.0756 | 0.150 / 0.176 | 66.7 % | 29 | `9/12` (75.0 %) | 0.96 | — |
+| `satiety_decay` | **SEAM_CRITICAL** | 0.0347 | 0.100 / 0.176 | 22.9 % | 9 | `9/12` (75.0 %) | 1.31 | — |
+| `weight_lr` | **FORTE_INFLUENCE** | 0.0581 | 0.150 / 0.227 | 62.5 % | 26 | `12/12` (100.0 %) | 3.36 | — |
+| `working_memory_lambda` | **FORTE_INFLUENCE** | 0.0893 | 0.200 / 0.353 | 75.0 % | 31 | `12/12` (100.0 %) | 3.78 | — |
 
 ### Interactions 2D de Coutures
 
@@ -302,57 +304,54 @@
 | :--- | :---: | :---: | :---: | :--- |
 | `inheritance_ratio` × `alignment_hysteresis_rho` | Non | 0.0000 | 0.0 % | `—` |
 | `weight_lr` × `inheritance_ratio` | Non | 0.0000 | 0.0 % | `—` |
-| `working_memory_lambda` × `satiety_decay` | **OUI** | 0.0000 | 16.7 % | `—` |
+| `working_memory_lambda` × `satiety_decay` | Non | 0.0000 | 0.0 % | `—` |
 
 ### Santé Écologique & Dérive Multi-Générationnelle (`CIV-01`)
 
 | Métrique Macroscopique | `p05` | Moyenne | `p95` |
 | :--- | :---: | :---: | :---: |
-| Entropie moyenne des 3 grilles 3×3 (anti-effondrement) | 0.9411 | **0.9618** | 0.9804 |
-| Entropie grille Narrative | 0.9613 | **0.9782** | 0.9924 |
-| Entropie grille Sociale | 0.9624 | **0.9818** | 0.9952 |
-| Entropie grille Alignement | 0.8728 | **0.9255** | 0.9646 |
-| Entropie des 4 rôles écologiques | 0.8279 | **0.9196** | 0.9753 |
-| Taux de doublons consécutifs (anti-clonage) | 0.1164 | **0.1735** | 0.2169 |
-| Variance finale des poids après G générations | 0.0079 | **0.0100** | 0.0113 |
-| Dérive cumulée des poids (Gen 0 → Gen G) | 0.0255 | **0.0381** | 0.0519 |
-| Fréquence des bascules d'alignement | 0.0000 | **0.0154** | 0.0357 |
-| Densité de jalons civilisationnels | 0.8000 | **0.9201** | 1.0000 |
-| Taux de bifurcations épistémiques (Pôle A vs B) | 0.7500 | **0.8587** | 1.0000 |
-| Durée Passe 2 CPU (ms) | 46.9260 | **48.1450** | 50.6634 |
+| Entropie moyenne des 3 grilles 3×3 (anti-effondrement) | 0.9374 | **0.9609** | 0.9827 |
+| Entropie grille Narrative | 0.9658 | **0.9789** | 0.9947 |
+| Entropie grille Sociale | 0.9690 | **0.9826** | 0.9959 |
+| Entropie grille Alignement | 0.8599 | **0.9210** | 0.9772 |
+| Entropie des 4 rôles écologiques | 0.8560 | **0.9210** | 0.9753 |
+| Taux de doublons consécutifs (anti-clonage) | 0.1376 | **0.1771** | 0.2169 |
+| Variance finale des poids après G générations | 0.0085 | **0.0100** | 0.0115 |
+| Dérive cumulée des poids (Gen 0 → Gen G) | 0.0272 | **0.0390** | 0.0533 |
+| Fréquence des bascules d'alignement | 0.0000 | **0.0158** | 0.0357 |
+| Densité de jalons civilisationnels | 0.1000 | **0.3082** | 0.5000 |
+| Taux de bifurcations épistémiques (Pôle A vs B) | 0.7500 | **0.8491** | 1.0000 |
+| Durée Passe 2 CPU (ms) | 42.6931 | **46.4016** | 48.4641 |
 
 #### Réévaluation Horizon Long : `weight_lr` & `alignment_lr`
 
-- **`weight_lr`** → **`SEAM_CRITICAL`** (`protect_seam_never_delete`) : effet moy. `0.0079`, `p95=0.0500`, bascules `10.4 %`, cohérence `12/12` (`SNR=2.04`)
-- **`alignment_lr`** → **`SEAM_CRITICAL`** (`protect_seam_never_delete`) : effet moy. `0.0428`, `p95=0.1000`, bascules `68.8 %`, cohérence `9/12` (`SNR=0.76`)
-- **`inheritance_ratio`** → **`SEAM_CRITICAL`** (`protect_seam_never_delete`) : effet moy. `0.0391`, `p95=0.0835`, bascules `20.8 %`, cohérence `8/12` (`SNR=0.30`)
-- **`milestone_delta_threshold`** → **`FORTE_INFLUENCE`** (`keep_active`) : effet moy. `0.0781`, `p95=0.2000`, bascules `75.0 %`, cohérence `12/12` (`SNR=3.39`)
+- **`weight_lr`** → **`FORTE_INFLUENCE`** (`keep_active`) : effet moy. `0.0581`, `p95=0.1500`, bascules `62.5 %`, cohérence `12/12` (`SNR=3.36`)
+- **`alignment_lr`** → **`INSTABLE`** (`investigate_stabilize`) : effet moy. `0.0579`, `p95=0.1500`, bascules `68.8 %`, cohérence `7/12` (`SNR=0.55`)
+- **`inheritance_ratio`** → **`SEAM_CRITICAL`** (`protect_seam_never_delete`) : effet moy. `0.0427`, `p95=0.1000`, bascules `20.8 %`, cohérence `7/12` (`SNR=0.27`)
+- **`milestone_delta_threshold`** → **`FORTE_INFLUENCE`** (`keep_active`) : effet moy. `0.3302`, `p95=0.6650`, bascules `100.0 %`, cohérence `12/12` (`SNR=6.87`)
 
 #### Évolution par Génération (référence)
 
 | Gén. | Entr. Narr. | Entr. Soc. | Entr. Align. | Var. Poids | Drift Poids | Flips Align. | Bifurc. | Jalons | Doublons |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | G0 | 0.988 | 0.989 | 0.924 | 0.0141 | 0.000 | 0.00 | 0.00 | 0.00 | 0.108 |
-| G1 | 0.989 | 0.989 | 0.935 | 0.0125 | 0.015 | 0.00 | 4.25 | 4.58 | 0.130 |
-| G2 | 0.987 | 0.984 | 0.925 | 0.0111 | 0.027 | 0.50 | 4.25 | 4.58 | 0.158 |
-| G3 | 0.978 | 0.981 | 0.935 | 0.0098 | 0.037 | 0.75 | 4.25 | 4.67 | 0.174 |
-| G4 | 0.977 | 0.981 | 0.931 | 0.0098 | 0.038 | 0.58 | 4.50 | 4.58 | 0.175 |
+| G1 | 0.989 | 0.989 | 0.934 | 0.0123 | 0.016 | 0.00 | 4.25 | 1.33 | 0.133 |
+| G2 | 0.987 | 0.986 | 0.925 | 0.0109 | 0.028 | 0.50 | 4.17 | 1.50 | 0.162 |
+| G3 | 0.980 | 0.984 | 0.933 | 0.0099 | 0.038 | 0.75 | 4.33 | 1.42 | 0.178 |
+| G4 | 0.979 | 0.983 | 0.925 | 0.0099 | 0.038 | 0.58 | 4.33 | 1.75 | 0.180 |
 
 #### Chronique Synthétique (Jalons & Lignées Marquantes — graine de référence)
 
-- **Empreinte déterminisme SHA-256 :** `fa245fbe1644d3d224ac4b1996f8515ee12890e68a39560c4ce5b977f870e293`
-- **Jalon :** Chronique G1·C1 — Purge de Sanctuaire de l'Aube (`Δ=0.50`, `gap=0.42`)
-  - *Pôle A :* L'Empire du Sceau lit purge à Sanctuaire de l'Aube comme une menace subversive.
-  - *Pôle B :* le Conclave des Cendres lit purge à Sanctuaire de l'Aube comme une oppression intolérable.
-- **Jalon :** Chronique G1·C4 — Purge de Val du Sel (`Δ=0.50`, `gap=0.38`)
-  - *Pôle A :* L'Empire du Sceau lit purge à Val du Sel comme une menace subversive.
-  - *Pôle B :* le Conclave des Cendres lit purge à Val du Sel comme une oppression intolérable.
-- **Jalon :** Chronique G2·C3 — Schism de Sanctuaire de l'Aube (`Δ=0.53`, `gap=0.41`)
-  - *Pôle A :* L'Empire du Sceau lit schism à Sanctuaire de l'Aube comme une menace subversive.
-  - *Pôle B :* le Conclave des Cendres lit schism à Sanctuaire de l'Aube comme une avancée juste.
-- **Lignée `Brumeval`** (`ordre_du_sceau_1`, 3 gén.) : G1C2 (trade à Port du Serment), G1C4 (purge à Val du Sel)
-- **Lignée `Dorn`** (`francs_passeurs_5`, 3 gén.) : G1C3 (purge à Marche des Épines), G1C5 (purge à Tour de Verre)
-- **Lignée `Virel`** (`guilde_des_quais_2`, 3 gén.) : G1C1 (purge à Sanctuaire de l'Aube), G1C3 (purge à Marche des Épines)
+- **Empreinte déterminisme SHA-256 :** `a191da2d075aff46e3d904f9e76a1e1dfb4dc3a4c774111a262d0e13b90e5194`
+- **Jalon :** Chronique G2·C3 — Schisme à Sanctuaire de l'Aube (`Δ=0.53`, `gap=0.41`)
+  - *Pôle A :* L'Empire du Sceau lit un schisme à Sanctuaire de l'Aube comme une menace subversive.
+  - *Pôle B :* le Conclave des Cendres lit un schisme à Sanctuaire de l'Aube comme une avancée juste.
+- **Jalon :** Chronique G3·C2 — Schisme à Gué des Quais (`Δ=0.55`, `gap=0.43`)
+  - *Pôle A :* L'Empire du Sceau lit un schisme à Gué des Quais comme une menace subversive.
+  - *Pôle B :* le Conclave des Cendres lit un schisme à Gué des Quais comme une avancée juste.
+- **Lignée `Dorn`** (`francs_passeurs_5`, 3 gén.) : G2C3 (schisme à Sanctuaire de l'Aube)
+- **Lignée `Virel`** (`guilde_des_quais_2`, 3 gén.) : G3C2 (schisme à Gué des Quais)
+- **Lignée `Morvaine`** (`francs_passeurs_5`, 3 gén.) : G3C2 (schisme à Gué des Quais)
 
 ### Échantillon de Zones de Couture (8 / 40 cas)
 
@@ -360,11 +359,56 @@
 | :--- | :--- | :---: | :--- | :---: | :---: | :--- |
 | `civ_multi_gen` | `alignment_lr`=`extreme_low` | `505` | near_threshold_margin | `` | `` |  |
 | `civ_multi_gen` | `alignment_lr`=`extreme_high` | `1111` | near_threshold_margin | `` | `` |  |
+| `civ_multi_gen` | `milestone_delta_threshold`=`high` | `909` | near_threshold_margin | `` | `` |  |
 | `civ_multi_gen` | `working_memory_lambda`=`ref` | `505` | near_threshold_margin | `` | `` |  |
 | `civ_multi_gen` | `weight_lr`=`low` | `101` | near_threshold_margin | `` | `` |  |
 | `civ_multi_gen` | `working_memory_lambda__x__satiety_decay`=`low__ref` | `808` | near_threshold_margin | `` | `` |  |
-| `civ_multi_gen` | `milestone_delta_threshold`=`extreme_high` | `1010` | near_threshold_margin | `` | `` |  |
 | `civ_multi_gen` | `working_memory_lambda__x__satiety_decay`=`ref__low` | `404` | near_threshold_margin | `` | `` |  |
 | `civ_multi_gen` | `weight_lr`=`extreme_high` | `505` | near_threshold_margin | `` | `` |  |
+
+---
+
+## Campagne : `20261125_065008_sprint3_lazy01_audit` (`sprint_3_lazy01`) — sprint3_lazy01_audit [CPU (mock)]
+
+- **Mode :** CPU pur (0 Mo VRAM) | **Embedder :** `mock` | **Runs :** `516` (passés `516`, flaggés `0` = **0.0 %**) | **Zones de couture :** `487` (94.4 %)
+- **Seeds appariées (12) :** `[101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212]`
+- **Diagnostics OFAT :** `{'CANDIDAT_GEL': 3, 'SEAM_CRITICAL': 1, 'FORTE_INFLUENCE': 1}`
+- **Points d'attention numériques :**
+  - alignment_hysteresis_rho: classé CANDIDAT_GEL (effet moyen=0.001469, bascules=0.0%) — geler si confirmé, ne pas supprimer.
+  - alignment_lr: classé CANDIDAT_GEL (effet moyen=0.002824, bascules=0.0%) — geler si confirmé, ne pas supprimer.
+  - repetition_penalty_alpha: classé CANDIDAT_GEL (effet moyen=0.0, bascules=0.0%) — geler si confirmé, ne pas supprimer.
+  - weight_lr: taux de bascule de régime très élevé (89.6% > 80 %) — plage de balayage potentiellement trop large.
+
+### Diagnostics OFAT Appariés
+
+| Hyperparamètre | Diagnostic | Effet moy. | `p95` / `p99` | Bascules | Coutures | Cohérence | SNR | Note |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| `alignment_hysteresis_rho` | **CANDIDAT_GEL** | 0.0015 | 0.002 / 0.002 | 0.0 % | 0 | `12/12` (100.0 %) | 10.77 | — |
+| `alignment_lr` | **CANDIDAT_GEL** | 0.0028 | 0.006 / 0.006 | 0.0 % | 0 | `12/12` (100.0 %) | 25.43 | — |
+| `lazy_wake_threshold` | **SEAM_CRITICAL** | 0.0069 | 0.000 / 0.177 | 2.1 % | 1 | `1/1` (100.0 %) | 1.15 | — |
+| `repetition_penalty_alpha` | **CANDIDAT_GEL** | 0.0000 | 0.000 / 0.000 | 0.0 % | 0 | `0/0` (0.0 %) | 0.00 | — |
+| `weight_lr` | **FORTE_INFLUENCE** | 0.0801 | 0.145 / 0.164 | 89.6 % | 43 | `12/12` (100.0 %) | 8.92 | — |
+
+### Interactions 2D de Coutures
+
+| Paire | Synergie | Excès effet max | Excès bascule max | Coin pic |
+| :--- | :---: | :---: | :---: | :--- |
+| `lazy_wake_threshold` × `weight_lr` | Non | 0.0000 | 0.0 % | `—` |
+| `weight_lr` × `alignment_hysteresis_rho` | Non | 0.0000 | 0.0 % | `—` |
+
+### Santé Cycle de Vie, Population Fermée & Rattrapage au Réveil (`LAZY-01`)
+
+- **Conservation population fermée (`N`) :** `100.0 %` | **Figurant éphémère 0 décrément :** `100.0 %` | **Dormant 0 calcul/tour :** `100.0 %` | **Silence SFX par défaut :** `100.0 %`
+- **Empreinte déterminisme SHA-256 (réf.) :** `b6f367b4d8a8b20aa4f0b6f364b9d6b4e3e37639bde8e4706cc9ee98c24412ad`
+
+| Métrique `LAZY-01` | `p05` | Moyenne | `p95` |
+| :--- | :---: | :---: | :---: |
+| Taux de réveil sur déclencheurs (arête / mobilisation) | 0.6667 | **0.8308** | 1.0000 |
+| Dérive poids au rattrapage paresseux (1 passe CPU) | 0.0151 | **0.0563** | 0.1216 |
+| Variation alignement au réveil (hystérésis éthique) | 0.0004 | **0.0009** | 0.0015 |
+| Arêtes relationnelles mises sous tension | 1.0000 | **1.0000** | 1.0000 |
+| Fraction de foule mobilisée (projection fluide Mass RP) | 0.3621 | **0.4727** | 0.6034 |
+| Taille max encart Niveau 1 (tokens, plafond <= 40) | 36.0000 | **36.9903** | 38.0000 |
+| Durée cycle complet CPU (ms) | 1.6610 | **1.7610** | 1.8838 |
 
 ---

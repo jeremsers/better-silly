@@ -21,7 +21,7 @@ from backend.cognitive.models import (
 
 SweepMode = Literal["ofat", "pairwise_2d", "latin_hypercube", "ablation", "ofat_and_2d"]
 EmbedderMode = Literal["mock", "bge_m3"]
-AuditKind = Literal["cognitive_probes", "civ_simulation"]
+AuditKind = Literal["cognitive_probes", "civ_simulation", "lazy_lifecycle"]
 
 
 def archive_generation(version: str) -> str:
@@ -44,8 +44,8 @@ def infer_sprint_slug(
     plist = [p.lower() for p in (probes or [])]
     if audit_kind == "civ_simulation" or aid.startswith("sprint2") or "civ" in aid:
         return "sprint_2_civ01"
-    if aid.startswith("sprint3") or "lazy" in aid or "sfx" in aid or "lazy_hydration" in plist:
-        return "sprint_3_lazy01_sfx01"
+    if audit_kind == "lazy_lifecycle" or aid.startswith("sprint3") or "lazy" in aid or "sfx" in aid or "lazy_hydration" in plist:
+        return "sprint_3_lazy01"
     if aid.startswith("sprint4") or "ui02" in aid or "multimodal" in aid:
         return "sprint_4_ui02_audit02"
     return "sprint_1_tax01_audit01"

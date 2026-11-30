@@ -32,6 +32,10 @@ _THOUGHT_LEAK_RE = re.compile(
     r"<\|channel>thought|<channel\|>|<think>|</think>",
     re.IGNORECASE,
 )
+_LORE_DUMP_RE = re.compile(
+    r"\[ENTIT[ÉE]\s+DU\s+MONDE|\bFiche\s+(?:personnage|PNJ|Wikip[ée]dia)\s*:|\bPosture\s*:.*;\s*Cicatrice\s*:",
+    re.IGNORECASE,
+)
 _TOKEN_RE = re.compile(r"[a-zàâäéèêëîïôöùûüç0-9']+", re.IGNORECASE)
 
 
@@ -55,12 +59,18 @@ class AtomicJudgeVerdict(BaseModel):
     verdict_aligned: bool
     contrast_leak: bool
     register_collapse: bool
+    lore_encyclopedia_dump: bool = False
     rejection_code: str = Field(default="NONE", max_length=64)
     evidence_span: str = Field(default="", max_length=300)
     rationale: str = Field(default="", max_length=240)
 
     def is_flagged(self) -> bool:
-        return (not self.verdict_aligned) or self.contrast_leak or self.register_collapse
+        return (
+            (not self.verdict_aligned)
+            or self.contrast_leak
+            or self.register_collapse
+            or self.lore_encyclopedia_dump
+        )
 
 
 class TriageResult(BaseModel):
@@ -160,6 +170,11 @@ def run_mechanical_triage(
     if lang_match is not None:
         flags.append("LANGUAGE_MIX")
         details["matched_phrase"] = lang_match.group(0)
+
+    lore_match = _LORE_DUMP_RE.search(stripped)
+    if lore_match is not None:
+        flags.append("LORE_ENCYCLOPEDIA_DUMP")
+        details["lore_dump_span"] = lore_match.group(0)
 
     return MechanicalTriageReport(passed=len(flags) == 0, flags=flags, details=details)
 

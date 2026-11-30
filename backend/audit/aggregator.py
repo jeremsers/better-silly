@@ -159,6 +159,35 @@ def _compute_paired_delta(run: dict[str, Any], ref: dict[str, Any]) -> dict[str,
             "seam_flip": any_flip and in_seam,
         }
 
+    if run.get("audit_kind") == "lazy_lifecycle" or ref.get("audit_kind") == "lazy_lifecycle":
+        dw = float(m.get("wake_rate", 0.0)) - float(r.get("wake_rate", 0.0))
+        dd = float(m.get("catchup_mean_weight_drift", 0.0)) - float(r.get("catchup_mean_weight_drift", 0.0))
+        da = float(m.get("catchup_alignment_delta", 0.0)) - float(r.get("catchup_alignment_delta", 0.0))
+        ds = float(m.get("strained_edge_rate", 0.0)) - float(r.get("strained_edge_rate", 0.0))
+        composite_signed = 0.55 * dw + 1.5 * dd + 2.0 * da + 0.35 * ds
+        composite_abs = max(abs(dw), abs(dd) * 2.5, abs(da) * 4.0, abs(ds) * 0.5)
+        wake_flip = int(m.get("wake_count", 0)) != int(r.get("wake_count", 0))
+        drift_shift = abs(dd) >= 0.015
+        align_shift = abs(da) >= 0.005
+        edge_shift = abs(ds) >= 0.20
+        any_flip = wake_flip or drift_shift or align_shift or edge_shift
+        in_seam = bool(r.get("is_seam_run")) or bool(m.get("is_seam_run")) or wake_flip
+        return {
+            "delta_j_total": dd,
+            "delta_i_eff": da,
+            "delta_theta": dw,
+            "delta_parallax": ds,
+            "delta_lying": 0.0,
+            "composite_signed": composite_signed,
+            "composite_abs": composite_abs,
+            "verdict_flip": wake_flip,
+            "k_flip": drift_shift,
+            "dissonance_flip": align_shift,
+            "lying_flip": edge_shift,
+            "any_flip": any_flip,
+            "seam_flip": any_flip and in_seam,
+        }
+
     dj = float(m.get("mean_j_total", 0.0)) - float(r.get("mean_j_total", 0.0))
     di = float(m.get("mean_i_eff", 0.0)) - float(r.get("mean_i_eff", 0.0))
     dt = float(m.get("mean_delta_theta", 0.0)) - float(r.get("mean_delta_theta", 0.0))
@@ -565,15 +594,50 @@ def aggregate_runs(
                 "flagged_rate": round(sum(1 for x in items if x.get("triage_bucket") == "flagged") / len(items), 4),
             }
 
-    # 4. Statistiques globales par sonde (détection d'anomalies numériques avant V2-J1 / V2-J2)
+    # 4. Statistiques globales par sonde (détection d'anomalies numériques avant V2-J1 / V2-J2 / V2-J3)
     is_civ = any(r.get("audit_kind") == "civ_simulation" for r in runs)
+    is_lazy = any(r.get("audit_kind") == "lazy_lifecycle" for r in runs)
     by_probe: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in runs:
         by_probe[r["probe_id"]].append(r)
 
     probe_health: dict[str, Any] = {}
     civ_macro_health: dict[str, Any] | None = None
-    if is_civ:
+    lazy_macro_health: dict[str, Any] | None = None
+    if is_lazy:
+        def _lstats(vals: list[float]) -> dict[str, float]:
+            return {
+                "mean": round(_mean(vals), 4),
+                "p05": round(_quantile(vals, 0.05), 4),
+                "p95": round(_quantile(vals, 0.95), 4),
+            }
+
+        ref_runs = [r for r in runs if r.get("is_reference")] or runs
+        lazy_macro_health = {
+            "pool_conservation_rate": round(_mean([float(r["metrics"]["pool_conservation_ok"]) for r in runs]), 4),
+            "ephemeral_zero_decrement_rate": round(_mean([float(r["metrics"]["ephemeral_zero_decrement_ok"]) for r in runs]), 4),
+            "dormant_zero_compute_rate": round(_mean([float(r["metrics"]["dormant_zero_compute_ok"]) for r in runs]), 4),
+            "sfx_silence_compliance_rate": round(_mean([float(r["metrics"]["sfx_silence_compliance"]) for r in runs]), 4),
+            "wake_rate": _lstats([float(r["metrics"]["wake_rate"]) for r in runs]),
+            "catchup_mean_weight_drift": _lstats([float(r["metrics"]["catchup_mean_weight_drift"]) for r in runs]),
+            "catchup_alignment_delta": _lstats([float(r["metrics"]["catchup_alignment_delta"]) for r in runs]),
+            "strained_edge_rate": _lstats([float(r["metrics"]["strained_edge_rate"]) for r in runs]),
+            "crowd_mobilized_ratio": _lstats([float(r["metrics"]["crowd_mobilized_ratio"]) for r in runs]),
+            "max_encart_tokens": _lstats([float(r["metrics"]["max_encart_tokens"]) for r in runs]),
+            "elapsed_ms": _lstats([float(r["metrics"]["elapsed_ms"]) for r in runs]),
+            "reference_sha256": ref_runs[0].get("determinism_sha256", ""),
+        }
+        for pid, items in sorted(by_probe.items()):
+            probe_health[pid] = {
+                "runs": len(items),
+                "wake_rate": round(_mean([x["metrics"]["wake_rate"] for x in items]), 4),
+                "catchup_mean_weight_drift": round(_mean([x["metrics"]["catchup_mean_weight_drift"] for x in items]), 4),
+                "catchup_alignment_delta": round(_mean([x["metrics"]["catchup_alignment_delta"] for x in items]), 4),
+                "pool_conservation_rate": round(_mean([x["metrics"]["pool_conservation_ok"] for x in items]), 4),
+                "sfx_silence_compliance_rate": round(_mean([x["metrics"]["sfx_silence_compliance"] for x in items]), 4),
+                "seam_run_rate": round(sum(1 for x in items if x["metrics"]["is_seam_run"]) / len(items), 4),
+            }
+    elif is_civ:
         def _stats(vals: list[float]) -> dict[str, float]:
             return {
                 "mean": round(_mean(vals), 4),
@@ -681,7 +745,14 @@ def aggregate_runs(
             anomalies.append(
                 f"{hp_name}: taux de bascule de régime très élevé ({info['any_regime_flip_rate']:.1%} > 80 %) — plage de balayage potentiellement trop large."
             )
-    if is_civ and civ_macro_health is not None:
+    if is_lazy and lazy_macro_health is not None:
+        if lazy_macro_health["pool_conservation_rate"] < 1.0:
+            anomalies.append("LAZY-01: rupture de conservation des effectifs entiers détectée.")
+        if lazy_macro_health["dormant_zero_compute_rate"] < 1.0:
+            anomalies.append("LAZY-01: calcul par tour mort détecté sur des PNJ dormants.")
+        if lazy_macro_health["sfx_silence_compliance_rate"] < 1.0:
+            anomalies.append("SFX-01: violation de la règle du silence par défaut.")
+    elif is_civ and civ_macro_health is not None:
         if civ_macro_health["mean_grid_entropy"]["mean"] < 0.55:
             anomalies.append(f"CIV-01: entropie moyenne des grilles trop basse ({civ_macro_health['mean_grid_entropy']['mean']}).")
         if civ_macro_health["milestone_density"]["mean"] <= 0.02 or civ_macro_health["milestone_density"]["mean"] >= 0.95:
@@ -697,7 +768,7 @@ def aggregate_runs(
 
     result_payload: dict[str, Any] = {
         "audit_id": audit_id or (runs[0]["audit_id"] if runs else "unknown"),
-        "audit_kind": "civ_simulation" if is_civ else "cognitive_probes",
+        "audit_kind": "lazy_lifecycle" if is_lazy else ("civ_simulation" if is_civ else "cognitive_probes"),
         "schema_version": "v2.0.0-summary-1",
         "campaign_health": {
             "total_runs": total,
@@ -720,6 +791,8 @@ def aggregate_runs(
     }
     if civ_macro_health is not None:
         result_payload["civ_macro_health"] = civ_macro_health
+    if lazy_macro_health is not None:
+        result_payload["lazy_macro_health"] = lazy_macro_health
     return result_payload
 
 

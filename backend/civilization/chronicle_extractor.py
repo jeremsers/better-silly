@@ -15,6 +15,7 @@ from backend.civilization.models import (
     MacroGenesisResult,
     SilentSimulationResult,
 )
+from backend.civilization.silent_simulator import EVENT_KIND_LABELS_FR
 from backend.cognitive.models import SimulationHyperparams
 
 
@@ -52,7 +53,8 @@ class ChronicleExtractor:
             seen: set[str] = set()
             unique_links = [w for w in wikilinks if not (w in seen or seen.add(w))]
 
-            title = f"Chronique G{ev.generation}·C{ev.cycle} — {ev.event_kind.capitalize()} de {ev.territory_name}"
+            fr_noun = EVENT_KIND_LABELS_FR.get(ev.event_kind, (ev.event_kind, ev.event_kind, f"de {ev.event_kind}"))[0]
+            title = f"Chronique G{ev.generation}·C{ev.cycle} — {fr_noun.capitalize()} à {ev.territory_name}"
             summary_text = (
                 f"{title} : {ev.objective_summary} "
                 f"Lecture {pole_a_name} : {ev.pole_a_narrative} "

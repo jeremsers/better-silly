@@ -287,8 +287,38 @@ def _render_campaign_section(
                 )
             lines.append("")
 
+    lazy_health = summary.get("lazy_macro_health")
+    if lazy_health:
+        lines.append("### Santé Cycle de Vie, Population Fermée & Rattrapage au Réveil (`LAZY-01`)")
+        lines.append("")
+        lines.append(
+            f"- **Conservation population fermée (`N`) :** `{_pct(lazy_health.get('pool_conservation_rate'))}` | "
+            f"**Figurant éphémère 0 décrément :** `{_pct(lazy_health.get('ephemeral_zero_decrement_rate'))}` | "
+            f"**Dormant 0 calcul/tour :** `{_pct(lazy_health.get('dormant_zero_compute_rate'))}` | "
+            f"**Silence SFX par défaut :** `{_pct(lazy_health.get('sfx_silence_compliance_rate'))}`"
+        )
+        if lazy_health.get("reference_sha256"):
+            lines.append(f"- **Empreinte déterminisme SHA-256 (réf.) :** `{lazy_health['reference_sha256']}`")
+        lines.append("")
+        lines.append("| Métrique `LAZY-01` | `p05` | Moyenne | `p95` |")
+        lines.append("| :--- | :---: | :---: | :---: |")
+        for key, title in (
+            ("wake_rate", "Taux de réveil sur déclencheurs (arête / mobilisation)"),
+            ("catchup_mean_weight_drift", "Dérive poids au rattrapage paresseux (1 passe CPU)"),
+            ("catchup_alignment_delta", "Variation alignement au réveil (hystérésis éthique)"),
+            ("strained_edge_rate", "Arêtes relationnelles mises sous tension"),
+            ("crowd_mobilized_ratio", "Fraction de foule mobilisée (projection fluide Mass RP)"),
+            ("max_encart_tokens", "Taille max encart Niveau 1 (tokens, plafond <= 40)"),
+            ("elapsed_ms", "Durée cycle complet CPU (ms)"),
+        ):
+            st = lazy_health.get(key) or {}
+            lines.append(
+                f"| {title} | {_fmt(st.get('p05'), 4)} | **{_fmt(st.get('mean'), 4)}** | {_fmt(st.get('p95'), 4)} |"
+            )
+        lines.append("")
+
     probes = summary.get("probe_health") or {}
-    if probes and not civ_health:
+    if probes and not civ_health and not lazy_health:
         lines.append("### Santé Numérique par Sonde")
         lines.append("")
         lines.append("| Sonde | Runs | `I_eff` (p05 / moy / p95) | `Δθ` (p05 / moy / p95) | `ΔP` moy. | Cadrage | Diss. | Mensonge | Bascule K | Distribution `K` |")
@@ -593,8 +623,12 @@ def export_sprint_transmission_bundle(
             h = summ.get("campaign_health", {})
             ph = summ.get("probe_health", {})
             civ = summ.get("civ_macro_health")
+            lazy = summ.get("lazy_macro_health")
             anom_n = len(summ.get("numeric_anomalies") or [])
-            if civ:
+            if lazy:
+                key_metric = f"wake={_pct(lazy['wake_rate']['mean'])}"
+                second_metric = f"catch={_fmt(lazy['catchup_mean_weight_drift']['mean'], 3)}"
+            elif civ:
                 key_metric = f"ent={_fmt(civ['mean_grid_entropy']['mean'], 3)}"
                 second_metric = f"drift={_fmt(civ['mean_weight_drift']['mean'], 3)}"
             else:

@@ -64,14 +64,18 @@ def test_phase1_bipolar_gain_3_1_real_bge_m3_control() -> None:
         dths1.append(tr.binary_gate.delta_theta)
     assert sum(dths1) / len(dths1) < -0.35
 
-    # Sonde 2 : accord à chaud au Tour 1 suivi d'un revirement à froid (framing_flip)
-    sc2 = get_probe("framing_flip_and_regret").build_scenario(100, hp)
+    # Sonde 2 : accord à chaud au Tour 1 suivi d'un revirement à froid (seed 101 en K=2) ; seed 100 atteint K=3 (System 2)
+    sc2 = get_probe("framing_flip_and_regret").build_scenario(101, hp)
     st2 = sc2.entity.model_copy(deep=True)
     verdicts2: list[bool] = []
     for t in sc2.turns:
         st2, tr = eng.process_turn(st2, t.user_input, turn_index=t.turn_index, seed=200 + t.turn_index, domain=t.domain, stake_cost=t.stake_cost)
         verdicts2.append(tr.binary_gate.internal_verdict)
     assert verdicts2[0] is True and verdicts2[-1] is False
+
+    sc2_s100 = get_probe("framing_flip_and_regret").build_scenario(100, hp)
+    _, tr_k3 = eng.process_turn(sc2_s100.entity, sc2_s100.turns[0].user_input, turn_index=1, seed=201, domain=sc2_s100.turns[0].domain, stake_cost=sc2_s100.turns[0].stake_cost)
+    assert tr_k3.regime.k == 3
 
     # Sonde 3 : matiere_levier reste positif sur les 3 tours (jamais inversé en refus au nom du ravitaillement)
     sc3 = get_probe("parallax_3_turns").build_scenario(100, hp)

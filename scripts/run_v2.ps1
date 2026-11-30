@@ -26,7 +26,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("", "pytest", "audit-cpu", "audit-gemma4", "audit-civ01", "all", "dry-run", "export-md", "self-check")]
+    [ValidateSet("", "pytest", "audit-cpu", "audit-gemma4", "audit-civ01", "audit-lazy01", "all", "dry-run", "export-md", "self-check")]
     [string]$Mode = "",
 
     [ValidateSet("mock", "bge_m3")]
@@ -384,7 +384,7 @@ function Assert-Venv {
 
 function Invoke-PytestMode {
     Assert-Venv
-    Write-Step "Exécution pytest — Tests v2.0.0 (Sprint 1 + Sprint 2 CIV-01) avec couverture (0 Mo VRAM)"
+    Write-Step "Exécution pytest — Tests v2.0.0 (Sprints 1, 2 & 3) avec couverture (0 Mo VRAM)"
     $v2Tests = @(
         "tests/test_v2_tax01_taxonomy_and_solver.py",
         "tests/test_v2_tax01_pipeline_and_transmission.py",
@@ -392,9 +392,14 @@ function Invoke-PytestMode {
     )
     $civTests = @(Get-ChildItem -Path (Join-Path $Root "tests") -Filter "test_v2_civ01_*.py" -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "tests/$($_.Name)" })
     if (@($civTests).Count -gt 0) { $v2Tests += $civTests }
+    $lazyTests = @(Get-ChildItem -Path (Join-Path $Root "tests") -Filter "test_v2_lazy01_*.py" -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "tests/$($_.Name)" })
+    if (@($lazyTests).Count -gt 0) { $v2Tests += $lazyTests }
 
     & $Python -m pytest @v2Tests `
-        --cov=backend.cognitive --cov=backend.civilization --cov=backend.forge --cov=backend.audit --cov-report=term-missing
+        --cov=backend.cognitive --cov=backend.civilization --cov=backend.forge --cov=backend.audit `
+        --cov=backend.memory.latent_population --cov=backend.memory.mention_detector `
+        --cov=backend.memory.epistemic_rag --cov=backend.memory.lazy_hydrator `
+        --cov=backend.multimodal.sfx_dispatcher --cov-report=term-missing
     if ($LASTEXITCODE -ne 0) { throw "Échec des tests v2.0.0 (code $LASTEXITCODE)." }
 
     Write-Step "Exécution pytest — Non-régression backend complète (0 Mo VRAM)"
@@ -464,6 +469,10 @@ function Invoke-AuditGemma4Mode([hashtable]$Registry) {
 
 function Invoke-AuditCiv01Mode {
     Invoke-AuditCampaign "sprint2_civ01_audit.yaml" @("--cpu-only")
+}
+
+function Invoke-AuditLazy01Mode {
+    Invoke-AuditCampaign "sprint3_lazy01_audit.yaml" @("--cpu-only")
 }
 
 function Invoke-ExportMdMode {
@@ -563,26 +572,28 @@ HTTPServer(("127.0.0.1", $testPort), H).serve_forever()
 function Show-InteractiveMenu {
     Write-Host ""
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  LANCEUR ONE-CLICK v2.0.0 (civilizational-seed — Sprints 1-2)" -ForegroundColor Cyan
+    Write-Host "  LANCEUR ONE-CLICK v2.0.0 (civilizational-seed — Sprints 1-3)" -ForegroundColor Cyan
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  [1] pytest       - Tests v2.0.0 (Sprint 1 + 2) + non-régression (0 Mo VRAM)"
+    Write-Host "  [1] pytest       - Tests v2.0.0 (Sprints 1-3) + non-régression (0 Mo VRAM)"
     Write-Host "  [2] audit-cpu    - Calibration CPU Sprint 1 + report.html (0 Mo VRAM)"
     Write-Host "  [3] audit-gemma4 - Auto llama-server + Blind A/B + report.html + arrêt propre"
     Write-Host "  [4] audit-civ01  - Audit CPU multi-générationnel Sprint 2 CIV-01 (0 Mo VRAM)"
-    Write-Host "  [5] all          - pytest -> audit-cpu -> audit-civ01 -> audit-gemma4 -> export-md"
-    Write-Host "  [6] dry-run      - Devis de tous les profils d'audit (< 1 s, 0 serveur)"
-    Write-Host "  [7] export-md    - Pack unique de transmission Markdown (0 Mo VRAM)"
+    Write-Host "  [5] audit-lazy01 - Audit CPU population fermée & réveil Sprint 3 LAZY-01 (0 Mo VRAM)"
+    Write-Host "  [6] all          - pytest -> audit-cpu -> audit-civ01 -> audit-lazy01 -> audit-gemma4 -> export-md"
+    Write-Host "  [7] dry-run      - Devis de tous les profils d'audit (< 1 s, 0 serveur)"
+    Write-Host "  [8] export-md    - Pack unique de transmission Markdown (0 Mo VRAM)"
     Write-Host "  [Q] Quitter"
     Write-Host "------------------------------------------------------------" -ForegroundColor DarkGray
-    $choice = Read-Host "Votre choix [1-7 / Q]"
+    $choice = Read-Host "Votre choix [1-8 / Q]"
     switch ($choice.Trim().ToUpperInvariant()) {
         "1" { return "pytest" }
         "2" { return "audit-cpu" }
         "3" { return "audit-gemma4" }
         "4" { return "audit-civ01" }
-        "5" { return "all" }
-        "6" { return "dry-run" }
-        "7" { return "export-md" }
+        "5" { return "audit-lazy01" }
+        "6" { return "all" }
+        "7" { return "dry-run" }
+        "8" { return "export-md" }
         "Q" { return "" }
         default {
             Write-Err "Choix invalide : $choice"
@@ -610,12 +621,14 @@ try {
         "audit-cpu"    { Invoke-AuditCpuMode }
         "audit-gemma4" { Invoke-AuditGemma4Mode $Registry }
         "audit-civ01"  { Invoke-AuditCiv01Mode }
+        "audit-lazy01" { Invoke-AuditLazy01Mode }
         "export-md"    { Invoke-ExportMdMode }
         "self-check"   { Invoke-SelfCheckMode $Registry }
         "all" {
             Invoke-PytestMode
             Invoke-AuditCpuMode
             Invoke-AuditCiv01Mode
+            Invoke-AuditLazy01Mode
             Invoke-AuditGemma4Mode $Registry
             Invoke-ExportMdMode
         }

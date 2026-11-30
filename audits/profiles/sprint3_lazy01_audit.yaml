@@ -1,0 +1,35 @@
+audit_id: sprint3_lazy01_audit
+version: v2.0.0-civilizational-seed
+sprint_slug: sprint_3_lazy01
+audit_kind: lazy_lifecycle
+archive_root: tech_specs/audit
+description: >-
+  Campagne d'audit CPU Sprint 3 (LAZY-01 -> V2-J3) : population latente fermée par effectifs entiers N,
+  dualité fluide/particule Mass RP, mise en veille dormant (0 calcul/tour), déclencheurs de réveil par
+  arête/mobilisation, rattrapage paresseux au réveil et garde-fou SFX-01. 0 appel LLM, 0 Mo VRAM,
+  tous les adaptateurs VN sur NullAdapter.
+cpu_only: true
+embedder_mode: mock
+output_root: audits/runs
+vn_adapters:
+  comfyui_scene: false
+  comfyui_npc: false
+  tts_voice: false
+  bgm_music: false
+  sfx_triggers: false
+probes:
+  - lazy_lifecycle_porte_nord
+sweep_config:
+  mode: ofat_and_2d
+  levels: 5
+  hyperparams:
+    - lazy_wake_threshold
+    - weight_lr
+    - alignment_lr
+    - alignment_hysteresis_rho
+    - repetition_penalty_alpha
+  pairs:
+    - [lazy_wake_threshold, weight_lr]
+    - [weight_lr, alignment_hysteresis_rho]
+  seeds: [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212]
+  seam_llm_replicates: 1

@@ -101,7 +101,8 @@ def test_entity_cognitive_state_enforces_7_axes_and_unique_rows() -> None:
 
 def test_simulation_hyperparams_roundtrip_yaml_json_and_hash() -> None:
     default_hp = SimulationHyperparams()
-    assert default_hp.intelligence_thresholds == (0.28, 0.58)
+    assert default_hp.intelligence_thresholds == (0.28, 0.46)
+    assert default_hp.milestone_delta_threshold == 0.52
     assert default_hp.perceptual_noise_sigma == pytest.approx(0.06)
     assert default_hp.bipolar_gain_kappa == pytest.approx(3.1)
 

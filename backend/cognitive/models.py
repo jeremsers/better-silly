@@ -58,7 +58,8 @@ HYPERPARAM_RANGES: dict[str, tuple[float, float]] = {
     "stake_cost_gamma": (0.20, 0.60),
     "lying_friction_cost": (0.10, 0.30),
     "inheritance_ratio": (0.40, 0.75),
-    "milestone_delta_threshold": (0.20, 0.40),
+    "milestone_delta_threshold": (0.38, 0.66),
+    "lazy_wake_threshold": (0.35, 0.75),
 }
 
 
@@ -76,7 +77,7 @@ class SimulationHyperparams(BaseModel):
     intelligence_floor_alpha: float = Field(default=0.35, ge=0.20, le=0.50)
     cognitive_load_beta: float = Field(default=0.25, ge=0.10, le=0.40)
     perceptual_noise_sigma: float = Field(default=0.06, ge=0.00, le=0.18)
-    intelligence_thresholds: tuple[float, float] = Field(default=(0.28, 0.58))
+    intelligence_thresholds: tuple[float, float] = Field(default=(0.28, 0.46))
     thinking_budget_bounds: tuple[int, int, int] = Field(default=(0, 128, 256))
 
     # --- Groupe 3 : Projection Bipolaire & Satiété ---
@@ -101,7 +102,9 @@ class SimulationHyperparams(BaseModel):
     num_generations: int = Field(default=4, ge=1, le=20)
     cycles_per_gen: int = Field(default=5, ge=1, le=30)
     inheritance_ratio: float = Field(default=0.60, ge=0.40, le=0.75)
-    milestone_delta_threshold: float = Field(default=0.30, ge=0.20, le=0.40)
+    milestone_delta_threshold: float = Field(default=0.52, ge=0.20, le=0.80)
+    # --- Groupe 6 : Hydratation Paresseuse & Réveil LAZY-01 ---
+    lazy_wake_threshold: float = Field(default=0.55, ge=0.25, le=0.85)
 
     @model_validator(mode="after")
     def _validate_tuples(self) -> SimulationHyperparams:

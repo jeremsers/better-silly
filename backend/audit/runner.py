@@ -308,6 +308,8 @@ class AuditRunner:
 
         if profile.audit_kind == "civ_simulation":
             return self._execute_civ_simulation_run(profile, plan, hp)
+        if profile.audit_kind == "lazy_lifecycle":
+            return self._execute_lazy_lifecycle_run(profile, plan, hp)
 
         probe = get_probe(plan.probe_id)
         scenario = probe.build_scenario(plan.seed, hp)
@@ -539,6 +541,320 @@ class AuditRunner:
                 }
                 for l in top_lineages
             ],
+            "triage": triage_dict,
+            "triage_bucket": triage_dict["triage_bucket"],
+            "reply_text": preview,
+            "llm_replies": [preview],
+            "turn_thinkings": [],
+            "unclosed_thought_turns": [],
+            "tokens_prompt": 0,
+            "tokens_completion": 0,
+            "traces": [],
+        }
+
+    @staticmethod
+    def _execute_lazy_lifecycle_run(
+        profile: AuditProfile,
+        plan: PlannedRun,
+        hp: SimulationHyperparams,
+    ) -> dict[str, Any]:
+        """Exécute un run isolé d'audit CPU Sprint 3 `LAZY-01` (population fermée, Mass RP, réveil, catch-up, SFX)."""
+        import hashlib
+        import random
+
+        from backend.cognitive.embedding_bridge import MockEmbeddingProvider
+        from backend.cognitive.solver import ConstrainedEntitySolver
+        from backend.cognitive.world_tensor import WorldProbabilityTensor
+        from backend.memory.latent_population import (
+            LatentPopulationCell,
+            LatentPopulationRegistry,
+            MacroMilestoneShock,
+            RelationalEdge,
+        )
+        from backend.memory.lazy_hydrator import LazyHydrator
+        from backend.multimodal.sfx_dispatcher import StrictSfxDispatcher
+
+        t0 = time.perf_counter()
+        rng = random.Random(plan.seed * 7919 + 17)
+
+        # 1. Population latente fermée par effectifs entiers N (Intendance 23, Quais 35, Basse-Ville 60)
+        cells = [
+            LatentPopulationCell(
+                zone_id="porte_nord",
+                faction_id="intendance",
+                stratum="garde",
+                initial_count=23,
+                remaining_count=23,
+                centroid_bias={"narrative": -0.35, "social": -0.20, "alignment": 0.15},
+                centroid_density=0.72,
+                centroid_i0=0.44,
+            ),
+            LatentPopulationCell(
+                zone_id="porte_nord",
+                faction_id="guilde_quais",
+                stratum="artisan",
+                initial_count=35,
+                remaining_count=35,
+                centroid_bias={"narrative": 0.45, "social": 0.30, "alignment": 0.05},
+                centroid_density=0.58,
+                centroid_i0=0.56,
+            ),
+            LatentPopulationCell(
+                zone_id="marche_basse",
+                faction_id="francs_passeurs",
+                stratum="populaire",
+                initial_count=60,
+                remaining_count=60,
+                centroid_bias={"narrative": 0.25, "social": -0.15, "alignment": -0.25},
+                centroid_density=0.45,
+                centroid_i0=0.36,
+            ),
+        ]
+        reg = LatentPopulationRegistry.from_cells(cells, current_turn=1)
+        initial_total = reg.total_headcount()
+
+        # 2. Projection fluide Mass RP (figurants éphémères — 0 décrément du pool)
+        salience = round(0.45 + 0.35 * rng.random(), 4)
+        crowd = reg.project_ephemeral_crowd(zone_id="porte_nord", event_salience=salience)
+        ephemeral_ok = (not crowd.pool_decremented) and (reg.total_headcount() == initial_total)
+
+        # 3. Cristallisation irréversible sans remise (3 PNJ nommés) + mise en veille `dormant` à T=10
+        solver = ConstrainedEntitySolver(WorldProbabilityTensor(), hp)
+        reg, rec_guard = reg.crystallize_from_pool(
+            zone_id="porte_nord",
+            faction_id="intendance",
+            stratum="garde",
+            entity_id=f"garde_orin_{plan.seed}",
+            name="Garde Orin",
+            solver=solver,
+            seed=plan.seed * 13 + 1,
+            current_turn=5,
+            is_materialized=False,
+            initial_edges=[
+                RelationalEdge(
+                    edge_id=f"edge_bribe_{plan.seed}",
+                    source_id=f"garde_orin_{plan.seed}",
+                    target_id="pj",
+                    edge_kind="compromission",
+                    tags=["porte_nord", "contrebande", "audit_garde"],
+                    strength=round(0.48 + 0.40 * rng.random(), 4),
+                    tension=0.25,
+                    created_turn=5,
+                    notes="Garde soudoyé pour laisser passer une caisse scellée.",
+                )
+            ],
+        )
+        reg, rec_art = reg.crystallize_from_pool(
+            zone_id="porte_nord",
+            faction_id="guilde_quais",
+            stratum="artisan",
+            entity_id=f"maitre_sora_{plan.seed}",
+            name="Maître Sora",
+            solver=solver,
+            seed=plan.seed * 13 + 2,
+            current_turn=6,
+            is_materialized=False,
+            initial_edges=[
+                RelationalEdge(
+                    edge_id=f"edge_debt_{plan.seed}",
+                    source_id=f"maitre_sora_{plan.seed}",
+                    target_id="pj",
+                    edge_kind="dette",
+                    tags=["quais", "registre_douane"],
+                    strength=round(0.30 + 0.45 * rng.random(), 4),
+                    tension=0.15,
+                    created_turn=6,
+                )
+            ],
+        )
+        reg, rec_pass = reg.crystallize_from_pool(
+            zone_id="marche_basse",
+            faction_id="francs_passeurs",
+            stratum="populaire",
+            entity_id=f"passeur_tarn_{plan.seed}",
+            name="Passeur Tarn",
+            solver=solver,
+            seed=plan.seed * 13 + 3,
+            current_turn=7,
+            is_materialized=False,
+            initial_edges=[
+                RelationalEdge(
+                    edge_id=f"edge_oath_{plan.seed}",
+                    source_id=f"passeur_tarn_{plan.seed}",
+                    target_id="pj",
+                    edge_kind="serment",
+                    tags=["marche_basse", "contrebande"],
+                    strength=round(0.25 + 0.50 * rng.random(), 4),
+                    tension=0.20,
+                    created_turn=7,
+                )
+            ],
+        )
+        for rec_item in (rec_guard, rec_art, rec_pass):
+            reg = reg.put_to_sleep(rec_item.entity_id, current_turn=10)
+
+        conservation_ok = reg.total_headcount() == initial_total and len(reg.active_prompt_entities()) == 0
+
+        # 4. 50 tours macro (T=11..60) : dérive climatique + 2 chocs discrets (0 calcul sur dormants)
+        reg = reg.advance_macro_climate(
+            current_turn=32,
+            zone_id="porte_nord",
+            faction_id="intendance",
+            drift_delta={"narrative": -0.35, "social": -0.25, "alignment": -0.15},
+            shock=MacroMilestoneShock(
+                shock_id=f"sh_audit_{plan.seed}",
+                turn=32,
+                zone_id="porte_nord",
+                faction_id="intendance",
+                tags=["porte_nord", "audit_garde", "contrebande"],
+                event_kind="purge",
+                label_fr="purge de la garde",
+                intensity=round(0.65 + 0.25 * rng.random(), 4),
+                axis_impulse={"narrative": -0.55, "social": -0.40, "alignment": -0.25},
+            ),
+        )
+        reg = reg.advance_macro_climate(
+            current_turn=55,
+            zone_id="porte_nord",
+            drift_delta={"narrative": 0.22, "social": -0.18, "alignment": 0.08},
+            shock=MacroMilestoneShock(
+                shock_id=f"sh_douane_{plan.seed}",
+                turn=55,
+                zone_id="porte_nord",
+                tags=["porte_nord", "quais", "registre_douane"],
+                event_kind="dispute",
+                label_fr="querelle des douanes",
+                intensity=round(0.50 + 0.30 * rng.random(), 4),
+                axis_impulse={"narrative": 0.35, "social": -0.28, "alignment": -0.10},
+            ),
+        )
+        dormant_zero_compute = reg.dormant_ticks_computed == 0
+
+        # 5. Déclencheurs de réveil à T=60 + Rattrapage paresseux (1 passe CPU)
+        wake_cands = reg.evaluate_wake_triggers(
+            zone_id="porte_nord",
+            event_tags=["porte_nord", "audit_garde", "contrebande"],
+            event_salience=salience,
+            mobilized_cells=["porte_nord::intendance::garde"],
+            wake_threshold=hp.lazy_wake_threshold,
+        )
+        woken_reports = []
+        woke_reg = reg
+        for wc in wake_cands:
+            woke_reg, _rec, rep = woke_reg.wake_with_lazy_catchup(
+                wc.entity_id,
+                current_turn=60,
+                hp=hp,
+                seed=plan.seed * 37 + len(woken_reports),
+            )
+            woken_reports.append(rep)
+
+        # 6. Hydratation Niveau 1 (encart <= 40 tokens, 0 LLM) + discipline SFX-01 (silence par défaut)
+        hydrator = LazyHydrator()
+        encarts = hydrator.resolve_indirect_mentions(
+            "Le rapport mentionne [[Garde Orin]] et [[Maître Sora]] près de la porte nord.",
+            registry_entities=[r.entity for r in reg.records.values()],
+        )
+        max_encart_tok = max((e.approx_tokens for e in encarts), default=0)
+
+        t_clock = [100.0]
+        sfx = StrictSfxDispatcher(clock=lambda: t_clock[0])
+        sfx_abstract_1 = sfx.dispatch("frisson_du_destin")
+        sfx_abstract_2 = sfx.dispatch("tension_sourde")
+        sfx_valid = sfx.dispatch("porte_bois", distance=0.3, intensity=0.8)
+        sfx_dup = sfx.dispatch("porte_bois")  # cooldown actif -> silence
+        sfx_ok = (sfx_abstract_1 is None) and (sfx_abstract_2 is None) and (sfx_valid is not None) and (sfx_dup is None)
+
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+
+        wake_rate = round(len(wake_cands) / 3.0, 4)
+        all_w_deltas = [
+            abs(v)
+            for rep in woken_reports
+            for v in rep.climate_weight_deltas.values()
+        ]
+        mean_catchup_drift = round(sum(all_w_deltas) / len(all_w_deltas), 6) if all_w_deltas else 0.0
+        mean_align_delta = (
+            round(sum(abs(rep.alignment_weight_delta) for rep in woken_reports) / len(woken_reports), 6)
+            if woken_reports
+            else 0.0
+        )
+        strained_rate = round(
+            sum(len(rep.strained_edge_ids) for rep in woken_reports) / max(1, len(woken_reports)),
+            4,
+        )
+        mob_ratio = round(crowd.total_mobilized / max(1, crowd.total_pool_available), 4)
+
+        det_sha = hashlib.sha256(
+            (woke_reg.registry_sha256() + "|" + ",".join(r.catchup_sha256 for r in woken_reports)).encode("utf-8")
+        ).hexdigest()
+
+        metrics = {
+            "pool_conservation_ok": 1.0 if conservation_ok else 0.0,
+            "ephemeral_zero_decrement_ok": 1.0 if ephemeral_ok else 0.0,
+            "dormant_zero_compute_ok": 1.0 if dormant_zero_compute else 0.0,
+            "sfx_silence_compliance": 1.0 if sfx_ok else 0.0,
+            "wake_count": len(wake_cands),
+            "wake_rate": wake_rate,
+            "catchup_mean_weight_drift": mean_catchup_drift,
+            "catchup_alignment_delta": mean_align_delta,
+            "strained_edge_rate": strained_rate,
+            "crowd_mobilized_ratio": mob_ratio,
+            "max_encart_tokens": max_encart_tok,
+            "elapsed_ms": elapsed_ms,
+            "is_seam_run": (0 < len(wake_cands) < 3) or (mean_catchup_drift >= 0.02),
+            "min_abs_delta_theta": round(abs(wake_rate - 0.5), 6),
+        }
+
+        flags: list[str] = []
+        if not conservation_ok:
+            flags.append("POOL_CONSERVATION_BREACH")
+        if not ephemeral_ok:
+            flags.append("EPHEMERAL_POOL_DECREMENT")
+        if not dormant_zero_compute:
+            flags.append("DORMANT_PER_TURN_COMPUTE")
+        if not sfx_ok:
+            flags.append("SFX_SILENCE_BREACH")
+        if max_encart_tok > 40:
+            flags.append("ENCART_TOKEN_OVERFLOW")
+        passed = len(flags) == 0
+        triage_dict = {
+            "triage_bucket": "passed" if passed else "flagged",
+            "mechanical": {"passed": passed, "flags": flags, "details": {}},
+            "judge": None,
+            "rejection_code": "NONE" if passed else flags[0],
+            "evidence_span": "",
+            "rationale": "" if passed else f"Violation invariant LAZY-01 : {', '.join(flags)}.",
+        }
+
+        preview = (
+            f"LAZY-01 seed #{plan.seed} : réveils={len(wake_cands)}/3, "
+            f"catchup_drift={mean_catchup_drift:.4f}, align_delta={mean_align_delta:.4f}, "
+            f"foule={crowd.total_mobilized}/{crowd.total_pool_available}, encart_max={max_encart_tok} tok."
+        )
+        return {
+            "run_id": plan.run_id,
+            "audit_id": profile.audit_id,
+            "audit_kind": "lazy_lifecycle",
+            "sweep_kind": plan.sweep_kind,
+            "sweep_group": plan.sweep_group,
+            "level_label": plan.level_label,
+            "is_reference": plan.is_reference,
+            "hp_overrides": plan.hp_overrides,
+            "hyperparams_hash": hp.config_hash(),
+            "switches": plan.switches.model_dump(mode="json"),
+            "flat_prompt_baseline": False,
+            "seed": plan.seed,
+            "probe_id": plan.probe_id,
+            "probe_title": "LAZY-01 — Population fermée, Mass RP, Réveil & Catch-Up",
+            "entity_name": "Garde Orin / Porte Nord",
+            "ecological_role": "lazy_lifecycle",
+            "base_intelligence": 0.5,
+            "replicate_index": plan.replicate_index,
+            "cpu_only": True,
+            "embedder_mode": profile.embedder_mode,
+            "determinism_sha256": det_sha,
+            "metrics": metrics,
             "triage": triage_dict,
             "triage_bucket": triage_dict["triage_bucket"],
             "reply_text": preview,
