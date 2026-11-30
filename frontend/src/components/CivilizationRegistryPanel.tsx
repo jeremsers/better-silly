@@ -22,6 +22,7 @@ export function CivilizationRegistryPanel({ onClose }: { onClose: () => void }) 
   const activeNodeId = useSession((s) => s.activeNodeId);
   const worldState = useSession((s) => s.detail?.state?.world_state ?? null);
   const openSession = useSession((s) => s.openSession);
+  const selectNode = useSession((s) => s.selectNode);
   const currentSession = useSession((s) => s.sessions.find((x) => x.id === s.sessionId) ?? null);
 
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "dormant">("all");
@@ -70,6 +71,7 @@ export function CivilizationRegistryPanel({ onClose }: { onClose: () => void }) 
       });
       setNotice(`${res.entity.name} matérialisé en ${res.elapsed_ms.toFixed(1)} ms sur le nœud courant (P53).`);
       if (currentSession) await openSession(currentSession);
+      if (res.node_id) await selectNode(res.node_id);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Échec de la matérialisation.");
     } finally {

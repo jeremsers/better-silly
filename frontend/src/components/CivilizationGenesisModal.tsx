@@ -18,6 +18,7 @@ const PASS_LABELS = [
 export function CivilizationGenesisModal({ onClose }: { onClose: () => void }) {
   const sessionId = useSession((s) => s.sessionId);
   const openSession = useSession((s) => s.openSession);
+  const selectNode = useSession((s) => s.selectNode);
   const currentSession = useSession((s) => s.sessions.find((x) => x.id === s.sessionId) ?? null);
 
   const [phrase, setPhrase] = useState("L'Empire du Sceau contre le Conclave des Cendres");
@@ -59,6 +60,9 @@ export function CivilizationGenesisModal({ onClose }: { onClose: () => void }) {
   const handleEnterGame = async () => {
     if (currentSession) {
       await openSession(currentSession);
+    }
+    if (result?.node_id) {
+      await selectNode(result.node_id);
     }
     onClose();
   };

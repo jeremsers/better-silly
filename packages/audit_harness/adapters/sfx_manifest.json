@@ -1,0 +1,72 @@
+{
+  "version": 2,
+  "policy": "closed_physical_whitelist_silence_by_default",
+  "default_tag_cooldown_s": 4.0,
+  "default_global_cooldown_s": 1.2,
+  "entries": [
+    {
+      "tag": "porte_bois",
+      "label": "Porte en bois qui s'ouvre ou claque",
+      "category": "porte",
+      "filename": "porte_bois.ogg",
+      "procedural_preset": "door_creak",
+      "aliases": ["porte", "grincement_porte", "claquement_porte"]
+    },
+    {
+      "tag": "pas_gravier",
+      "label": "Pas secs sur gravier ou pavés",
+      "category": "pas",
+      "filename": "pas_gravier.ogg",
+      "procedural_preset": "footsteps_stone",
+      "aliases": ["pas", "bottes_pierre", "pas_pierre"]
+    },
+    {
+      "tag": "impact_sec",
+      "label": "Impact sec sur bois ou pierre",
+      "category": "impact",
+      "filename": "impact_sec.ogg",
+      "procedural_preset": "door_creak",
+      "aliases": ["coup_sec", "choc_table"]
+    },
+    {
+      "tag": "cliquetis_metal",
+      "label": "Cliquetis d'acier, clés ou pièces",
+      "category": "metal",
+      "filename": "cliquetis_metal.ogg",
+      "procedural_preset": "sword_unsheath",
+      "aliases": ["lame", "cles", "pieces_metal"]
+    },
+    {
+      "tag": "pluie_orage",
+      "label": "Pluie battante ou grondement d'orage",
+      "category": "meteo",
+      "filename": "pluie_orage.ogg",
+      "procedural_preset": "rain_thunder",
+      "aliases": ["pluie", "tonnerre", "averse"]
+    },
+    {
+      "tag": "parchemin",
+      "label": "Froissement de parchemin ou registre",
+      "category": "objet",
+      "filename": "parchemin.ogg",
+      "procedural_preset": "paper_rustle",
+      "aliases": ["registre", "lettre", "feuille"]
+    },
+    {
+      "tag": "verre_tinte",
+      "label": "Tintement de verre ou chope",
+      "category": "objet",
+      "filename": "verre_tinte.ogg",
+      "procedural_preset": "glass_clink",
+      "aliases": ["verre", "chope"]
+    },
+    {
+      "tag": "feu_cheminee",
+      "label": "Crépitement de feu de cheminée ou forge",
+      "category": "ambiance",
+      "filename": "feu_cheminee.ogg",
+      "procedural_preset": "fire_crackle",
+      "aliases": ["feu", "forge", "braises"]
+    }
+  ]
+}

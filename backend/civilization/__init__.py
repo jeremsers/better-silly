@@ -1,39 +1,5 @@
-"""Moteur de Genèse Civilisationnelle & Simulation Silencieuse CPU (CIV-01 — v2.0.0)."""
+"""Shim de compatibilité vers `apps.rpg_engine.civilization` (monorepo v2.1.0 — source unique de vérité)."""
 
-from backend.civilization.chronicle_extractor import ChronicleExtractor
-from backend.civilization.landing_pass import LandingPassGenerator, run_full_civilization_genesis
-from backend.civilization.macro_genesis import MACRO_GENESIS_GBNF, MacroGenesisGenerator
-from backend.civilization.models import (
-    ChronicleEvent,
-    CivilizationGenesisBundle,
-    EpistemicBifurcation,
-    FactionSpec,
-    GenerationSnapshot,
-    LandingPassResult,
-    LineageRecord,
-    MacroGenesisResult,
-    MacroPole,
-    SilentSimulationResult,
-    TerritoryCell,
-)
-from backend.civilization.silent_simulator import SilentCivilizationSimulator
+from __future__ import annotations
 
-__all__ = [
-    "ChronicleEvent",
-    "ChronicleExtractor",
-    "CivilizationGenesisBundle",
-    "EpistemicBifurcation",
-    "FactionSpec",
-    "GenerationSnapshot",
-    "LandingPassGenerator",
-    "LandingPassResult",
-    "LineageRecord",
-    "MACRO_GENESIS_GBNF",
-    "MacroGenesisGenerator",
-    "MacroGenesisResult",
-    "MacroPole",
-    "SilentCivilizationSimulator",
-    "SilentSimulationResult",
-    "TerritoryCell",
-    "run_full_civilization_genesis",
-]
+from apps.rpg_engine.civilization import *  # noqa: F401, F403

@@ -4,7 +4,7 @@
 | ----- | ----- | 
 | **Version & Jalons** | **`v2.1.0` (`v2.1.0-unified-cognition`)** — succède à `v2.0.0-civilizational-seed` (jalon `V2-J4` validé). Portes Go/No-Go : **`V2.1-J1` à `V2.1-J4`**. | 
 | **Périmètre couvert** | 1\. Finitions `V2-J4` & Migration Monorepo (`M1`) · 2. Noyau Cognitif Bivalent (Halford $K \le 3$, isomorphisme, anti-fermeture sémantique) & Psychologie PNJ `v2.1` ($\Delta_{\text{act}}$, inhibition de satiété, axes unidirectionnels) · 3. Greffe Exocortex (`M2` + `M3`) · 4. Contrôle Sub-Linguistique (*Activation Steering* local). | 
-| **Invariants hérités (`v2.0.0`)** | $0\text{ Mo}$ **de VRAM supplémentaire** sur toute la logique CPU, les tests `packages/` et les audits CPU ; déterminisme strict (**CRN**) ; immuabilité DAG (`P53`, `SCHEMA_VERSION == 4`) ; hygiène LLM stricte (`0` fuite \`< | 
+| **Invariants hérités (`v2.0.0`)** | $0\text{ Mo}$ **de VRAM supplémentaire** sur toute la logique CPU, les tests `packages/` et les audits CPU ; déterminisme strict (**CRN**) ; immuabilité DAG (`P53`, `SCHEMA_VERSION == 4`) ; hygiène LLM stricte (`0` fuite `<\|channel>thought`, `0` réponse vide, `0` troncature). | 
 | **Outillage One-Click** | Règle permanente : tout nouveau package, service, profil d'audit ou suite de tests (incluant Playwright E2E et `check_boundaries.py`) doit être branché dans l'orchestrateur unifié (`scripts/run_v2.ps1` / `RUN_WORKSPACE.bat`) avant clôture du sprint. | 
 
 # PARTIE I — SPÉCIFICATIONS FONCTIONNELLES & ARCHITECTURALES (`v2.1.0`)
@@ -33,7 +33,7 @@ Chaque exécution du pipeline reçoit un `CognitiveMode` qui inverse l'usage des
 | ----- | ----- | ----- | 
 | **Bruit perceptif** $\epsilon_I$ | Actif à bas $I_{\text{eff}}$ pour produire des erreurs humaines crédibles (méprise, premier degré, angles morts). | **Désactivé (**$\sigma_I = 0$**)** ou utilisé en mode *sonde de robustesse* pour tester la stabilité d'une synthèse. | 
 | **Hystérésis & Biais (**$\rho_k, \lambda_{\text{eff}}$**)** | Modélise la rigidité caractérielle, le biais de confirmation et l'effet tunnel sous stress. | Sert de **détecteur de biais** : signale les zones où l'historique personnel écrase une information nouvelle. | 
-| **Porte binaire (**$\Delta_\theta$**)** | Tranche une action ou un refus incarné (anti-sycophancy). | **Refuse de trancher** en zone de couture (\$ | 
+| **Porte binaire (**$\Delta_\theta$**)** | Tranche une action ou un refus incarné (anti-sycophancy). | **Refuse de trancher** en zone de couture ($\|\Delta_\theta\| < \delta_{\text{couture}}$) : émet une `SeamHoldDirective` listant les conditions minimales de bascule. | 
 | **Parallaxe (**$\Delta P$**)** | Produit de l'ambivalence psychologique sur un PNJ ou une proposition. | Cartographie les **rotations d'angle inter-sessions** et les contradictions non résolues entre notes. | 
 
 ### 2.2 Limite de Halford ($K \le 3$), Sérialisation 1D & Transfert par Isomorphisme
@@ -197,8 +197,8 @@ Remplace le RAG plat d'Exocortex par une instance de `packages/cognitive_core` e
 |  | `seam_guard_margin` ($\delta_{\text{couture}}$) | `0.08` | Largeur de zone de couture déclenchant l'anti-fermeture. | 
 |  | `max_density_ceiling` ($\rho_{\max}$) | `0.98` | Plafond strict de cristallisation (anti-rigidité absolue). | 
 | **Psychologie `v2.1`** | `expectation_ema_alpha` ($\alpha_{\text{exp}}$) | `0.35` | Vitesse de mise à jour de l'attente glissante $\hat{J}_{\text{exp}}$. | 
-|  | `update_shock_threshold` ($\tau_{\text{shock}}$) | `0.25` | Seuil de \$ | 
-|  | `epistemic_pain_threshold` ($\tau_{\text{pain}}$) | `0.45` | Seuil \$ | 
+|  | `update_shock_threshold` ($\tau_{\text{shock}}$) | `0.25` | Seuil de $\|\Delta_{\text{act}}\|$ déclenchant un choc de révision négatif ou une fenêtre d'ouverture positive. |
+|  | `epistemic_pain_threshold` ($\tau_{\text{pain}}$) | `0.45` | Seuil sur $\max(0, -s_k) \cdot \rho_k$ (intensité $\|s_k\|$ négative pondérée par densité) déclenchant la douleur épistémique $D_{\text{epist}}$. | 
 |  | `satiety_pain_inhibition` ($\eta_{\text{inhib}}$) | `0.85` | Facteur d'inhibition de `satiety_impulse` sous douleur épistémique. | 
 | **Steering** | `steering_alpha_budget` ($\alpha_{\text{budget}}$) | `0.0` | Plafond global de norme des vecteurs de contrôle (`0.0` = inactif). | 
 

@@ -219,3 +219,31 @@ def test_audit02_sprint4_profile_end_to_end_and_archiving(tmp_path: Path) -> Non
     assert "41/41 PASS" in body
     assert cdir.name in body
     assert synced_latest.read_text(encoding="utf-8") == body
+
+    # FIN-01.1 : alignement strict des tableaux Markdown + absence de tableau d'ablation à 0.000 sur audit02_suite
+    from backend.audit.md_exporter import export_sprint_transmission_bundle, validate_markdown_tables
+
+    assert "Profil UI/Multimodal — hors sondes d'ablation cognitive." in body
+    assert "| `baseline_flat_prompt` |" not in body
+    assert validate_markdown_tables(body) == []
+
+    # Vérifie la normalisation 5 colonnes -> 2 colonnes dans _extract_test_report_digest
+    tr5 = tmp_path / "roadmap" / "v2" / "v2.0" / "sprint_4_ui02_audit02"
+    tr5.mkdir(parents=True, exist_ok=True)
+    (tr5 / "TEST_REPORT_SPRINT_4.md").write_text(
+        "| Suite | Commande | Résultat | Couverture | VRAM |\n"
+        "| :--- | :--- | :---: | :--- | :---: |\n"
+        "| **Tests v2.0.0** | `run_v2.ps1` | **41/41 PASS** | **91 %** | `0 Mo` |\n"
+        "| **Non-régression backend** | `run_v2.ps1` | **232/232 PASS** | `0` échec | `0 Mo` |\n",
+        encoding="utf-8",
+    )
+    _, bundle_latest = export_sprint_transmission_bundle(
+        version="v2",
+        repo_root=tmp_path,
+        archive_root=tmp_path / "roadmap_audit",
+        runs_root=tmp_path / "runs",
+    )
+    bundle_txt = bundle_latest.read_text(encoding="utf-8")
+    assert "Synthèse Tests & Couverture" in bundle_txt
+    assert validate_markdown_tables(bundle_txt) == []
+    assert "Profil UI/Multimodal — hors sondes d'ablation cognitive." in bundle_txt

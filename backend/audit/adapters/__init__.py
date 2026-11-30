@@ -1,27 +1,5 @@
-"""Adaptateurs VN découplés pour le banc d'audit (NullAdapter par défaut en Sprint 1)."""
+"""Shim de compatibilité vers `packages.audit_harness.adapters` (monorepo v2.1.0 — source unique de vérité)."""
 
-from backend.audit.adapters.base import (
-    AdapterBundle,
-    AudioTimelineAdapter,
-    NpcVisualAdapter,
-    NullAudioTimelineAdapter,
-    NullNpcVisualAdapter,
-    NullSceneVisualAdapter,
-    NullTtsAdapter,
-    SceneVisualAdapter,
-    TtsAdapter,
-    build_adapter_bundle,
-)
+from __future__ import annotations
 
-__all__ = [
-    "AdapterBundle",
-    "AudioTimelineAdapter",
-    "NpcVisualAdapter",
-    "NullAudioTimelineAdapter",
-    "NullNpcVisualAdapter",
-    "NullSceneVisualAdapter",
-    "NullTtsAdapter",
-    "SceneVisualAdapter",
-    "TtsAdapter",
-    "build_adapter_bundle",
-]
+from packages.audit_harness.adapters import *  # noqa: F401, F403

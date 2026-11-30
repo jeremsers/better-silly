@@ -26,7 +26,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("", "pytest", "audit-cpu", "audit-gemma4", "audit-civ01", "audit-lazy01", "audit-sprint4", "all", "dry-run", "export-md", "self-check")]
+    [ValidateSet("", "pytest", "boundaries", "e2e", "audit-cpu", "audit-gemma4", "audit-civ01", "audit-lazy01", "audit-sprint4", "all", "dry-run", "export-md", "self-check")]
     [string]$Mode = "",
 
     [ValidateSet("mock", "bge_m3")]
@@ -184,6 +184,62 @@ function Get-ServiceRegistry {
                     FilePath  = $exePath
                     Arguments = $argsList
                     WorkDir   = $Root
+                }
+            }
+        }
+
+        # --- Services E2E Playwright (FIN-01.2 — 0 Mo VRAM, moteurs mockés + arrêt garanti dans finally) ---
+        e2e_mock_engines = @{
+            Name       = "e2e_mock_engines"
+            Enabled    = $true
+            Sprint     = "v2.1 Sprint 1"
+            HealthUrl  = "http://127.0.0.1:8091/health"
+            Host       = "127.0.0.1"
+            Port       = 8091
+            TimeoutS   = 45
+            PollDelayS = 1
+            BuildSpec  = {
+                param($Svc)
+                return @{
+                    FilePath  = $Python
+                    Arguments = @("e2e/servers/mock_engines.py")
+                    WorkDir   = (Join-Path $Root "frontend")
+                }
+            }
+        }
+        e2e_backend = @{
+            Name       = "e2e_backend"
+            Enabled    = $true
+            Sprint     = "v2.1 Sprint 1"
+            HealthUrl  = "http://127.0.0.1:8010/health"
+            Host       = "127.0.0.1"
+            Port       = 8010
+            TimeoutS   = 90
+            PollDelayS = 1
+            BuildSpec  = {
+                param($Svc)
+                return @{
+                    FilePath  = $Python
+                    Arguments = @("e2e/servers/backend.py")
+                    WorkDir   = (Join-Path $Root "frontend")
+                }
+            }
+        }
+        e2e_frontend = @{
+            Name       = "e2e_frontend"
+            Enabled    = $true
+            Sprint     = "v2.1 Sprint 1"
+            HealthUrl  = "http://127.0.0.1:5174"
+            Host       = "127.0.0.1"
+            Port       = 5174
+            TimeoutS   = 60
+            PollDelayS = 1
+            BuildSpec  = {
+                param($Svc)
+                return @{
+                    FilePath  = "npx.cmd"
+                    Arguments = @("vite", "--port", "5174", "--strictPort", "--host", "127.0.0.1")
+                    WorkDir   = (Join-Path $Root "frontend")
                 }
             }
         }
@@ -383,9 +439,31 @@ function Assert-Venv {
     }
 }
 
+function Invoke-BoundariesMode {
+    Assert-Venv
+    $checker = Join-Path $Root "scripts\check_boundaries.py"
+    if (-not (Test-Path $checker)) {
+        Write-Warn "scripts/check_boundaries.py absent — vérification ignorée."
+        return
+    }
+    Write-Step "Vérification AST des frontières monorepo (scripts/check_boundaries.py — 0 Mo VRAM)"
+    & $Python $checker
+    if ($LASTEXITCODE -ne 0) { throw "Violation des frontières monorepo détectée (code $LASTEXITCODE)." }
+    Write-Ok "Frontières monorepo 100 % valides."
+}
+
 function Invoke-PytestMode {
     Assert-Venv
-    Write-Step "Exécution pytest — Tests v2.0.0 (Sprints 1 à 4) avec couverture (0 Mo VRAM)"
+    Invoke-BoundariesMode
+
+    $pkgTestsDir = Join-Path $Root "tests\packages"
+    if (Test-Path $pkgTestsDir) {
+        Write-Step "Exécution pytest — Suite packages/ monorepo (0 Mo VRAM)"
+        & $Python -m pytest tests/packages/ -q
+        if ($LASTEXITCODE -ne 0) { throw "Échec des tests packages/ (code $LASTEXITCODE)." }
+    }
+
+    Write-Step "Exécution pytest — Tests v2.0.0 / v2.1 (Sprints 1 à 4) avec couverture (0 Mo VRAM)"
     $v2Tests = @(
         "tests/test_v2_tax01_taxonomy_and_solver.py",
         "tests/test_v2_tax01_pipeline_and_transmission.py",
@@ -400,10 +478,9 @@ function Invoke-PytestMode {
     if (@($s4Tests).Count -gt 0) { $v2Tests += $s4Tests }
 
     & $Python -m pytest @v2Tests `
-        --cov=backend.cognitive --cov=backend.civilization --cov=backend.forge --cov=backend.audit `
-        --cov=backend.memory.latent_population --cov=backend.memory.mention_detector `
-        --cov=backend.memory.epistemic_rag --cov=backend.memory.lazy_hydrator `
-        --cov=backend.multimodal.sfx_dispatcher --cov-report=term-missing
+        --cov=packages.schemas --cov=packages.cognitive_core --cov=packages.memory_topology `
+        --cov=packages.llm_runtime --cov=packages.audit_harness --cov=apps.rpg_engine `
+        --cov-report=term-missing
     if ($LASTEXITCODE -ne 0) { throw "Échec des tests v2.0.0 (code $LASTEXITCODE)." }
 
     Write-Step "Exécution pytest — Non-régression backend complète (0 Mo VRAM)"
@@ -505,6 +582,41 @@ function Invoke-ExportMdMode {
     }
 }
 
+function Invoke-E2eMode([hashtable]$Registry) {
+    Assert-Venv
+    Write-Step "Exécution E2E Playwright réel (v2_civilizational_seed.spec.ts — 0 Mo VRAM)"
+    $prevApiTarget = $env:VITE_API_TARGET
+    $prevReuse = $env:PLAYWRIGHT_REUSE_SERVERS
+    $env:VITE_API_TARGET = "http://127.0.0.1:8010"
+    $env:PLAYWRIGHT_REUSE_SERVERS = "1"
+
+    try {
+        [void](Ensure-Service "e2e_mock_engines" $Registry)
+        [void](Ensure-Service "e2e_backend" $Registry)
+        [void](Ensure-Service "e2e_frontend" $Registry)
+
+        Push-Location (Join-Path $Root "frontend")
+        try {
+            & npx.cmd playwright test e2e/v2_civilizational_seed.spec.ts
+            if ($LASTEXITCODE -ne 0) { throw "Échec du scénario E2E Playwright (code $LASTEXITCODE)." }
+            Write-Ok "Scénario E2E Playwright v2_civilizational_seed.spec.ts PASS."
+        } finally {
+            Pop-Location
+        }
+    } finally {
+        if ($null -eq $prevReuse) {
+            Remove-Item Env:PLAYWRIGHT_REUSE_SERVERS -ErrorAction SilentlyContinue
+        } else {
+            $env:PLAYWRIGHT_REUSE_SERVERS = $prevReuse
+        }
+        if ($null -eq $prevApiTarget) {
+            Remove-Item Env:VITE_API_TARGET -ErrorAction SilentlyContinue
+        } else {
+            $env:VITE_API_TARGET = $prevApiTarget
+        }
+    }
+}
+
 function Invoke-SelfCheckMode([hashtable]$Registry) {
     Write-Step "Self-Check du lanceur One-Click (0 Mo VRAM)"
     Assert-Venv
@@ -597,9 +709,10 @@ function Show-InteractiveMenu {
     Write-Host "  [7] all           - pytest -> audit-cpu -> civ01 -> lazy01 -> sprint4 -> gemma4 -> export-md"
     Write-Host "  [8] dry-run       - Devis de tous les profils d'audit (< 1 s, 0 serveur)"
     Write-Host "  [9] export-md     - Pack unique de transmission Markdown (0 Mo VRAM)"
+    Write-Host "  [10] e2e          - Scénario E2E Playwright réel (serveurs gérés + arrêt propre)"
     Write-Host "  [Q] Quitter"
     Write-Host "------------------------------------------------------------" -ForegroundColor DarkGray
-    $choice = Read-Host "Votre choix [1-9 / Q]"
+    $choice = Read-Host "Votre choix [1-10 / Q]"
     switch ($choice.Trim().ToUpperInvariant()) {
         "1" { return "pytest" }
         "2" { return "audit-cpu" }
@@ -610,6 +723,7 @@ function Show-InteractiveMenu {
         "7" { return "all" }
         "8" { return "dry-run" }
         "9" { return "export-md" }
+        "10" { return "e2e" }
         "Q" { return "" }
         default {
             Write-Err "Choix invalide : $choice"
@@ -632,8 +746,10 @@ if ([string]::IsNullOrWhiteSpace($Mode)) {
 Push-Location $Root
 try {
     switch ($Mode) {
-        "pytest"       { Invoke-PytestMode }
-        "dry-run"      { Invoke-DryRunMode }
+        "pytest"        { Invoke-PytestMode }
+        "boundaries"    { Invoke-BoundariesMode }
+        "e2e"           { Invoke-E2eMode $Registry }
+        "dry-run"       { Invoke-DryRunMode }
         "audit-cpu"    { Invoke-AuditCpuMode }
         "audit-gemma4" { Invoke-AuditGemma4Mode $Registry }
         "audit-civ01"  { Invoke-AuditCiv01Mode }

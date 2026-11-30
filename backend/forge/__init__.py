@@ -1,20 +1,5 @@
-"""Forge de Décors Pré-Seedés, Aliasing Déterministe & Actualisation Située (CIV-01.4 — v2.0.0)."""
+"""Shim de compatibilité vers `apps.rpg_engine.forge` (monorepo v2.1.0 — source unique de vérité)."""
 
-from backend.forge.location_seeder import (
-    LOCATION_TYPES,
-    TIME_CYCLES,
-    LocationSeedCard,
-    LocationSeeder,
-    build_location_alias,
-)
-from backend.forge.situated_resolver import ForgeResolvedPrompt, SituatedForgeResolver
+from __future__ import annotations
 
-__all__ = [
-    "ForgeResolvedPrompt",
-    "LOCATION_TYPES",
-    "LocationSeedCard",
-    "LocationSeeder",
-    "SituatedForgeResolver",
-    "TIME_CYCLES",
-    "build_location_alias",
-]
+from apps.rpg_engine.forge import *  # noqa: F401, F403

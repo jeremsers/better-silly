@@ -1,8 +1,20 @@
 [project]
-name = "narrative-orchestrator"
-version = "1.4.0"
-description = "Moteur d'Orchestration Narratif & Expérimental (spec v1.6.1 — Clean Baseline)"
+name = "unified-cognition-workspace"
+version = "2.1.0-dev"
+description = "Workspace Monorepo v2.1.0-unified-cognition (packages partagés + apps/rpg_engine)"
 requires-python = ">=3.11"
+
+[tool.monorepo]
+packages = [
+    "packages/schemas",
+    "packages/cognitive_core",
+    "packages/memory_topology",
+    "packages/llm_runtime",
+    "packages/audit_harness",
+]
+apps = [
+    "apps/rpg_engine",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,6 @@
+﻿Playwright E2E — v2_civilizational_seed.spec.ts (post-monorepo migration)
+Command : .\RUN_V2_AUDIT.bat -Mode e2e
+Result  : 1 passed (5.4s test / 6.3s total) on Chromium
+Services: e2e_mock_engines (:8091), e2e_backend (:8010), e2e_frontend (:5174)
+Orphans : PORT_8091_LISTENING=False, PORT_8010_LISTENING=False, PORT_5174_LISTENING=False
+VRAM    : 0 Mo
