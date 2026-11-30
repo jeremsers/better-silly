@@ -167,7 +167,7 @@ def test_audit02_sprint4_profile_end_to_end_and_archiving(tmp_path: Path) -> Non
         cpu_only=True,
         embedder_mode="mock",
         output_root=str(tmp_path / "runs"),
-        archive_root=str(tmp_path / "tech_specs_audit"),
+        archive_root=str(tmp_path / "roadmap_audit"),
         probes=["audit02_blind_and_multimodal"],
         sweep_config=SweepConfig(mode="ablation", seeds=[101, 202]),
     )
@@ -189,7 +189,33 @@ def test_audit02_sprint4_profile_end_to_end_and_archiving(tmp_path: Path) -> Non
     assert macro["comfy_scene_arch_rate"] == 1.0
     assert macro["sfx_abstract_silence_rate"] == 1.0
 
-    archived = tmp_path / "tech_specs_audit" / "v2" / "sprint_4_ui02_audit02" / cdir.name
+    archived = tmp_path / "roadmap_audit" / "v2" / "sprint_4_ui02_audit02" / cdir.name
     assert (archived / "summary.json").exists()
     assert (archived / "report.html").exists()
     assert (archived / "transmission.md").exists()
+
+    # Règle permanente v2.1 : dossier unifié `output/SPRINT_X_ALL_LOGS_AND_AUDIT.md` + synchro `TRANSMISSION_LATEST.md`
+    from backend.audit.md_exporter import export_sprint_unified_output
+
+    sprint_dir = tmp_path / "roadmap" / "v2" / "v2.1" / "sprint_4_ui02_audit02"
+    out_dir = sprint_dir / "output"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "SPRINT_4_RUNDOWN.md").write_text("# Rundown Sprint 4\nOK.", encoding="utf-8")
+    (out_dir / "TEST_REPORT_SPRINT_4.md").write_text("# Test Report Sprint 4\n41/41 PASS.", encoding="utf-8")
+
+    unified_md, synced_latest = export_sprint_unified_output(
+        sprint_dir,
+        version="v2",
+        repo_root=tmp_path,
+        archive_root=tmp_path / "roadmap_audit",
+        runs_root=tmp_path / "runs",
+    )
+    assert unified_md == out_dir / "SPRINT_4_ALL_LOGS_AND_AUDIT.md"
+    assert unified_md.exists()
+    assert synced_latest == tmp_path / "roadmap_audit" / "v2" / "TRANSMISSION_LATEST.md"
+    assert synced_latest.exists()
+    body = unified_md.read_text(encoding="utf-8")
+    assert "Rundown Sprint 4" in body
+    assert "41/41 PASS" in body
+    assert cdir.name in body
+    assert synced_latest.read_text(encoding="utf-8") == body

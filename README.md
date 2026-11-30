@@ -7,7 +7,7 @@ possibles sans rien perdre. Une couche multimédia locale s'ajoute au récit : v
 sprites et décors générés, musique d'ambiance adaptative.
 
 Version actuelle : **v1.4.0-extensions**. La spécification de référence est dans
-[tech_specs/specs_v2.0.0.md](tech_specs/specs_v2.0.0.md).
+[roadmap/specs_v2.0.0.md](roadmap/specs_v2.0.0.md).
 
 ---
 
@@ -259,7 +259,7 @@ cd frontend && npm run test:e2e
 E2E_REAL=1 .venv/Scripts/python -m pytest tests/e2e -s
 ```
 
-Les rapports de chaque jalon (commandes exactes, résultats, couverture) se trouvent dans `tech_specs/M<X>_<version>/`.
+Les rapports de chaque jalon (commandes exactes, résultats, couverture) se trouvent dans `roadmap/v1/` (historique `M0..M9`) et `roadmap/v2/` (`v2.0/`, `v2.1/`).
 
 ---
 
@@ -467,7 +467,7 @@ config/         Matrice de routage des modules (local / Cloud)
 grammars/       Grammaires de sortie contrainte du LLM
 frontend/       Interface React (Vite, Vitest, Playwright)
 tests/          Tests backend (pytest) et banc d'essai sur moteurs réels (tests/e2e)
-tech_specs/     Spécification de référence et livrables de chaque jalon (rapports, captures)
+roadmap/        Feuille de route, spécifications, sprints (v1/, v2/v2.0/, v2/v2.1/) et archives d'audit
 models/         Modèles locaux (non versionné)
 tools/          llama.cpp, ComfyUI (non versionné)
 data/           Sauvegardes, mémoire, assets, thèmes externes (non versionné)

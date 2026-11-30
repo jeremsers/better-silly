@@ -2,7 +2,7 @@ audit_id: sprint4_audit02_blind_and_multimodal
 version: v2.0.0-civilizational-seed
 sprint_slug: sprint_4_ui02_audit02
 audit_kind: audit02_suite
-archive_root: tech_specs/audit
+archive_root: roadmap/audit
 description: >-
   Campagne d'audit Sprint 4 (UI-02 + AUDIT-02 -> V2-J4) : validation du durcissement Blind A/B
   (anti-biais de position CRN, anonymisation stricte), contrats UI-02 Low-Input & raffinement 1-clic,

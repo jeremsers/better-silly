@@ -438,7 +438,7 @@ def test_cli_end_to_end_all_5_probes_and_compile_only(tmp_path: Path) -> None:
         cpu_only=True,
         embedder_mode="mock",
         output_root=str(tmp_path / "runs"),
-        archive_root=str(tmp_path / "tech_specs_audit"),
+        archive_root=str(tmp_path / "roadmap_audit"),
         probes=[
             "anti_sycophancy",
             "framing_flip_and_regret",
@@ -465,23 +465,23 @@ def test_cli_end_to_end_all_5_probes_and_compile_only(tmp_path: Path) -> None:
     for fname in ("profile.yaml", "runs.jsonl", "summary.json", "seam_cases_sample.jsonl", "transmission.md", "report.html"):
         assert (cdir / fname).exists(), f"Missing artifact {fname}"
 
-    # Archivage horodaté non-destructif sous tech_specs/audit/v2/<sprint_slug>/<run_dir.name>/
-    archived = tmp_path / "tech_specs_audit" / "v2" / "sprint_1_tax01_audit01" / cdir.name
+    # Archivage horodaté non-destructif sous roadmap/audit/v2/<sprint_slug>/<run_dir.name>/
+    archived = tmp_path / "roadmap_audit" / "v2" / "sprint_1_tax01_audit01" / cdir.name
     for fname in ("profile.yaml", "summary.json", "seam_cases_sample.jsonl", "transmission.md", "report.html"):
         assert (archived / fname).exists(), f"Missing versioned archived report {fname}"
     assert not (archived / "runs.jsonl").exists()  # raw .jsonl reste dans audits/runs/
 
-    # Pack Markdown consolidé de fin de sprint à la racine tech_specs/audit/v2/
+    # Pack Markdown consolidé de fin de sprint à la racine roadmap/audit/v2/
     from backend.audit.md_exporter import export_sprint_transmission_bundle
 
     ts_md, latest_md = export_sprint_transmission_bundle(
         version="v2",
         repo_root=tmp_path,
-        archive_root=tmp_path / "tech_specs_audit",
+        archive_root=tmp_path / "roadmap_audit",
         runs_root=tmp_path / "runs",
     )
     assert ts_md.exists() and latest_md.exists()
-    assert latest_md == tmp_path / "tech_specs_audit" / "v2" / "TRANSMISSION_LATEST.md"
+    assert latest_md == tmp_path / "roadmap_audit" / "v2" / "TRANSMISSION_LATEST.md"
     md_text = latest_md.read_text(encoding="utf-8")
     assert "PACK DE TRANSMISSION D'AUDIT CONSOLIDÉ" in md_text
     assert "sprint_1_tax01_audit01" in md_text

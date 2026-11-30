@@ -2,7 +2,7 @@
 setlocal
 rem Export One-Click du pack de transmission d'audit Markdown (fichier unique autonome)
 rem Double-clic depuis l'Explorateur Windows : genere TRANSMISSION_<timestamp>.md + TRANSMISSION_LATEST.md
-rem dans tech_specs\audit\v2\ en agregeant tech_specs\audit\v2\*\ (0 Mo VRAM).
+rem dans roadmap\audit\v2\ en agregeant roadmap\audit\v2\**\ (0 Mo VRAM).
 rem
 rem Exemples CLI :
 rem   EXPORT_AUDIT_MD.bat

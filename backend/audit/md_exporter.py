@@ -514,16 +514,16 @@ def _git_metadata(repo_root: Path) -> dict[str, str]:
 def _extract_test_report_digest(repo_root: Path, version: str) -> str:
     gen = archive_generation(version)
     candidates: list[Path] = []
-    gen_dir = repo_root / "tech_specs" / gen
-    if gen_dir.exists():
-        candidates.extend(gen_dir.glob("*/TEST_REPORT_*.md"))
-        candidates.extend(gen_dir.glob("TEST_REPORT_*.md"))
-    legacy_dir = repo_root / "tech_specs" / version
-    if legacy_dir != gen_dir and legacy_dir.exists():
-        candidates.extend(legacy_dir.glob("TEST_REPORT_*.md"))
+    for root_name in ("roadmap", "tech_specs"):
+        gen_dir = repo_root / root_name / gen
+        if gen_dir.exists():
+            candidates.extend(gen_dir.rglob("TEST_REPORT_*.md"))
+        legacy_dir = repo_root / root_name / version
+        if legacy_dir != gen_dir and legacy_dir.exists():
+            candidates.extend(legacy_dir.rglob("TEST_REPORT_*.md"))
     if not candidates:
         return ""
-    reports = sorted({p.resolve() for p in candidates}, key=lambda p: p.name)
+    reports = sorted({p.resolve() for p in candidates}, key=lambda p: (p.stat().st_mtime, p.name))
     latest = reports[-1]
     keep: list[str] = []
     for ln in latest.read_text(encoding="utf-8").splitlines():
@@ -551,25 +551,20 @@ def _extract_test_report_digest(repo_root: Path, version: str) -> str:
 
 
 def _discover_archived_campaigns(arch_dir: Path) -> list[tuple[str, Path, dict[str, Any], dict[str, Any]]]:
-    """Recense toutes les campagnes archivées sous `arch_dir/<sprint_slug>/<campaign>/` (et à plat en fallback)."""
+    """Recense toutes les campagnes archivées sous `arch_dir/**/summary.json` (supporte `v2.0/`, `v2.1/` et plat)."""
     found: list[tuple[str, Path, dict[str, Any], dict[str, Any]]] = []
     if not arch_dir.exists():
         return found
-    for child in sorted(arch_dir.iterdir()):
-        if not child.is_dir():
-            continue
-        if (child / "summary.json").exists():
-            prof = _load_profile_dict(child)
-            summ = json.loads((child / "summary.json").read_text(encoding="utf-8"))
-            slug = str(prof.get("sprint_slug") or "unscoped")
-            found.append((slug, child, prof, summ))
+    for summary_file in sorted(arch_dir.rglob("summary.json")):
+        cdir = summary_file.parent
+        prof = _load_profile_dict(cdir)
+        summ = json.loads(summary_file.read_text(encoding="utf-8"))
+        parent_name = cdir.parent.name
+        if parent_name.startswith("sprint_"):
+            slug = parent_name
         else:
-            # Dossier de sprint (`sprint_1_tax01_audit01`, `sprint_2_civ01`, ...)
-            for sub in sorted(child.iterdir()):
-                if sub.is_dir() and (sub / "summary.json").exists():
-                    prof = _load_profile_dict(sub)
-                    summ = json.loads((sub / "summary.json").read_text(encoding="utf-8"))
-                    found.append((child.name, sub, prof, summ))
+            slug = str(prof.get("sprint_slug") or "unscoped")
+        found.append((slug, cdir, prof, summ))
     # Tri chronologique strict par nom de dossier horodaté `YYYYMMDD_HHMMSS_...`
     found.sort(key=lambda item: (item[1].name, item[0]))
     return found
@@ -579,14 +574,14 @@ def export_sprint_transmission_bundle(
     version: str = "v2",
     *,
     repo_root: Path | str = ".",
-    archive_root: Path | str = "tech_specs/audit",
+    archive_root: Path | str = "roadmap/audit",
     runs_root: Path | str = "audits/runs",
     output_dir: Path | str | None = None,
 ) -> tuple[Path, Path]:
     """Compile en UN SEUL fichier Markdown consolidé toutes les informations pertinentes de fin de sprint.
 
-    Agrège automatiquement les campagnes de `tech_specs/audit/<gen>/*/` et écrit à la racine
-    `tech_specs/audit/<gen>/` :
+    Agrège automatiquement les campagnes de `roadmap/audit/<gen>/**/` et écrit à la racine
+    `roadmap/audit/<gen>/` :
     - `TRANSMISSION_<YYYYMMDD_HHMMSS>.md` (archive horodatée non-destructive),
     - `TRANSMISSION_LATEST.md` (pointeur global vers la dernière transmission).
     """
@@ -597,7 +592,7 @@ def export_sprint_transmission_bundle(
     out_dir = Path(output_dir) if output_dir else arch_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Recense toutes les campagnes archivées sous tech_specs/audit/<gen>/*/
+    # Recense toutes les campagnes archivées sous roadmap/audit/<gen>/**/
     all_campaigns = _discover_archived_campaigns(arch_dir)
 
     # Sélectionne la campagne la plus récente par canal (CPU mock, CPU bge_m3, LLM gemma-4, CIV-01, etc.)
@@ -619,7 +614,7 @@ def export_sprint_transmission_bundle(
     md.append("")
     md.append("| Métadonnée | Valeur |")
     md.append("| :--- | :--- |")
-    md.append(f"| **Version / Génération** | `{display_version}` (`tech_specs/audit/{gen}/`) |")
+    md.append(f"| **Version / Génération** | `{display_version}` (`roadmap/audit/{gen}/`) |")
     md.append(f"| **Sprints agrégés** | `{', '.join(sprints_seen) if sprints_seen else 'aucun'}` |")
     md.append(f"| **Généré le** | `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}` |")
     md.append(f"| **Branche / Commit Git** | `{git_info['branch']}` @ `{git_info['commit']}` ({git_info['dirty']}) |")
@@ -686,6 +681,128 @@ def export_sprint_transmission_bundle(
     return ts_path, latest_path
 
 
+def _infer_sprint_number(sprint_dir: Path) -> str:
+    import re
+
+    m = re.search(r"sprint_(\d+)", sprint_dir.name.lower())
+    return m.group(1) if m else "X"
+
+
+def export_sprint_unified_output(
+    sprint_dir: Path | str,
+    *,
+    sprint_number: str | None = None,
+    version: str = "v2",
+    repo_root: Path | str = ".",
+    archive_root: Path | str = "roadmap/audit",
+    runs_root: Path | str = "audits/runs",
+    sync_transmission_latest: bool = True,
+) -> tuple[Path, Path | None]:
+    """Règle permanente `v2.1+` : produit le fichier unique auto-portant
+    `<sprint_dir>/output/SPRINT_<X>_ALL_LOGS_AND_AUDIT.md` concaténant :
+    1. Le rundown (`SPRINT_<X>_RUNDOWN.md`),
+    2. Le rapport de tests (`TEST_REPORT_SPRINT_<X>.md`),
+    3. Les tableaux d'audit, métriques OFAT/sondes, coutures & extraits de dialogues
+       (depuis `<sprint_dir>/output/` et les campagnes correspondantes de `roadmap/audit/<gen>/`),
+    et synchronise optionnellement `roadmap/audit/<gen>/TRANSMISSION_LATEST.md`.
+    """
+    root = Path(repo_root).resolve()
+    sdir = Path(sprint_dir)
+    if not sdir.is_absolute():
+        sdir = (root / sdir).resolve()
+    out_dir = sdir / "output"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    snum = str(sprint_number or _infer_sprint_number(sdir))
+    sprint_slug = sdir.name
+    gen = archive_generation(version)
+    arch_dir = (root / archive_root / gen) if not Path(archive_root).is_absolute() else (Path(archive_root) / gen)
+    rroot = (root / runs_root) if not Path(runs_root).is_absolute() else Path(runs_root)
+    git_info = _git_metadata(root)
+
+    # 1. Recherche des campagnes dans `<sprint_dir>/output/` puis dans `roadmap/audit/<gen>/` pour ce sprint
+    campaigns = _discover_archived_campaigns(out_dir)
+    seen_names = {cdir.name for _, cdir, _, _ in campaigns}
+    for slug, cdir, prof, summ in _discover_archived_campaigns(arch_dir):
+        if slug == sprint_slug and cdir.name not in seen_names:
+            campaigns.append((slug, cdir, prof, summ))
+            seen_names.add(cdir.name)
+    campaigns.sort(key=lambda item: (item[1].name, item[0]))
+
+    # 2. Recherche du Rundown et du Test Report (dans `output/` en priorité, sinon à la racine du sprint)
+    def _find_doc(patterns: tuple[str, ...]) -> Path | None:
+        for base in (out_dir, sdir):
+            for pat in patterns:
+                matches = sorted(base.glob(pat))
+                if matches:
+                    return matches[-1]
+        return None
+
+    rundown_path = _find_doc((f"SPRINT_{snum}_RUNDOWN.md", "SPRINT_*_RUNDOWN.md"))
+    test_report_path = _find_doc((f"TEST_REPORT_SPRINT_{snum}.md", "TEST_REPORT_*.md"))
+
+    md: list[str] = [
+        f"# SPRINT {snum} — PACK UNIQUE CONSOLIDÉ (RUNDOWN, TESTS, AUDIT & LOGS) — `{sprint_slug}`",
+        "",
+        "> Dossier unifié auto-portant (`roadmap/v2/v2.1/<sprint>/output/`). Un seul fichier suffit pour l'audit humain ou IA.",
+        "",
+        "| Métadonnée | Valeur |",
+        "| :--- | :--- |",
+        f"| **Sprint** | `Sprint {snum}` (`{sprint_slug}`) |",
+        f"| **Dossier de sortie** | `{out_dir.relative_to(root).as_posix() if out_dir.is_relative_to(root) else out_dir.as_posix()}` |",
+        f"| **Généré le** | `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}` |",
+        f"| **Branche / Commit Git** | `{git_info['branch']}` @ `{git_info['commit']}` ({git_info['dirty']}) |",
+        f"| **Campagnes d'audit agrégées** | `{len(campaigns)}` |",
+        "| **Invariants** | `0 Mo VRAM` CPU · Déterminisme CRN · `SCHEMA_VERSION == 4` (`P53`) |",
+        "",
+    ]
+
+    md.append("---")
+    md.append("")
+    md.append(f"## 1. Rundown du Sprint (`{rundown_path.name if rundown_path else 'non généré'}`)")
+    md.append("")
+    if rundown_path:
+        md.append(rundown_path.read_text(encoding="utf-8").strip())
+    else:
+        md.append("_Aucun fichier `SPRINT_X_RUNDOWN.md` présent dans `output/` pour le moment._")
+    md.append("")
+
+    md.append("---")
+    md.append("")
+    md.append(f"## 2. Rapport de Tests & Couverture (`{test_report_path.name if test_report_path else 'non généré'}`)")
+    md.append("")
+    if test_report_path:
+        md.append(test_report_path.read_text(encoding="utf-8").strip())
+    else:
+        md.append("_Aucun fichier `TEST_REPORT_SPRINT_X.md` présent dans `output/` pour le moment._")
+    md.append("")
+
+    md.append("---")
+    md.append("")
+    md.append("## 3. Audits Automatisés, Métriques OFAT/Sondes, Coutures & Extraits")
+    md.append("")
+    if not campaigns:
+        md.append("_Aucune campagne d'audit (`summary.json`) trouvée pour ce sprint._")
+        md.append("")
+    else:
+        for slug, cdir, _prof, _summ in campaigns:
+            md.append(_render_campaign_section(cdir, sprint_slug=slug, runs_root=rroot, max_seam_cases=8, max_dialogue_probes=5))
+            md.append("---")
+            md.append("")
+
+    consolidated_path = out_dir / f"SPRINT_{snum}_ALL_LOGS_AND_AUDIT.md"
+    content = "\n".join(md).rstrip() + "\n"
+    consolidated_path.write_text(content, encoding="utf-8")
+
+    latest_synced: Path | None = None
+    if sync_transmission_latest:
+        arch_dir.mkdir(parents=True, exist_ok=True)
+        latest_synced = arch_dir / "TRANSMISSION_LATEST.md"
+        latest_synced.write_text(content, encoding="utf-8")
+
+    return consolidated_path, latest_synced
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m backend.audit.md_exporter",
@@ -693,7 +810,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--version", type=str, default="v2", help="Génération/version d'archive à consolider (ex: v2).")
     p.add_argument("--campaign", type=str, help="Exporte uniquement un dossier de campagne précis (transmission.md).")
-    p.add_argument("--archive-root", type=str, default="tech_specs/audit", help="Racine des archives versionnées.")
+    p.add_argument(
+        "--sprint-output-dir",
+        type=str,
+        help="Dossier de sprint v2.1 (ex: roadmap/v2/v2.1/sprint_1_monorepo_finitions) pour produire output/SPRINT_X_ALL_LOGS_AND_AUDIT.md.",
+    )
+    p.add_argument("--sprint-number", type=str, default=None, help="Numéro de sprint explicite (déduit par défaut).")
+    p.add_argument("--archive-root", type=str, default="roadmap/audit", help="Racine des archives versionnées.")
     p.add_argument("--runs-root", type=str, default="audits/runs", help="Racine des runs bruts (pour extraits LLM).")
     return p
 
@@ -703,6 +826,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.campaign:
         out = export_campaign_markdown(args.campaign, runs_root=args.runs_root)
         print(f"Transmission campagne générée : {out}")
+        return 0
+    if args.sprint_output_dir:
+        out_md, synced = export_sprint_unified_output(
+            args.sprint_output_dir,
+            sprint_number=args.sprint_number,
+            version=args.version,
+            archive_root=args.archive_root,
+            runs_root=args.runs_root,
+        )
+        size_kb = out_md.stat().st_size / 1024.0
+        print(f"Pack unifié sprint généré : {out_md} ({size_kb:.1f} Ko)")
+        if synced:
+            print(f"Synchronisé avec           : {synced}")
         return 0
     ts_path, latest_path = export_sprint_transmission_bundle(
         version=args.version,

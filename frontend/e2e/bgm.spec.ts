@@ -4,7 +4,7 @@
  * Backend réel (bge-m3 CPU pour la résolution, Sidecar, TTS Kokoro), moteurs simulés (llama-server, ComfyUI avec
  * checkpoint ACE-Step). Vérifie : `bgm_cue` au changement de scène, lecture WebAudio dans Chromium, auto-ducking
  * pendant le TTS, navigation Quick-Load, barre BGM en `classic` / `jrpg-vn` clair / sombre, forge d'une boucle via
- * la modale Pause & Forge. Captures : `BGM_AUDIT_DIR` (ex. `../tech_specs/v1.2.0-bgm_ui_audit`), sinon
+ * la modale Pause & Forge. Captures : `BGM_AUDIT_DIR` (ex. `../roadmap/v1.2.0-bgm_ui_audit`), sinon
  * `test-results/bgm-audit/`.
  */
 import { mkdirSync, writeFileSync } from "node:fs";

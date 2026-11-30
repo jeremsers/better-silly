@@ -11,7 +11,7 @@ lancé sur données isolées (`data/real_extensions/`, port 8040) et possède ll
   4. VRAM : `nvidia-smi`, mémoire dédiée de llama-server et de l'arbre de processus du backend (PDH), à chaque étape.
   5. Captures Visual Novel plein écran de la session réelle (`frontend/playwright.real.config.ts`).
 
-Résultats : `data/real_extensions/results.json` (copiés dans `tech_specs/M9_v1.4.0-extensions/`).
+Résultats : `data/real_extensions/results.json` (copiés dans `roadmap/M9_v1.4.0-extensions/`).
 """
 
 from __future__ import annotations
@@ -218,7 +218,7 @@ def main() -> None:
             "npx playwright test -c playwright.real.config.ts vn.real --reporter=line", cwd=REPO / "frontend", shell=True,
             env={**os.environ, "REAL_BACKEND_URL": f"http://127.0.0.1:{PORT}",
                  "REAL_SCENARIO": str(DATA / "playwright_scenario.json"),
-                 "VN_AUDIT_DIR": str(REPO / "tech_specs" / "v1.4.0-extensions_ui_audit")},
+                 "VN_AUDIT_DIR": str(REPO / "roadmap" / "v1.4.0-extensions_ui_audit")},
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
         results["playwright_real"] = {"returncode": captured.returncode, "tail": captured.stdout[-1500:]}
         print("playwright", captured.returncode, captured.stdout[-600:], flush=True)

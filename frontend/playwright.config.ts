@@ -15,7 +15,7 @@ const venvPython = `${repo}.venv/Scripts/python.exe`;
 const python = process.env.PLAYWRIGHT_PYTHON ?? (existsSync(venvPython) ? `"${venvPython}"` : "python");
 
 export const BACKEND_URL = "http://127.0.0.1:8010";
-export const AUDIT_DIR = `${repo}tech_specs/v1.0.0-MVP_ui_audit`;
+export const AUDIT_DIR = `${repo}roadmap/v1.0.0-MVP_ui_audit`;
 
 export default defineConfig({
   testDir: "e2e",

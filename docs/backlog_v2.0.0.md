@@ -23,10 +23,10 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 6. **Couverture de tests :** Tests unitaires `pytest` verts pour le backend Python ; typage TypeScript strict sans erreur (`tsc --noEmit`) pour le frontend.
 7. **Invariant Outillage One-Click :** Tout nouveau serveur, service multimodal (`ComfyUI`, `TTS`, `BGM`, `Backend`, `Frontend`), profil d'audit ou suite de tests (y compris Playwright E2E en Sprint 4) ajouté dans un sprint DOIT être branché dans `scripts/run_v2.ps1` et exposé dans `RUN_V2_AUDIT.bat` avant la clôture du sprint.
 8. **Arborescence granulaire par sprint, archivage non-destructif & Pack de transmission Markdown unique :**
-   * La documentation de clôture de chaque sprint est rangée sous **`tech_specs/v2/<sprint_slug>/`** (`SPRINT_X_RUNDOWN.md`, `TEST_REPORT_SPRINT_X.md`, `BACKLOG_SPRINT_X_ARCHIVE.md`) ; l'historique `v1.x` (`M0..M9` et audits UI) est archivé sous `tech_specs/v1/`.
+   * La documentation de clôture de chaque sprint est rangée sous **`roadmap/v2/<sprint_slug>/`** (`SPRINT_X_RUNDOWN.md`, `TEST_REPORT_SPRINT_X.md`, `BACKLOG_SPRINT_X_ARCHIVE.md`) ; l'historique `v1.x` (`M0..M9` et audits UI) est archivé sous `roadmap/v1/`.
    * Slugs canoniques `v2` : `sprint_1_tax01_audit01`, `sprint_2_civ01`, `sprint_3_lazy01`, `sprint_4_ui02_audit02`.
-   * Chaque campagne d'audit est archivée de manière non-destructive sous **`tech_specs/audit/v2/<sprint_slug>/<YYYYMMDD_HHMMSS>_<audit_id>/`** (aucun rapport antérieur n'est jamais écrasé).
-   * À chaque fin de sprint ou de boucle de correction, `EXPORT_AUDIT_MD.bat` (`RUN_V2_AUDIT.bat -Mode export-md`) DOIT être exécuté afin d'agréger `tech_specs/audit/v2/*/` et produire le fichier unique consolidé **`tech_specs/audit/v2/TRANSMISSION_<YYYYMMDD_HHMMSS>.md`** (+ pointeur global **`tech_specs/audit/v2/TRANSMISSION_LATEST.md`**).
+   * Chaque campagne d'audit est archivée de manière non-destructive sous **`roadmap/audit/v2/<sprint_slug>/<YYYYMMDD_HHMMSS>_<audit_id>/`** (aucun rapport antérieur n'est jamais écrasé).
+   * À chaque fin de sprint ou de boucle de correction, `EXPORT_AUDIT_MD.bat` (`RUN_V2_AUDIT.bat -Mode export-md`) DOIT être exécuté afin d'agréger `roadmap/audit/v2/*/` et produire le fichier unique consolidé **`roadmap/audit/v2/TRANSMISSION_<YYYYMMDD_HHMMSS>.md`** (+ pointeur global **`roadmap/audit/v2/TRANSMISSION_LATEST.md`**).
 
 ---
 

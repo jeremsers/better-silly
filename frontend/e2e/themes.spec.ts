@@ -3,7 +3,7 @@
  *
  * Bascule à chaud (sans rechargement, sans interrompre le flux SSE ni la lecture TTS), restauration anti-FOUC au
  * rechargement, et audit visuel comparatif 2×2 (classic / jrpg-vn × sombre / clair). Captures :
- * `THEMES_AUDIT_DIR` (ex. `../tech_specs/v1.1.0-themes_ui_audit`), sinon `test-results/themes-audit/`.
+ * `THEMES_AUDIT_DIR` (ex. `../roadmap/v1.1.0-themes_ui_audit`), sinon `test-results/themes-audit/`.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";

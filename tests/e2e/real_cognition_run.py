@@ -14,7 +14,7 @@ llama-server. Scénario multi-tours :
 
 Mesures : `nvidia-smi` (mémoire GPU utilisée) avant / après chaque tour, VRAM dédiée de llama-server et de l'arbre de
 processus du backend (PDH). Captures X-Ray réelles via `frontend/playwright.real.config.ts`. Résultats :
-`data/real_cognition/results.json` (copiés dans `tech_specs/M8_v1.3.0-cognition/`).
+`data/real_cognition/results.json` (copiés dans `roadmap/M8_v1.3.0-cognition/`).
 """
 
 from __future__ import annotations
@@ -231,7 +231,7 @@ def main() -> None:
             "npx playwright test -c playwright.real.config.ts --reporter=line", cwd=REPO / "frontend", shell=True,
             env={**os.environ, "REAL_BACKEND_URL": f"http://127.0.0.1:{PORT}",
                  "REAL_SCENARIO": str(DATA / "playwright_scenario.json"),
-                 "COGNITION_AUDIT_DIR": str(REPO / "tech_specs" / "v1.3.0-cognition_ui_audit")},
+                 "COGNITION_AUDIT_DIR": str(REPO / "roadmap" / "v1.3.0-cognition_ui_audit")},
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
         results["playwright_real"] = {"returncode": captured.returncode, "tail": captured.stdout[-1500:]}
         print("playwright", captured.returncode, captured.stdout[-600:], flush=True)

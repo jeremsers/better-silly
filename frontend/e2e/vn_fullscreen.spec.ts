@@ -4,7 +4,7 @@
  * Vrai lancement (`classicLayout: false`) : thème `jrpg-vn`, scène 100vw × 100vh sans colonne permanente, boîte de
  * dialogue ancrée, dock d'outils, modales et tiroirs vitrés, 4 cartes de choix (World Updater simulé), saisie libre
  * avec Sublimer en 1 clic, bruitage SSE `sfx` (backend réel, bge-m3 CPU). Captures : `VN_AUDIT_DIR`
- * (ex. `../tech_specs/v1.4.0-extensions_ui_audit`), sinon `test-results/vn-audit/`.
+ * (ex. `../roadmap/v1.4.0-extensions_ui_audit`), sinon `test-results/vn-audit/`.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";

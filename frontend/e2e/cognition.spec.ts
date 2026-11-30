@@ -5,7 +5,7 @@
  * le faux World Updater indexe la saisie du joueur avec ses témoins (Julien, Mara) et leurs projections colorées.
  * Fenêtre récente du backend E2E : 2 tours (`HISTORY_MAX_TURNS`). Vérifie, dans l'onglet X-Ray « Mémoire » :
  * souvenir rappelé hors Bloc 4 (badge Hop 0, score, wikilinks, points de vue), éviction du Bloc 4, cooldown P38.
- * Captures : `COGNITION_AUDIT_DIR` (ex. `../tech_specs/v1.3.0-cognition_ui_audit`), sinon `test-results/cognition-audit/`.
+ * Captures : `COGNITION_AUDIT_DIR` (ex. `../roadmap/v1.3.0-cognition_ui_audit`), sinon `test-results/cognition-audit/`.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";

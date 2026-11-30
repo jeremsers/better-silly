@@ -38,5 +38,5 @@ Thumbs.db
 frontend/test-results/
 frontend/playwright-report/
 
-# Journaux bruts des campagnes d'audit (les rapports compacts archivés vivent dans tech_specs/audit/)
+# Journaux bruts des campagnes d'audit (les rapports compacts archivés vivent dans roadmap/audit/)
 /audits/runs/

@@ -140,7 +140,7 @@ class AuditProfile(BaseModel):
     bge_m3_model_dir: str = "models/bge-m3-onnx"
     llama_server_url: str = "http://127.0.0.1:8080"
     output_root: str = "audits/runs"
-    archive_root: str | None = "tech_specs/audit"
+    archive_root: str | None = "roadmap/audit"
     civ_founding_phrases: list[str] = Field(
         default_factory=lambda: ["L'Empire du Sceau contre le Conclave des Cendres"]
     )

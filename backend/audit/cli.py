@@ -33,7 +33,7 @@ ARCHIVE_ARTIFACTS = (
 
 def archive_campaign_reports(run_dir: Path, profile: AuditProfile) -> Path | None:
     """Archive de manière NON-DESTRUCTIVE les livrables compacts sous
-    `tech_specs/audit/<gen>/<sprint_slug>/<run_dir.name>/` (ex. `tech_specs/audit/v2/sprint_2_civ01/...`).
+    `roadmap/audit/<gen>/<sprint_slug>/<run_dir.name>/` (ex. `roadmap/audit/v2/sprint_2_civ01/...`).
 
     L'horodatage `YYYYMMDD_HHMMSS_<audit_id>` (plus suffixe embedder si `bge_m3` en CPU pur)
     garantit qu'aucun rapport d'audit précédent n'est jamais écrasé.
@@ -72,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-archive",
         action="store_true",
-        help="Désactive la copie dans tech_specs/audit/<gen>/<sprint_slug>/.",
+        help="Désactive la copie dans roadmap/audit/<gen>/<sprint_slug>/.",
     )
     parser.add_argument("--compile-only", type=str, help="Re-agrège summary.json et régénère report.html sur un dossier.")
     parser.add_argument("--blind-queue-size", type=int, default=30, help="Nombre de cas dans l'Onglet 3 Blind A/B.")

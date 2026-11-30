@@ -3,7 +3,7 @@
  *
  * Backend FastAPI réel (SQLite, Sidecar, TTS Kokoro CPU, assets, export/import) ; seuls llama-server et ComfyUI sont
  * simulés (`e2e/servers/mock_engines.py`). Chaque test vérifie l'absence d'erreur JavaScript, de console.error et de
- * réponse 5xx (fixture `guard`). Captures de contrôle : `tech_specs/v1.0.0-MVP_ui_audit/`.
+ * réponse 5xx (fixture `guard`). Captures de contrôle : `roadmap/v1.0.0-MVP_ui_audit/`.
  */
 import { join } from "node:path";
 import {

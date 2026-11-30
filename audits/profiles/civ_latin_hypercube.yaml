@@ -2,7 +2,7 @@ audit_id: civ_latin_hypercube
 version: v2.0.0-civilizational-seed
 sprint_slug: sprint_2_civ01
 audit_kind: civ_simulation
-archive_root: tech_specs/audit
+archive_root: roadmap/audit
 description: >-
   Profil exploratoire global Latin Hypercube CIV-01.5 (300 points stratifiés). 100 % CPU, 0 Mo VRAM.
 cpu_only: true

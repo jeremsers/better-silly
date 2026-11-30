@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Orchestrateur One-Click v2.0.0 (serveurs, tests, campagnes d'audit, rapports HTML).
 
@@ -33,6 +33,7 @@ param(
     [string]$Embedder = "mock",
 
     [string]$Version = "v2",
+    [string]$SprintDir = "",
 
     [switch]$KeepServers,
     [switch]$NoOpenReport,
@@ -485,11 +486,17 @@ function Invoke-AuditSprint4Mode {
 function Invoke-ExportMdMode {
     Assert-Venv
     $gen = if ($Version.StartsWith("v2")) { "v2" } elseif ($Version.StartsWith("v1")) { "v1" } else { $Version }
-    Write-Step "Génération du pack unique de transmission Markdown ($gen — 0 Mo VRAM)"
-    & $Python -m backend.audit.md_exporter --version $gen
-    if ($LASTEXITCODE -ne 0) { throw "Échec de l'export Markdown (code $LASTEXITCODE)." }
+    if (-not [string]::IsNullOrWhiteSpace($SprintDir)) {
+        Write-Step "Génération du dossier unifié de sortie de sprint ($SprintDir — 0 Mo VRAM)"
+        & $Python -m backend.audit.md_exporter --version $gen --sprint-output-dir $SprintDir
+        if ($LASTEXITCODE -ne 0) { throw "Échec de l'export unifié de sprint (code $LASTEXITCODE)." }
+    } else {
+        Write-Step "Génération du pack unique de transmission Markdown ($gen — 0 Mo VRAM)"
+        & $Python -m backend.audit.md_exporter --version $gen
+        if ($LASTEXITCODE -ne 0) { throw "Échec de l'export Markdown (code $LASTEXITCODE)." }
+    }
 
-    $latestMd = Join-Path $Root "tech_specs\audit\$gen\TRANSMISSION_LATEST.md"
+    $latestMd = Join-Path $Root "roadmap\audit\$gen\TRANSMISSION_LATEST.md"
     if (Test-Path $latestMd) {
         Write-Ok "Fichier unique prêt à transmettre : $latestMd"
         if (-not $NoOpenReport) {

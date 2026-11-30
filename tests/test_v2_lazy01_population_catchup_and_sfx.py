@@ -493,7 +493,7 @@ def test_lazy01_probe6_triage_lore_dump_and_audit_pipeline(tmp_path: Path) -> No
         audit_kind="lazy_lifecycle",
         cpu_only=True,
         output_root=str(tmp_path / "runs"),
-        archive_root=str(tmp_path / "tech_specs_audit"),
+        archive_root=str(tmp_path / "roadmap_audit"),
         probes=["lazy_lifecycle_porte_nord"],
         sweep_config=SweepConfig(
             mode="ofat_and_2d",
@@ -508,7 +508,7 @@ def test_lazy01_probe6_triage_lore_dump_and_audit_pipeline(tmp_path: Path) -> No
     compile_campaign_html(res.run_dir)
     export_campaign_markdown(res.run_dir)
     archived = archive_campaign_reports(res.run_dir, mini)
-    assert archived == tmp_path / "tech_specs_audit" / "v2" / "sprint_3_lazy01" / res.run_dir.name
+    assert archived == tmp_path / "roadmap_audit" / "v2" / "sprint_3_lazy01" / res.run_dir.name
     assert summary["audit_kind"] == "lazy_lifecycle"
     assert summary["lazy_macro_health"]["pool_conservation_rate"] == 1.0
     assert summary["lazy_macro_health"]["dormant_zero_compute_rate"] == 1.0
@@ -517,7 +517,7 @@ def test_lazy01_probe6_triage_lore_dump_and_audit_pipeline(tmp_path: Path) -> No
     _ts, latest = export_sprint_transmission_bundle(
         version="v2",
         repo_root=tmp_path,
-        archive_root=tmp_path / "tech_specs_audit",
+        archive_root=tmp_path / "roadmap_audit",
         runs_root=tmp_path / "runs",
     )
     md_text = latest.read_text(encoding="utf-8")
