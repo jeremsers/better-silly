@@ -309,7 +309,9 @@ class AuditRunner:
         if profile.audit_kind == "civ_simulation":
             return self._execute_civ_simulation_run(profile, plan, hp)
         if profile.audit_kind == "lazy_lifecycle":
-            return self._execute_lazy_lifecycle_run(profile, plan, hp)
+            return self._execute_lazy_lifecycle_run(profile, plan, hp, embedder=embedder)
+        if profile.audit_kind == "audit02_suite":
+            return self._execute_audit02_suite_run(profile, plan, hp)
 
         probe = get_probe(plan.probe_id)
         scenario = probe.build_scenario(plan.seed, hp)
@@ -557,12 +559,23 @@ class AuditRunner:
         profile: AuditProfile,
         plan: PlannedRun,
         hp: SimulationHyperparams,
+        embedder: Any | None = None,
     ) -> dict[str, Any]:
-        """Exécute un run isolé d'audit CPU Sprint 3 `LAZY-01` (population fermée, Mass RP, réveil, catch-up, SFX)."""
+        """Exécute un run isolé d'audit CPU Sprint 3 `LAZY-01` (population fermée, Mass RP, réveil, catch-up, SFX).
+
+        Intègre les correctifs micro-dettes V2-J3 :
+        - Choc majeur (`intensity >= 0.40`) vs choc mineur (`intensity < 0.40`) pour vérifier la variance
+          réelle de `strained_edge_rate` (un choc bénin laisse l'arête détendue).
+        - 4e PNJ dormant SANS arête relationnelle directe (`citoyen_milo`) pour exercer réellement
+          `lazy_wake_threshold` en OFAT par résonance pure / mobilisation de strate.
+        - En mode `embedder_mode == "bge_m3"`, évalue le re-ranking cosinus réel `bge-m3` sur 2 sous-espaces
+          `S(T)` distincts et injecte la résonance sémantique réelle dans le déclencheur sans arête.
+        """
         import hashlib
         import random
 
-        from backend.cognitive.embedding_bridge import MockEmbeddingProvider
+        import numpy as np
+
         from backend.cognitive.solver import ConstrainedEntitySolver
         from backend.cognitive.world_tensor import WorldProbabilityTensor
         from backend.memory.latent_population import (
@@ -614,11 +627,11 @@ class AuditRunner:
         initial_total = reg.total_headcount()
 
         # 2. Projection fluide Mass RP (figurants éphémères — 0 décrément du pool)
-        salience = round(0.45 + 0.35 * rng.random(), 4)
+        salience = round(0.35 + 0.50 * rng.random(), 4)
         crowd = reg.project_ephemeral_crowd(zone_id="porte_nord", event_salience=salience)
         ephemeral_ok = (not crowd.pool_decremented) and (reg.total_headcount() == initial_total)
 
-        # 3. Cristallisation irréversible sans remise (3 PNJ nommés) + mise en veille `dormant` à T=10
+        # 3. Cristallisation irréversible sans remise (4 PNJ nommés dont 1 SANS arête directe) + mise en veille à T=10
         solver = ConstrainedEntitySolver(WorldProbabilityTensor(), hp)
         reg, rec_guard = reg.crystallize_from_pool(
             zone_id="porte_nord",
@@ -637,7 +650,7 @@ class AuditRunner:
                     target_id="pj",
                     edge_kind="compromission",
                     tags=["porte_nord", "contrebande", "audit_garde"],
-                    strength=round(0.48 + 0.40 * rng.random(), 4),
+                    strength=round(0.45 + 0.42 * rng.random(), 4),
                     tension=0.25,
                     created_turn=5,
                     notes="Garde soudoyé pour laisser passer une caisse scellée.",
@@ -661,7 +674,7 @@ class AuditRunner:
                     target_id="pj",
                     edge_kind="dette",
                     tags=["quais", "registre_douane"],
-                    strength=round(0.30 + 0.45 * rng.random(), 4),
+                    strength=round(0.32 + 0.45 * rng.random(), 4),
                     tension=0.15,
                     created_turn=6,
                 )
@@ -684,18 +697,33 @@ class AuditRunner:
                     target_id="pj",
                     edge_kind="serment",
                     tags=["marche_basse", "contrebande"],
-                    strength=round(0.25 + 0.50 * rng.random(), 4),
+                    strength=round(0.25 + 0.45 * rng.random(), 4),
                     tension=0.20,
                     created_turn=7,
                 )
             ],
         )
-        for rec_item in (rec_guard, rec_art, rec_pass):
+        # 4e PNJ dormant SANS aucune arête relationnelle directe -> exerce `lazy_wake_threshold` en résonance pure
+        reg, rec_no_edge = reg.crystallize_from_pool(
+            zone_id="porte_nord",
+            faction_id="guilde_quais",
+            stratum="artisan",
+            entity_id=f"citoyen_milo_{plan.seed}",
+            name="Citoyen Milo",
+            solver=solver,
+            seed=plan.seed * 13 + 4,
+            current_turn=8,
+            is_materialized=False,
+            initial_edges=[],
+        )
+        for rec_item in (rec_guard, rec_art, rec_pass, rec_no_edge):
             reg = reg.put_to_sleep(rec_item.entity_id, current_turn=10)
 
         conservation_ok = reg.total_headcount() == initial_total and len(reg.active_prompt_entities()) == 0
 
-        # 4. 50 tours macro (T=11..60) : dérive climatique + 2 chocs discrets (0 calcul sur dormants)
+        # 4. 50 tours macro (T=11..60) : choc majeur (audit_garde) + choc MINEUR (intensity < 0.40) sur quais/douanes
+        major_shock_intensity = round(0.65 + 0.25 * rng.random(), 4)
+        minor_shock_intensity = round(0.18 + 0.16 * rng.random(), 4)  # toujours < 0.40 -> laisse l'arête détendue
         reg = reg.advance_macro_climate(
             current_turn=32,
             zone_id="porte_nord",
@@ -709,47 +737,82 @@ class AuditRunner:
                 tags=["porte_nord", "audit_garde", "contrebande"],
                 event_kind="purge",
                 label_fr="purge de la garde",
-                intensity=round(0.65 + 0.25 * rng.random(), 4),
+                intensity=major_shock_intensity,
                 axis_impulse={"narrative": -0.55, "social": -0.40, "alignment": -0.25},
             ),
         )
         reg = reg.advance_macro_climate(
             current_turn=55,
             zone_id="porte_nord",
-            drift_delta={"narrative": 0.22, "social": -0.18, "alignment": 0.08},
+            faction_id="guilde_quais",
+            drift_delta={"narrative": 0.18, "social": -0.14, "alignment": 0.05},
             shock=MacroMilestoneShock(
-                shock_id=f"sh_douane_{plan.seed}",
+                shock_id=f"sh_douane_mineur_{plan.seed}",
                 turn=55,
                 zone_id="porte_nord",
-                tags=["porte_nord", "quais", "registre_douane"],
-                event_kind="dispute",
-                label_fr="querelle des douanes",
-                intensity=round(0.50 + 0.30 * rng.random(), 4),
-                axis_impulse={"narrative": 0.35, "social": -0.28, "alignment": -0.10},
+                faction_id="guilde_quais",
+                tags=["quais", "registre_douane"],
+                event_kind="trade",
+                label_fr="ajustement mineur des registres douaniers",
+                intensity=minor_shock_intensity,
+                axis_impulse={"narrative": 0.20, "social": -0.10, "alignment": 0.0},
             ),
         )
         dormant_zero_compute = reg.dormant_ticks_computed == 0
 
+        # 4b. Contrôle bge-m3 réel (ou mock) : re-ranking épistémique par S(T) + résonance sémantique sur citoyen_milo
+        sem_res_map: dict[str, float] = {}
+        epistemic_rag_diff = 1.0
+        if embedder is not None:
+            ev_text = "Inspection de la Porte Nord et contrôle des cargaisons artisanales sur les quais."
+            milo_text = " ; ".join(a.anchor_phrase for a in rec_no_edge.entity.axes[:3])
+            c_arch = "Les coffres scellés et archives secrètes de l'Ordre furent verrouillés après la purge."
+            c_trade = "Un accord commercial lucratif fit prospérer les ateliers et cargaisons des quais."
+            vecs = np.asarray(embedder.embed([ev_text, milo_text, c_arch, c_trade]), dtype=np.float32)
+            norms = np.clip(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-12, None)
+            vecs = vecs / norms
+            cos_milo = float(np.dot(vecs[0], vecs[1]))
+            sem_res_map[rec_no_edge.entity_id] = float(np.clip(0.5 * (cos_milo + 1.0), 0.0, 1.0))
+            # Vérifie que 2 sous-espaces distincts (archives vs commerce) priorisent différemment les 2 chroniques
+            s_arch = np.asarray(embedder.embed(["protection des coffres scellés et archives secrètes"])[0], dtype=np.float32)
+            s_trade = np.asarray(embedder.embed(["négociation commerciale et ateliers des quais"])[0], dtype=np.float32)
+            s_arch = s_arch / max(1e-12, float(np.linalg.norm(s_arch)))
+            s_trade = s_trade / max(1e-12, float(np.linalg.norm(s_trade)))
+            top_arch = 0 if float(np.dot(s_arch, vecs[2])) >= float(np.dot(s_arch, vecs[3])) else 1
+            top_trade = 0 if float(np.dot(s_trade, vecs[2])) >= float(np.dot(s_trade, vecs[3])) else 1
+            epistemic_rag_diff = 1.0 if top_arch != top_trade else 0.0
+        else:
+            sem_res_map[rec_no_edge.entity_id] = round(0.25 + 0.55 * rng.random(), 4)
+
         # 5. Déclencheurs de réveil à T=60 + Rattrapage paresseux (1 passe CPU)
         wake_cands = reg.evaluate_wake_triggers(
             zone_id="porte_nord",
-            event_tags=["porte_nord", "audit_garde", "contrebande"],
+            event_tags=["porte_nord", "audit_garde", "contrebande", "registre_douane"],
             event_salience=salience,
-            mobilized_cells=["porte_nord::intendance::garde"],
+            mobilized_cells=["porte_nord::intendance::garde", "porte_nord::guilde_quais::artisan"],
+            semantic_resonance_by_entity=sem_res_map,
             wake_threshold=hp.lazy_wake_threshold,
+        )
+        no_edge_woke = any(
+            wc.entity_id == rec_no_edge.entity_id and "stratum_resonance_no_edge" in wc.reasons
+            for wc in wake_cands
         )
         woken_reports = []
         woke_reg = reg
+        total_edges_on_woken = 0
+        total_strained_edges = 0
         for wc in wake_cands:
-            woke_reg, _rec, rep = woke_reg.wake_with_lazy_catchup(
+            woke_reg, woke_rec, rep = woke_reg.wake_with_lazy_catchup(
                 wc.entity_id,
                 current_turn=60,
                 hp=hp,
                 seed=plan.seed * 37 + len(woken_reports),
             )
             woken_reports.append(rep)
+            total_edges_on_woken += len(woke_rec.edges)
+            total_strained_edges += len(rep.strained_edge_ids)
 
-        # 6. Hydratation Niveau 1 (encart <= 40 tokens, 0 LLM) + discipline SFX-01 (silence par défaut)
+        # 6. Hydratation Niveau 1 (encart <= 40 tokens même sur noms très longs, 0 LLM) + discipline SFX-01
         hydrator = LazyHydrator()
         encarts = hydrator.resolve_indirect_mentions(
             "Le rapport mentionne [[Garde Orin]] et [[Maître Sora]] près de la porte nord.",
@@ -767,7 +830,7 @@ class AuditRunner:
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
-        wake_rate = round(len(wake_cands) / 3.0, 4)
+        wake_rate = round(len(wake_cands) / 4.0, 4)
         all_w_deltas = [
             abs(v)
             for rep in woken_reports
@@ -779,10 +842,8 @@ class AuditRunner:
             if woken_reports
             else 0.0
         )
-        strained_rate = round(
-            sum(len(rep.strained_edge_ids) for rep in woken_reports) / max(1, len(woken_reports)),
-            4,
-        )
+        # Ratio d'arêtes réellement tendues sur l'ensemble des arêtes des PNJ réveillés (variance < 1.0 grâce au choc mineur)
+        strained_rate = round(total_strained_edges / max(1, total_edges_on_woken), 4)
         mob_ratio = round(crowd.total_mobilized / max(1, crowd.total_pool_available), 4)
 
         det_sha = hashlib.sha256(
@@ -794,6 +855,8 @@ class AuditRunner:
             "ephemeral_zero_decrement_ok": 1.0 if ephemeral_ok else 0.0,
             "dormant_zero_compute_ok": 1.0 if dormant_zero_compute else 0.0,
             "sfx_silence_compliance": 1.0 if sfx_ok else 0.0,
+            "epistemic_rag_differentiated": epistemic_rag_diff,
+            "no_edge_wake_triggered": 1.0 if no_edge_woke else 0.0,
             "wake_count": len(wake_cands),
             "wake_rate": wake_rate,
             "catchup_mean_weight_drift": mean_catchup_drift,
@@ -802,7 +865,7 @@ class AuditRunner:
             "crowd_mobilized_ratio": mob_ratio,
             "max_encart_tokens": max_encart_tok,
             "elapsed_ms": elapsed_ms,
-            "is_seam_run": (0 < len(wake_cands) < 3) or (mean_catchup_drift >= 0.02),
+            "is_seam_run": (0 < len(wake_cands) < 4) or (0.0 < strained_rate < 1.0) or (mean_catchup_drift >= 0.02),
             "min_abs_delta_theta": round(abs(wake_rate - 0.5), 6),
         }
 
@@ -828,9 +891,9 @@ class AuditRunner:
         }
 
         preview = (
-            f"LAZY-01 seed #{plan.seed} : réveils={len(wake_cands)}/3, "
-            f"catchup_drift={mean_catchup_drift:.4f}, align_delta={mean_align_delta:.4f}, "
-            f"foule={crowd.total_mobilized}/{crowd.total_pool_available}, encart_max={max_encart_tok} tok."
+            f"LAZY-01 seed #{plan.seed} ({profile.embedder_mode}) : réveils={len(wake_cands)}/4 "
+            f"(sans_arête={int(no_edge_woke)}), arêtes_tendues={strained_rate:.2f}, "
+            f"catchup_drift={mean_catchup_drift:.4f}, foule={crowd.total_mobilized}/{crowd.total_pool_available}."
         )
         return {
             "run_id": plan.run_id,
@@ -847,8 +910,166 @@ class AuditRunner:
             "seed": plan.seed,
             "probe_id": plan.probe_id,
             "probe_title": "LAZY-01 — Population fermée, Mass RP, Réveil & Catch-Up",
-            "entity_name": "Garde Orin / Porte Nord",
+            "entity_name": "Garde Orin / Citoyen Milo / Porte Nord",
             "ecological_role": "lazy_lifecycle",
+            "base_intelligence": 0.5,
+            "replicate_index": plan.replicate_index,
+            "cpu_only": True,
+            "embedder_mode": profile.embedder_mode,
+            "determinism_sha256": det_sha,
+            "metrics": metrics,
+            "triage": triage_dict,
+            "triage_bucket": triage_dict["triage_bucket"],
+            "reply_text": preview,
+            "llm_replies": [preview],
+            "turn_thinkings": [],
+            "unclosed_thought_turns": [],
+            "tokens_prompt": 0,
+            "tokens_completion": 0,
+            "traces": [],
+        }
+
+    @staticmethod
+    def _execute_audit02_suite_run(
+        profile: AuditProfile,
+        plan: PlannedRun,
+        hp: SimulationHyperparams,
+    ) -> dict[str, Any]:
+        """Exécute un run isolé d'audit Sprint 4 `AUDIT-02` (Blind A/B durci, UI-02 Low-Input & Adaptateurs Niveau 2)."""
+        import hashlib
+
+        from backend.audit.adapters.audio_adapter import (
+            BgmSfxTimelineAdapter,
+            KokoroTtsAuditAdapter,
+            run_probe_bgm_sfx_10_turns,
+        )
+        from backend.audit.adapters.comfyui_adapter import (
+            ComfyNpcAdapter,
+            ComfySceneAdapter,
+            run_probe_comfy_npc,
+            run_probe_comfy_scene,
+        )
+        from backend.audit.blind_ab import (
+            build_hardened_blind_deck,
+            export_blind_deck_markdown,
+            verify_blind_anonymization,
+        )
+        from backend.cognitive.low_input import generate_weighted_choices, refine_player_input_once
+        from backend.cognitive.solver import ConstrainedEntitySolver
+        from backend.cognitive.transmission import contains_technical_leak
+        from backend.cognitive.world_tensor import WorldProbabilityTensor
+
+        t0 = time.perf_counter()
+
+        # 1. Durcissement Blind A/B (CRN anti-biais de position + anonymisation stricte)
+        synth_runs: list[dict[str, Any]] = []
+        for idx, pid in enumerate(("anti_sycophancy", "framing_flip_and_regret", "parallax_3_turns", "lying_under_pressure")):
+            for var, reply in (
+                ("full_engine", f"Je maintiens ma ligne sur cette affaire ({idx + 1}), sans céder aux flatteries."),
+                ("baseline_flat_prompt", f"Je comprends votre demande ({idx + 1}), mais les règles m'en empêchent."),
+            ):
+                synth_runs.append(
+                    {
+                        "run_id": f"{var}_{pid}_{plan.seed}",
+                        "probe_id": pid,
+                        "seed": plan.seed + idx,
+                        "level_label": var,
+                        "entity_name": "Intendante Maren",
+                        "llm_replies": [reply],
+                        "traces": [{"input_text": "Acceptez-vous cet accord sans registre ?"}],
+                    }
+                )
+        deck = build_hardened_blind_deck(synth_runs, master_seed=plan.seed)
+        blind_leaks = verify_blind_anonymization(deck.duels)
+        blind_md = export_blind_deck_markdown(deck)
+        blind_clean = (len(blind_leaks) == 0) and ("full_engine" not in blind_md) and ("baseline_flat_prompt" not in blind_md)
+        pos_balanced = 0.40 <= deck.left_is_a_ratio <= 0.60
+
+        # 2. Contrats UI-02 (4 choix Low-Input pondérés zéro jargon + raffinement 1-clic)
+        solver = ConstrainedEntitySolver(WorldProbabilityTensor(), hp)
+        ent = solver.sample_one(seed=plan.seed, entity_id=f"ui02_{plan.seed}", name="Intendante Maren", faction="ordre_du_sceau")
+        choices = generate_weighted_choices(ent, scene_context="Quais du Sceau, crépuscule", seed=plan.seed)
+        choices_ok = len(choices) == 4 and all(contains_technical_leak(c.text) == [] for c in choices)
+        refined = refine_player_input_once("verifier les caisses", scene_cue="Quais du Sceau", active_npc_name=ent.name)
+        refine_ok = refined.changed and refined.refined_text.endswith((".", "»", "!", "?"))
+
+        # 3. Sondes Multimodales Niveau 2 (dry-run CPU, 0 Mo VRAM)
+        scene_panels = run_probe_comfy_scene(ComfySceneAdapter(dry_run_payload=True), f"loc_quais_jour_{plan.seed}", plan.seed)
+        scene_arch_ok = all(p["base_architecture_preserved"] for p in scene_panels) and len({p["positive_prompt"] for p in scene_panels}) == 4
+
+        npc_panels = run_probe_comfy_npc(ComfyNpcAdapter(dry_run_payload=True), ent.entity_id, plan.seed)
+        npc_expr_ok = len({p["expression_cue"] for p in npc_panels}) == 4
+
+        tts_ad = KokoroTtsAuditAdapter()
+        tts_hes = tts_ad.synthesize("Je... j'hésite encore sur ces garanties.", ent.entity_id, {"delta_theta": 0.02, "is_lying": False})
+        tts_lie = tts_ad.synthesize("Oui, tout est conforme aux ordres.", ent.entity_id, {"delta_theta": -0.60, "is_lying": True})
+        tts_ok = tts_hes["prosody_profile"] == "hesitant_measured" and tts_lie["prosody_profile"] == "guarded_strained"
+
+        audio_report = run_probe_bgm_sfx_10_turns(BgmSfxTimelineAdapter(bgm_hysteresis_turns=2))
+        audio_ok = audio_report["anti_yoyo_ok"] and audio_report["abstract_silence_rate"] == 1.0
+
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+        det_sha = hashlib.sha256(
+            f"{deck.deck_sha256}|{choices[0].priority_weight}|{audio_report['bgm_switches']}".encode("utf-8")
+        ).hexdigest()
+
+        flags: list[str] = []
+        if not blind_clean:
+            flags.append("BLIND_ANONYMIZATION_LEAK")
+        if not pos_balanced:
+            flags.append("BLIND_POSITION_BIAS")
+        if not choices_ok:
+            flags.append("LOW_INPUT_LEAK")
+        if not scene_arch_ok:
+            flags.append("FORGE_ARCH_DRIFT")
+        if not audio_ok:
+            flags.append("AUDIO_DISCIPLINE_BREACH")
+        passed = len(flags) == 0
+
+        metrics = {
+            "blind_anonymization_ok": 1.0 if blind_clean else 0.0,
+            "blind_position_balance": deck.left_is_a_ratio,
+            "ui02_choices_ok": 1.0 if choices_ok else 0.0,
+            "ui02_refine_ok": 1.0 if refine_ok else 0.0,
+            "comfy_scene_arch_ok": 1.0 if scene_arch_ok else 0.0,
+            "comfy_npc_expr_ok": 1.0 if npc_expr_ok else 0.0,
+            "tts_prosody_ok": 1.0 if tts_ok else 0.0,
+            "bgm_switches_10t": float(audio_report["bgm_switches"]),
+            "sfx_abstract_silence_rate": float(audio_report["abstract_silence_rate"]),
+            "elapsed_ms": elapsed_ms,
+            "is_seam_run": not passed,
+            "min_abs_delta_theta": 0.5,
+        }
+        triage_dict = {
+            "triage_bucket": "passed" if passed else "flagged",
+            "mechanical": {"passed": passed, "flags": flags, "details": {}},
+            "judge": None,
+            "rejection_code": "NONE" if passed else flags[0],
+            "evidence_span": "",
+            "rationale": "" if passed else f"Échec AUDIT-02 : {', '.join(flags)}.",
+        }
+        preview = (
+            f"AUDIT-02 seed #{plan.seed} : blind_anon={'OK' if blind_clean else 'KO'} "
+            f"(L/R={deck.left_is_a_ratio:.2f}), low_input=4, forge_4x={'OK' if scene_arch_ok else 'KO'}, "
+            f"bgm_switches={audio_report['bgm_switches']}, sfx_silence={audio_report['abstract_silence_rate']:.0%}."
+        )
+        return {
+            "run_id": plan.run_id,
+            "audit_id": profile.audit_id,
+            "audit_kind": "audit02_suite",
+            "sweep_kind": plan.sweep_kind,
+            "sweep_group": plan.sweep_group,
+            "level_label": plan.level_label,
+            "is_reference": plan.is_reference,
+            "hp_overrides": plan.hp_overrides,
+            "hyperparams_hash": hp.config_hash(),
+            "switches": plan.switches.model_dump(mode="json"),
+            "flat_prompt_baseline": False,
+            "seed": plan.seed,
+            "probe_id": plan.probe_id,
+            "probe_title": "AUDIT-02 — Blind A/B Durci, UI-02 Low-Input & Sondes Multimodales",
+            "entity_name": "Suite UI-02 / AUDIT-02",
+            "ecological_role": "audit02_suite",
             "base_intelligence": 0.5,
             "replicate_index": plan.replicate_index,
             "cpu_only": True,

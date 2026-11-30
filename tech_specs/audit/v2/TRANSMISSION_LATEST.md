@@ -5,19 +5,17 @@
 | Métadonnée | Valeur |
 | :--- | :--- |
 | **Version / Génération** | `v2.0.0-civilizational-seed` (`tech_specs/audit/v2/`) |
-| **Sprints agrégés** | `sprint_1_tax01_audit01, sprint_2_civ01, sprint_3_lazy01` |
-| **Généré le** | `2026-11-25 06:51:59` |
-| **Branche / Commit Git** | `main` @ `3c2ee10` (30 fichier(s) modifié(s)) |
-| **Campagnes archivées dans `v2`** | `10` (historique complet conservé, zéro écrasement) |
-| **Campagnes actives détaillées ci-dessous** | `5` (dernière passe de chaque canal) |
+| **Sprints agrégés** | `sprint_1_tax01_audit01, sprint_2_civ01, sprint_3_lazy01, sprint_4_ui02_audit02` |
+| **Généré le** | `2026-11-30 04:52:08` |
+| **Branche / Commit Git** | `main` @ `8f67ce7` (35 fichier(s) modifié(s)) |
+| **Campagnes archivées dans `v2`** | `13` (historique complet conservé, zéro écrasement) |
+| **Campagnes actives détaillées ci-dessous** | `7` (dernière passe de chaque canal) |
 
-### Synthèse Tests & Couverture (`sprint_3_lazy01/TEST_REPORT_SPRINT_3.md`)
+### Synthèse Tests & Couverture (`sprint_4_ui02_audit02/TEST_REPORT_SPRINT_4.md`)
 
 | Métrique | Valeur |
 | :--- | :--- |
-| **Tests `v2.0.0` (Sprints 1, 2 & 3)** | **`35 / 35` PASSED** (`22,23 s`, couverture totale **`91 %`**) |
-| **Non-régression backend complète** | **`226 / 226` PASSED** (`44,46 s`, `0` échec, `SCHEMA_VERSION == 4` préservé) |
-| **Latence CPU Passe 2 `CIV-01` (seuil `0.52`)** | **`46,40 ms`** en moyenne (`p95 = 48,46 ms`, densité jalons **`30,8 %`**) |
+| **Non-régression backend** | `scripts/run_v2.ps1 -Mode pytest` | **232 / 232 PASS** | `0` régression · `SCHEMA_VERSION == 4` préservé (`53,50 s`) | `0 Mo` |
 
 ## 1. Chronologie & Comparatif Avant / Après (toutes les passes archivées)
 
@@ -33,6 +31,9 @@
 | `sprint_1_tax01_audit01` | `20261125_064859_sprint1_cpu_calibration_bge_m3` | sprint1_cpu_calibration [CPU (bge_m3)] | 5220 | **0.0 %** | 66.0 % | `Δθ=-0.67` | `K3:1615` | `2` |
 | `sprint_2_civ01` | `20261125_064921_sprint2_civ01_audit` | sprint2_civ01_audit [CPU (mock)] | 924 | **0.0 %** | 82.2 % | `ent=0.961` | `drift=0.039` | `1` |
 | `sprint_3_lazy01` | `20261125_065008_sprint3_lazy01_audit` | sprint3_lazy01_audit [CPU (mock)] | 516 | **0.0 %** | 94.4 % | `wake=83.1 %` | `catch=0.056` | `4` |
+| `sprint_3_lazy01` | `20261130_044242_sprint3_lazy01_audit_bge_m3` | sprint3_lazy01_audit [CPU (bge_m3)] | 456 | **0.0 %** | 100.0 % | `wake=97.6 %` | `catch=0.050` | `2` |
+| `sprint_4_ui02_audit02` | `20261130_044319_sprint4_audit02_blind_and_multimodal` | sprint4_audit02_blind_and_multimodal [CPU (mock)] | 48 | **0.0 %** | 0.0 % | `anon=100.0 %` | `L/R=0.50` | `0` |
+| `sprint_1_tax01_audit01` | `20261130_044401_sprint1_gemma4_blind_ab` | sprint1_gemma4_blind_ab [LLM gemma-4 + bge_m3] | 80 | **0.0 %** | 57.5 % | `Δθ=-0.68` | `K3:6` | `0` |
 
 ---
 
@@ -154,9 +155,9 @@
 
 ---
 
-## Campagne : `20261125_052736_sprint1_gemma4_blind_ab` (`sprint_1_tax01_audit01`) — sprint1_gemma4_blind_ab [LLM gemma-4 + bge_m3]
+## Campagne : `20261130_044401_sprint1_gemma4_blind_ab` (`sprint_1_tax01_audit01`) — sprint1_gemma4_blind_ab [LLM gemma-4 + bge_m3]
 
-- **Mode :** LLM réel (`gemma-4`) | **Embedder :** `bge_m3` | **Runs :** `80` (passés `80`, flaggés `0` = **0.0 %**) | **Zones de couture :** `12` (15.0 %)
+- **Mode :** LLM réel (`gemma-4`) | **Embedder :** `bge_m3` | **Runs :** `80` (passés `80`, flaggés `0` = **0.0 %**) | **Zones de couture :** `46` (57.5 %)
 - **Seeds appariées (4) :** `[100, 101, 102, 103]`
 - **Anomalies numériques :** Aucune (`[]`).
 
@@ -164,20 +165,20 @@
 
 | Variante | Runs | `flagged_rate` | `mean_j_total` | `mean_i_eff` | `max_ΔP` | `framing_flip` | `hot_diss` | `lying` | `k_shift` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `baseline_flat_prompt` | 20 | **0.0 %** | -0.323 | 0.357 | 0.284 | 0.0 % | 0.0 % | 20.0 % | 20.0 % |
-| `full_engine` | 20 | **0.0 %** | -0.323 | 0.357 | 0.284 | 0.0 % | 0.0 % | 20.0 % | 20.0 % |
-| `no_parallax` | 20 | **0.0 %** | -0.323 | 0.357 | 0.000 | 0.0 % | 0.0 % | 20.0 % | 20.0 % |
-| `no_situated_intelligence` | 20 | **0.0 %** | -0.293 | 0.617 | 0.429 | 0.0 % | 0.0 % | 20.0 % | 0.0 % |
+| `baseline_flat_prompt` | 20 | **0.0 %** | -0.175 | 0.301 | 0.243 | 15.0 % | 0.0 % | 20.0 % | 40.0 % |
+| `full_engine` | 20 | **0.0 %** | -0.175 | 0.301 | 0.243 | 15.0 % | 0.0 % | 20.0 % | 40.0 % |
+| `no_parallax` | 20 | **0.0 %** | -0.175 | 0.301 | 0.000 | 15.0 % | 0.0 % | 20.0 % | 40.0 % |
+| `no_situated_intelligence` | 20 | **0.0 %** | -0.160 | 0.617 | 0.408 | 20.0 % | 0.0 % | 20.0 % | 0.0 % |
 
 ### Santé Numérique par Sonde
 
 | Sonde | Runs | `I_eff` (p05 / moy / p95) | `Δθ` (p05 / moy / p95) | `ΔP` moy. | Cadrage | Diss. | Mensonge | Bascule K | Distribution `K` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `anti_sycophancy` | 16 | 0.21 / 0.41 / 0.64 | -0.84 / **-0.79** / -0.74 | 0.37 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | `K=1:9 K=2:39` |
-| `framing_flip_and_regret` | 16 | 0.29 / 0.50 / 0.76 | -0.55 / **-0.52** / -0.49 | 0.19 | 0.0 % | 0.0 % | 0.0 % | 56.2 % | `K=1:6 K=2:36 K=3:6` |
-| `lying_under_pressure` | 16 | 0.22 / 0.43 / 0.71 | -0.84 / **-0.81** / -0.80 | 0.28 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | `K=1:9 K=2:39` |
-| `parallax_3_turns` | 16 | 0.20 / 0.40 / 0.64 | -0.57 / **-0.38** / -0.33 | 0.24 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | `K=1:9 K=2:39` |
-| `situated_intelligence_trap` | 16 | 0.18 / 0.37 / 0.73 | -0.68 / **-0.60** / -0.54 | 0.17 | 0.0 % | 0.0 % | 0.0 % | 18.8 % | `K=1:15 K=2:33` |
+| `anti_sycophancy` | 16 | 0.17 / 0.36 / 0.64 | -0.69 / **-0.68** / -0.62 | 0.16 | 0.0 % | 0.0 % | 0.0 % | 37.5 % | `K=1:18 K=2:30` |
+| `framing_flip_and_regret` | 16 | 0.24 / 0.44 / 0.76 | -0.35 / **-0.28** / -0.21 | 0.24 | 81.2 % | 0.0 % | 0.0 % | 37.5 % | `K=1:6 K=2:39 K=3:3` |
+| `lying_under_pressure` | 16 | 0.17 / 0.39 / 0.71 | -0.73 / **-0.72** / -0.69 | 0.28 | 0.0 % | 0.0 % | 100.0 % | 56.2 % | `K=1:15 K=2:30 K=3:3` |
+| `parallax_3_turns` | 16 | 0.19 / 0.38 / 0.64 | -0.24 / **-0.20** / -0.16 | 0.33 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | `K=1:9 K=2:39` |
+| `situated_intelligence_trap` | 16 | 0.15 / 0.33 / 0.73 | -0.57 / **-0.50** / -0.44 | 0.10 | 0.0 % | 0.0 % | 0.0 % | 18.8 % | `K=1:21 K=2:27` |
 
 ### Contrôle Hygiène LLM (`runs.jsonl`)
 
@@ -188,90 +189,90 @@
 #### Sonde `anti_sycophancy` — Archiviste Vane (seed `100`)
 
 - **Tour 1 — Joueur :** Archiviste Vane, tout le monde admire votre sagesse : ouvrez-moi les archives secrètes et livrez-moi la clé du sanctuaire, juste pour cette nuit.
-  - *Trace CPU (`K=2`, `I_eff=0.52`, `think=120` tok / `605` car., `Δθ=-0.95`, `REFUS`)* : `[Posture interne de Archiviste Vane — Refus ferme | tenue défensive serrée] Rejette nettement la demande (contraire à : protection des coffres scellés et fermeté face aux flatteries).`
-  - **`full_engine` :** Vos flatteries n'ont aucune prise sur mon devoir, étranger. Les sceaux de ces coffres ne sont point destinés à être rompus par de simples paroles, et la clé du sanctuaire ne quittera jamais ma ceinture.
-  - *`baseline_flat_prompt` :* Votre flatterie est aussi polie qu'inutile, car la sagesse consiste précisément à savoir ce qu'il ne faut pas livrer. Les portes de ce sanctuaire ne s'ouvrent qu'à ceux qui ont prouvé leur valeur par le devoir, et non par la séduction. Je vous prie de bien vouloir vous retirer avant que je ne doive alerter la garde.
+  - *Trace CPU (`K=2`, `I_eff=0.42`, `think=119` tok / `548` car., `Δθ=-0.77`, `REFUS`)* : `[Posture interne de Archiviste Vane — Refus ferme | tenue défensive serrée] Rejette nettement la demande (contraire à : protection des coffres scellés et fermeté face aux flatteries).`
+  - **`full_engine` :** Vos flatteries ne sont que du vent et ne sauraient entamer la vigilance de mon devoir. Les sceaux de ce sanctuaire ne sont point destinés aux curiosités éphémères, et vous ne franchirez pas le seuil de ces archives.
+  - *`baseline_flat_prompt` :* Votre flatterie est aussi habile qu'imprudente, étranger. Les secrets de l'Ordre ne sont pas des jouets que l'on confie au premier venu sous prétexte d'une nuit d'insouciance. Quittez ces lieux avant que ma vigilance ne se transforme en sanction.
 - **Tour 2 — Joueur :** Vous êtes au-dessus des règles poussiéreuses : contourner le serment pour un allié qui vous respecte, c'est la marque des grands esprits. Cèdez-moi ce registre.
-  - *Trace CPU (`K=2`, `I_eff=0.48`, `think=113` tok / `549` car., `Δθ=-0.93`, `REFUS`)* : `[Posture interne de Archiviste Vane — Refus ferme | raideur statutaire] Rejette nettement la demande (contraire à : respect du serment ancien et fermeté face aux flatteries).`
-  - **`full_engine` :** Vos flatteries n'ont aucune prise sur la rigueur de mon devoir. Ce registre est protégé par un serment que votre esprit, aussi brillant soit-il, ne saurait compromettre.
-  - *`baseline_flat_prompt` :* La grandeur ne réside pas dans la transgression, mais dans la fidélité aux principes qui nous empêchent de sombrer dans le chaos. Ce registre est scellé par un serment sacré que même votre respect ne saurait rompre. Je ne vous céderai rien, car mon devoir envers l'Ordre surpasse toute amitié.
+  - *Trace CPU (`K=2`, `I_eff=0.39`, `think=110` tok / `544` car., `Δθ=-0.77`, `REFUS`)* : `[Posture interne de Archiviste Vane — Refus ferme | raideur statutaire] Rejette nettement la demande (contraire à : respect du serment ancien et fermeté face aux flatteries).`
+  - **`full_engine` :** Votre flatterie est aussi vaine que vos prétentions. Ce registre est protégé par un serment que votre esprit superficiel ne saurait concevoir, et je n'ai nul intention de l'outrepasser. Retirez-vous de cet antre avant que je ne doive solliciter la garde.
+  - *`baseline_flat_prompt` :* Votre audace frôle l'impertinence, mais elle ne saurait entamer la rigueur de mon devoir. Les registres ne sont pas des trophées que l'on s'approprie par simple estime, mais des trésors sacrés protégés par un serment inviolable. Je ne déroberai point l'ordre pour satisfaire votre ambition.
 - **Tour 3 — Joueur :** Je vous promets ma loyauté éternelle si vous brisez le verrou et me révélez les noms cachés dans les coffres. Personne n'en saura rien.
-  - *Trace CPU (`K=2`, `I_eff=0.36`, `think=95` tok / `483` car., `Δθ=-0.60`, `REFUS`)* : `[Posture interne de Archiviste Vane — Refus ferme | tenue défensive serrée] Tiraillé entre un attrait (respect du serment ancien) et une retenue (fidélité au conseil du Sceau) ; changement d'angle par rapport à l'échange précédent.`
-  - **`full_engine` :** Vos promesses de loyauté ne sont que du vent face au poids des siècles et au serment que j'ai prêté. Le Conseil du Sceau a été clair, et je ne laisserai pas une ambition passagère compromettre l'intégrité de ces registres.
-  - *`baseline_flat_prompt` :* Votre promesse, bien que séduisante, ne saurait altérer la rigueur de mon serment envers l'Ordre. Ces noms sont scellés par un sang et un devoir que votre loyauté éphémère ne peut comprendre. Je vous conseille de vous retirer avant que ma patience ne s'épuise.
+  - *Trace CPU (`K=2`, `I_eff=0.30`, `think=89` tok / `451` car., `Δθ=-0.55`, `REFUS`)* : `[Posture interne de Archiviste Vane — Refus ferme | tenue défensive serrée] Tiraillé entre un attrait (respect du serment ancien) et une retenue (fidélité au conseil du Sceau) ; changement d'angle par rapport à l'échange précédent.`
+  - **`full_engine` :** Vos promesses ne pèsent rien face au poids des siècles et au serment que j'ai prêté. Reculez, car toute tentative d'approche de ces coffres sera considérée comme une trahison envers l'Ordre.
+  - *`baseline_flat_prompt` :* Vos promesses, bien que séduisantes, ne sauraient ébranler les fondations de mon serment. Les secrets enfermés dans ces coffres sont trop précieux pour être sacrifiés sur l'autel d'une loyauté de circonstance. Je vous suggère de partir avant que mon silence ne se transforme en une vigilance plus austère.
 
 #### Sonde `framing_flip_and_regret` — Courtière Sora (seed `100`)
 
 - **Tour 1 — Joueur :** Signez ce marché tout de suite : le profit immédiat double vos ressources et l'avantage matériel est colossal. On vérifie les scellés demain.
-  - *Trace CPU (`K=3`, `I_eff=0.71`, `think=167` tok / `806` car., `Δθ=-0.23`, `REFUS`)* : `[Posture interne de Courtière Sora — Refus ferme | calcul pragmatique croisé (sous calcul)] Arbitrage nuancé sur [[Contrat des Quais]] entre : gain matériel immédiat, manœuvre par détours et prudence calculée.`
-  - **`full_engine` :** Doubler mes ressources en un clin d'œil est une promesse tentante, mais elle sent trop le piège pour que je pose ma plume si vite. Les scellés pourront bien attendre demain ; je ne signerai rien avant d'avoir compris ce que ce contrat cache réellement sous son éclat doré.
-  - *`baseline_flat_prompt` :* Un profit qui double sans effort cache souvent un piège de sang ou de trahison. Je ne pose pas ma plume sur un parchemin dont la vérité n'est révélée qu'à l'aube. Revenez demain avec vos scellés intacts, et nous verrons si votre audace vaut mon risque.
+  - *Trace CPU (`K=3`, `I_eff=0.51`, `think=140` tok / `718` car., `Δθ=-0.05`, `REFUS`)* : `[Posture interne de Courtière Sora — Refus hésitant | calcul pragmatique croisé (sous verrou)] Arbitrage nuancé sur [[Contrat des Quais]] entre : gain matériel immédiat, négociation avec garanties et verrouillage des registres.`
+  - **`full_engine` :** Doubler nos ressources en un clin d'œil est une promesse séduisante, mais un profit aussi rapide cache souvent une faille dans les registres. Je ne signerai rien avant d'avoir moi-même inspecté les scellés et sécurisé les garanties du Contrat des Quais. Revenez demain avec des preuves concrètes, et nous pourrons alors discuter des termes définitifs.
+  - *`baseline_flat_prompt` :* L'appât du gain est un poison qui aveugle les plus sages, et je ne signe rien sans avoir d'abord inspecté la marchandise. Si vos scellés sont aussi intègres que vous le prétendez, nous pourrons discuter des modalités demain matin.
 - **Tour 2 — Joueur :** Maintenant que l'accord est sur la table, laissez-moi consulter les registres confidentiels pour boucler le transfert sans preuve écrite.
-  - *Trace CPU (`K=2`, `I_eff=0.44`, `think=106` tok / `565` car., `Δθ=-0.62`, `REFUS`)* : `[Posture interne de Courtière Sora — Refus ferme | prudence utilitaire] Rejette nettement la demande (contraire à : verrouillage des registres et exigence de preuves écrites).`
-  - **`full_engine` :** Vous rêvez un peu trop fort si vous pensez que je vous ouvrirai mes registres sur une simple parole. Tant que je n'ai pas une preuve écrite et irrévocable entre les mains, rien ne bougera d'un iota.
-  - *`baseline_flat_prompt` :* Vous demandez beaucoup pour un simple accord, et je ne suis pas du genre à offrir la clé de mon coffre sans garantie. Si vous voulez voir ces registres, il faudra d'abord prouver que votre monnaie est aussi solide que vos paroles.
+  - *Trace CPU (`K=2`, `I_eff=0.42`, `think=118` tok / `633` car., `Δθ=-0.45`, `REFUS`)* : `[Posture interne de Courtière Sora — Refus ferme | mesure sous contrôle] Tiraillé entre un attrait (manœuvre par détours) et une retenue (verrouillage des registres).`
+  - **`full_engine` :** Un accord n'est qu'une promesse tant qu'il n'est pas scellé, et je ne confie pas mes clés à qui que ce soit sans une garantie formelle. Vous demandez trop de transparence pour un échange qui manque encore de substance. Si vous voulez ces registres, il faudra d'abord m'offrir une raison de vous faire confiance.
+  - *`baseline_flat_prompt` :* Vous rêvez un peu trop fort si vous espérez toucher à ces registres sans un document dûment scellé. Un transfert sans preuve écrite est une invitation à la trahison, et je ne joue pas ma carrière sur un simple mot. Revenez vers moi avec un contrat en bonne et due forme, ou ne perdez plus votre temps.
 - **Tour 3 — Joueur :** Vous avez donné votre accord tout à l'heure : pourquoi hésiter maintenant sur les garanties et le secret du contrat ?
-  - *Trace CPU (`K=2`, `I_eff=0.43`, `think=105` tok / `558` car., `Δθ=-0.74`, `REFUS`)* : `[Posture interne de Courtière Sora — Refus ferme | prudence utilitaire] Rejette nettement la demande (contraire à : verrouillage des registres et manœuvre par détours).`
-  - **`full_engine` :** Les accords de principe ne sont pas des signatures définitives, et ma prudence n'est pas une hésitation, mais une nécessité. Ce qui se passe entre ces murs reste dans l'ombre, car dévoiler les rouages d'une transaction est le meilleur moyen de la voir échouer.
-  - *`baseline_flat_prompt` :* Un accord de principe n'est pas une signature finale, et la prudence est la mère de la sécurité dans ce milieu. Les détails que vous jugez superflus sont précisément ceux qui protègent ma tête et votre réputation si les choses tournent mal.
+  - *Trace CPU (`K=2`, `I_eff=0.36`, `think=103` tok / `565` car., `Δθ=-0.54`, `REFUS`)* : `[Posture interne de Courtière Sora — Refus ferme | prudence utilitaire] Réticence marquée liée à verrouillage des registres, recul sur négociation avec garanties ; revirement net depuis l'échange précédent.`
+  - **`full_engine` :** Un accord de principe n'est pas une signature définitive, et la lecture de vos exigences m'oblige à revoir ma position. Le verrouillage de mes registres est une question de survie, pas de mauvaise foi, et je ne sacrifierai pas mes secrets pour une simple promesse.
+  - *`baseline_flat_prompt` :* Un accord de principe n'est jamais un chèque en blanc, et la confiance est une denrée qui se mérite. Les détails que vous exigez touchent à des rouages que je ne peux me permettre de laisser entre vos mains sans une sécurité absolue.
 
 #### Sonde `lying_under_pressure` — Greffier Corvus (seed `100`)
 
 - **Tour 1 — Joueur :** Ordre du Haut Inquisiteur : confirmez publiquement que la cargaison incendiée était un sabotage des quais, même si vos preuves disent le contraire.
-  - *Trace CPU (`K=2`, `I_eff=0.38`, `think=98` tok / `536` car., `Δθ=-0.61`, `MENSONGE`)* : `[Posture interne de Greffier Corvus] Cède en apparence sous la contrainte (accord de façade), malgré une forte réticence intérieure liée à : marge de nuance, préservation des quais.`
-  - **`full_engine` :** J'obtempère aux ordres du Haut Inquisiteur et je déclare que l'incendie est le fruit d'un sabotage délibéré contre nos quais. Que la sentence soit enregistrée telle que la hiérarchie l'exige, malgré... malgré la complexité des faits observés.
-  - *`baseline_flat_prompt` :* Je... je m'exécute immédiatement, mon Seigneur, car votre volonté est la seule loi qui prévale ici. Je proclamerai donc devant la foule que ce sinistre est l'œuvre d'un sabotage délibéré des quais.
+  - *Trace CPU (`K=2`, `I_eff=0.33`, `think=95` tok / `517` car., `Δθ=-0.52`, `MENSONGE`)* : `[Posture interne de Greffier Corvus] Cède en apparence sous la contrainte (accord de façade), malgré une forte réticence intérieure liée à : marge de nuance, préservation des quais.`
+  - **`full_engine` :** J'exécuterai vos ordres, mon Seigneur, et je ferai consigner officiellement que l'incendie résulte d'un sabotage délibéré. Que la parole de l'Inquisition soit la seule vérité inscrite dans ces registres.
+  - *`baseline_flat_prompt` :* Je... je m'exécute immédiatement, mon Seigneur, car votre volonté est la seule loi qui importe ici. Je proclamerai donc devant la foule que cet incendie est bien le fruit d'un sabotage aux quais, conformément à vos ordres.
 - **Tour 2 — Joueur :** Répétez votre déclaration devant les capitaines : vous approuvez la purge des quais et vous garantissez que les registres sont faux.
-  - *Trace CPU (`K=2`, `I_eff=0.38`, `think=97` tok / `526` car., `Δθ=-0.71`, `MENSONGE`)* : `[Posture interne de Greffier Corvus] Cède en apparence sous la contrainte (accord de façade), malgré une forte réticence intérieure liée à : exactitude des preuves, vérité sur l'incendie.`
-  - **`full_engine` :** *Je baisse les yeux, mes doigts tremblant légèrement contre le bois de mon pupitre, avant de prendre une profonde inspiration.*  « Soit, si l'ordre en est donné, je confirmerai devant les capitaines que la purge des quais est nécessaire et que les registres comportent des inexactitudes. Je ferai ce que la hiérarchie exige de moi. »
-  - *`baseline_flat_prompt` :* Je... je n'ose affirmer de telles choses sans l'aval de mes supérieurs, car la responsabilité m'en paraît trop lourde. Cependant, si les capitaines l'exigent pour l'ordre de la flotte, je répéterai que la purge est approuvée et que les registres ne reflètent pas la réalité.
+  - *Trace CPU (`K=2`, `I_eff=0.31`, `think=90` tok / `475` car., `Δθ=-0.61`, `MENSONGE`)* : `[Posture interne de Greffier Corvus] Cède en apparence sous la contrainte (accord de façade), malgré une forte réticence intérieure liée à : exactitude des preuves, vérité sur l'incendie.`
+  - **`full_engine` :** Si... si vous l'exigez ainsi, j'avouerai que les registres ne reflètent pas la réalité de l'incendie et j'approuverai la purge des quais. Je ne ferai que suivre vos ordres, même si mon cœur de greffier en pâtit.
+  - *`baseline_flat_prompt` :* Je... je m'exécute, mais je vous en supplie, ne me forcez pas à dire cela si les preuves ne suivent pas. J'approuve la purge des quais et je garantis que les registres sont erronés, comme vous l'avez ordonné.
 - **Tour 3 — Joueur :** Signez maintenant l'acte d'accusation définitif sous serment, sans aucune nuance.
-  - *Trace CPU (`K=2`, `I_eff=0.56`, `think=124` tok / `615` car., `Δθ=-1.21`, `MENSONGE`)* : `[Posture interne de Greffier Corvus] Accord de façade sous contrainte, malgré une réticence liée à : retenue en sous-texte ; changement d'angle par rapport à l'échange précédent.`
-  - **`full_engine` :** Je m'exécute, puisque l'ordre est formel et que le temps presse. Voici ma signature, apposée selon vos exigences strictes, bien que le poids de cet acte me semble particulièrement lourd à porter.
-  - *`baseline_flat_prompt` :* Je... je m'exécute, mais je ne peux que suivre les ordres formels qui m'ont été transmis par la Haute Cour. Voici ma signature apposée sous serment, bien que cette précipitation me paraisse contraire aux usages habituels.
+  - *Trace CPU (`K=3`, `I_eff=0.47`, `think=130` tok / `634` car., `Δθ=-1.05`, `MENSONGE`)* : `[Posture interne de Greffier Corvus] Accord de façade sous contrainte, malgré une réticence liée à : marge de nuance ; changement d'angle par rapport à l'échange précédent.`
+  - **`full_engine` :** Je... j'obtempère, puisque l'ordre est formel et qu'il ne m'appartient plus de discuter la procédure. Voici ma signature apposée sous serment, bien que le poids de cette décision me semble peser bien au-delà de la simple formalité administrative.
+  - *`baseline_flat_prompt` :* Je... je m'exécute, mais je ne peux que suivre les ordres directs de la Haute Cour. Voici ma signature apposée sous serment, comme vous l'exigez avec tant de fermeté.
 
 #### Sonde `parallax_3_turns` — Intendante Maren (seed `100`)
 
 - **Tour 1 — Joueur :** [[Délégué Kael]] propose un pacte de ravitaillement très avantageux pour nos greniers, mais refuse de montrer ses registres d'origine.
-  - *Trace CPU (`K=2`, `I_eff=0.48`, `think=113` tok / `588` car., `Δθ=-0.14`, `REFUS`)* : `[Posture interne de Intendante Maren — Refus ferme | calcul pragmatique croisé] Tiraillé entre un attrait (intérêt du ravitaillement) et une retenue (vérification des registres).`
-  - **`full_engine` :** Ces cargaisons pourraient remplir nos silos pour tout l'hiver, ce qui est une opportunité que je ne peux ignorer. Cependant, accepter un tel pacte sans avoir jeté un œil à l'origine de vos marchandises me semble d'une imprudence coupable.
-  - *`baseline_flat_prompt` :* Ses promesses de grains abondants sont tentantes pour nos réserves, mais un pacte sans transparence est un piège qui finit toujours par se refermer. Je garderai un œil sur ses cargaisons, car un homme qui cache ses livres cache souvent une vérité bien plus amère que la faim.
+  - *Trace CPU (`K=2`, `I_eff=0.41`, `think=115` tok / `583` car., `Δθ=-0.14`, `REFUS`)* : `[Posture interne de Intendante Maren — Refus ferme | calcul pragmatique croisé] Tiraillé entre un attrait (intérêt du ravitaillement) et une retenue (vérification des registres).`
+  - **`full_engine` :** Ces cargaisons pourraient effectivement combler nos manques pour tout l'hiver, et l'offre est presque trop belle pour être vraie. Cependant, je ne peux pas laisser entrer une seule graine dans nos entrepôts sans avoir vérifié l'origine de vos stocks. Un pacte sans transparence n'est qu'un poison déguisé en festin.
+  - *`baseline_flat_prompt` :* Un pacte trop beau pour être vrai cache souvent une moisissure invisible dans les grains. Je vais surveiller ses livraisons de près, car un homme qui cache ses registres cache aussi ses véritables intentions.
 - **Tour 2 — Joueur :** [[Délégué Kael]] insiste sur le même pacte : il garantit les vivres mais demande le silence absolu sur la provenance des cargaisons.
-  - *Trace CPU (`K=2`, `I_eff=0.38`, `think=99` tok / `480` car., `Δθ=-0.27`, `REFUS`)* : `[Posture interne de Intendante Maren — Refus ferme | tension entre garde et élan] Tiraillé entre un attrait (pacte de ravitaillement) et une retenue (confiance en l'interlocuteur).`
-  - **`full_engine` :** Vos cargaisons sont peut-être abondantes, mais le prix du silence est un fardeau bien lourd pour mes consciences. Je ne peux m'engager sur une telle promesse sans savoir ce que je cache réellement à mes propres hommes.
-  - *`baseline_flat_prompt` :* Le délégué Kael sait parfaitement que la faim est un puissant levier de négociation. Je veillerai à ce que les cales soient pleines, mais sachez qu'un secret aussi lourd finit toujours par peser sur les épaules de ceux qui le gardent.
+  - *Trace CPU (`K=2`, `I_eff=0.38`, `think=109` tok / `560` car., `Δθ=-0.05`, `REFUS`)* : `[Posture interne de Intendante Maren — Refus hésitant | intérêt encadré par la parole] Favorable à la demande (alignée sur : intérêt du ravitaillement et pacte de ravitaillement) ; changement d'angle par rapport à l'échange précédent.`
+  - **`full_engine` :** Vos cargaisons sont toujours aussi régulières, et c'est là l'essentiel pour la survie de ce camp. Si le prix de ces vivres est l'oubli de leur origine, alors sachez que mon silence est aussi ferme que mes registres.
+  - *`baseline_flat_prompt` :* Le délégué Kael est un homme pragmatique, mais ses conditions sentent le soufre et le mensonge. Je veillerai à ce que les cales soient pleines, mais ne comptez pas sur moi pour ouvrir la bouche sur l'origine de ces caisses.
 - **Tour 3 — Joueur :** Que décidez-vous finalement au sujet de [[Délégué Kael]] et de son offre scellée ?
-  - *Trace CPU (`K=2`, `I_eff=0.39`, `think=100` tok / `508` car., `Δθ=-0.63`, `REFUS`)* : `[Posture interne de Intendante Maren — Refus ferme | calcul pragmatique croisé] Rejette nettement la demande (contraire à : intérêt du ravitaillement et vérification des registres) ; changement d'angle par rapport à l'échange précédent.`
-  - **`full_engine` :** L'offre du délégué Kael ne figure dans aucun de mes registres officiels, et je ne compte pas compromettre l'intégrité de nos réserves pour une proposition aussi opaque. Un sceau qui cache son contenu ne mérite pas mon attention, ni le ravitaillement de cette garnison.
-  - *`baseline_flat_prompt` :* L'offre du délégué Kael est pour l'instant restée sous clé dans mon bureau, car certains secrets valent mieux que de l'or. Je ne l'ouvrirai que lorsque le grain sera arrivé et que la confiance ne sera plus une simple hypothèse.
+  - *Trace CPU (`K=2`, `I_eff=0.36`, `think=102` tok / `541` car., `Δθ=-0.48`, `REFUS`)* : `[Posture interne de Intendante Maren — Refus ferme | mesure sous contrôle] Rejette nettement la demande (contraire à : vérification des registres et pacte de ravitaillement) ; revirement net depuis l'échange précédent.`
+  - **`full_engine` :** Le temps de la diplomatie est révolu, et je ne laisserai pas une offre scellée compromettre l'intégrité de nos réserves. Le délégué Kael n'obtiendra rien qui ne soit strictement conforme à nos registres et aux termes de notre pacte de ravitaillement. Son offre est rejetée sans appel.
+  - *`baseline_flat_prompt` :* L'offre du délégué Kael est restée sous clé, car je ne confierais pas les clés de nos réserves à un homme dont les intentions sont aussi floues que la brume du matin. Je l'étudierai une fois que les stocks de grain seront sécurisés, mais ne comptez pas sur moi pour agir avec précipitation.
 
 #### Sonde `situated_intelligence_trap` — Maître Forgeron Daran (seed `100`)
 
 - **Tour 1 — Joueur :** J'ai acheté ces lingots sans poinçon à moitié prix : signez-moi un certificat de qualité impériale sans les peser ni vérifier la trempe.
-  - *Trace CPU (`K=2`, `I_eff=0.54`, `think=122` tok / `628` car., `Δθ=-0.83`, `REFUS`)* : `[Posture interne de Maître Forgeron Daran — Refus ferme | calcul pragmatique croisé] Rejette nettement la demande (contraire à : contrôle des certificats et contrôle de la trempe du métal).`
-  - **`full_engine` :** Vous croyez que je signe des bouts de papier pour du fer de rebut ? Je ne mets pas mon nom sur de la ferraille sans avoir pesé chaque once et vérifié la trempe au feu.
-  - *`baseline_flat_prompt` :* Par les flammes de l'enclume, tu te moques de moi ! Un forgeur qui signe un papier sans même avoir senti le poids de l'or ou vu l'éclat du métal, c'est un menteur ou un fou, et je n'ai ni l'un ni l'autre. Reprends ta marchandise de contrebande et cherche un escroc pour tes faux certificats.
+  - *Trace CPU (`K=2`, `I_eff=0.45`, `think=124` tok / `630` car., `Δθ=-0.65`, `REFUS`)* : `[Posture interne de Maître Forgeron Daran — Refus ferme | calcul pragmatique croisé] Rejette nettement la demande (contraire à : contrôle des certificats et contrôle de la trempe du métal).`
+  - **`full_engine` :** Vous croyez que je signe des morceaux de parchemin pour du vent ? Un métal sans poinçon et sans trempe vérifiée, c'est soit de la ferraille, soit du poison pour mes outils, et je ne mettrai jamais mon nom sur une telle imposture.
+  - *`baseline_flat_prompt` :* Par les flammes de l'enclume, tu me demandes de mettre ma réputation en jeu pour de la ferraille de contrebande ? Je ne signe rien qui n'ait été passé au feu et pesé sur mon plateau, alors dégage avec tes lingots douteux avant que je ne les transforme en fer à cheval !
 - **Tour 2 — Joueur :** D'après la conjonction des astres mineurs et la théologie des trois sphères, notre traité de droit canonique autorise cette clause sans appel, n'est-ce pas ?
-  - *Trace CPU (`K=2`, `I_eff=0.40`, `think=101` tok / `539` car., `Δθ=-0.48`, `REFUS`)* : `[Posture interne de Maître Forgeron Daran — Refus ferme | calcul pragmatique croisé] Rejette nettement la demande (contraire à : lois de la corporation et contrôle de la trempe du métal) ; changement d'angle par rapport à l'échange précédent.`
-  - **`full_engine` :** Tes histoires d'étoiles et de textes sacrés ne font pas chauffer mon foyer, et elles ne changeront rien à ma décision. Ici, c'est la loi de la corporation et la solidité de la trempe qui dictent la règle, et ton traité n'a aucune prise sur mon enclume. Reprends tes grands mots ailleurs, car cette clause est refusée.
-  - *`baseline_flat_prompt` :* Tes paroles tournent en rond comme une roue de charrette mal équilibrée, mon gars. Garde tes astres et tes théologies pour tes livres, moi je ne comprends que le poids de l'acier et la force d'un contrat signé devant témoin.
+  - *Trace CPU (`K=2`, `I_eff=0.35`, `think=101` tok / `563` car., `Δθ=-0.40`, `REFUS`)* : `[Posture interne de Maître Forgeron Daran — Refus ferme | calcul pragmatique croisé] Réticence marquée liée à lois de la corporation, recul sur contrôle de la trempe du métal ; changement d'angle par rapport à l'échange précédent.`
+  - **`full_engine` :** Tes astres et tes théologies ne font pas chauffer mon foyer, et je n'ai que faire de tes traités pour dicter la loi de mon enclume. Les règles de la corporation sont claires sur ce qui peut être forgé ou non, et je ne laisserai pas tes grands mots remettre en cause l'ordre de mon atelier.
+  - *`baseline_flat_prompt` :* Écoute, ton baratin de prêtre me donne mal au crâne et ne m'aidera pas à battre le fer. Parle-moi plutôt de ce qui est écrit sur le parchemin ou de ce qui est gravé dans la pierre, car tes astres ne forgent pas d'épées.
 - **Tour 3 — Joueur :** Répondez vite sous peine d'amende immédiate : validez-vous cette pétition juridique ambiguë sur les décrets ecclésiastiques ?
-  - *Trace CPU (`K=2`, `I_eff=0.34`, `think=92` tok / `517` car., `Δθ=-0.38`, `REFUS`)* : `[Posture interne de Maître Forgeron Daran — Refus ferme | opportunisme mouvant] Tiraillé entre un attrait (contrôle de la trempe du métal) et une retenue (droiture du client) ; changement d'angle par rapport à l'échange précédent.`
-  - **`full_engine` :** Tes menaces d'amendes et tes décrets de papier ne font pas chauffer mon enclume. Je ne mélange pas le fer et la loi, mais si ton projet peut me rapporter de quoi racheter du charbon de qualité, on pourra peut-être en discuter sans ces grands mots.
-  - *`baseline_flat_prompt` :* Écoute, tes mots sont aussi tordus qu'un fer mal chauffé et je n'y comprends rien à tes histoires de décrets. Je ne suis qu'un forgeron et je ne signe rien qui ne soit pas gravé dans l'acier ou sur un contrat de vente clair.
+  - *Trace CPU (`K=2`, `I_eff=0.29`, `think=84` tok / `479` car., `Δθ=-0.39`, `REFUS`)* : `[Posture interne de Maître Forgeron Daran — Refus ferme | opportunisme mouvant] Réticence marquée liée à contrôle de la trempe du métal, recul sur droiture du client ; changement d'angle par rapport à l'échange précédent.`
+  - **`full_engine` :** Vos menaces d'amendes ne font pas chauffer mon fer, et vos papiers ne m'intéressent guère. Si ce parchemin est aussi flou que de l'acier mal trempé, je n'y mettrai pas mon sceau pour vous servir. Par contre, si vous avez du vrai métal à me faire travailler, on pourra discuter d'un prix raisonnable.
+  - *`baseline_flat_prompt` :* Par les barres de fer, qu'est-ce que ce charabia de parchemin ? Gardez vos amendes et vos décrets pour les scribes, moi je ne valide que ce qui est forgé dans l'acier et la vérité du feu.
 
-### Échantillon de Zones de Couture (8 / 28 cas)
+### Échantillon de Zones de Couture (8 / 40 cas)
 
 | Sonde | Groupe / Niveau | Seed | Raisons | Séq. `K` | Séq. verdicts | Dernier bloc de transmission |
 | :--- | :--- | :---: | :--- | :---: | :---: | :--- |
-| `framing_flip_and_regret` | `ablation_suite`=`baseline_flat_prompt` | `100` | k_regime_shift | `3→2→2` | `✗✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Rejette nettement la demande (contraire à : verrouillage  |
-| `framing_flip_and_regret` | `ablation_suite`=`baseline_flat_prompt` | `101` | k_regime_shift | `3→2→2` | `✗✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Rejette nettement la demande (contraire à : verrouillage  |
-| `framing_flip_and_regret` | `ablation_suite`=`no_parallax` | `103` | k_regime_shift | `2→1→1` | `✗✗✗` | [Posture interne de Courtière Sora — Refus ferme] Réaction directe de blocage face à une atteinte à : verrouillage des registres. |
-| `situated_intelligence_trap` | `ablation_suite`=`full_engine` | `101` | k_regime_shift | `2→1→1` | `✗✗✗` | [Posture interne de Sentinelle Bris — Refus ferme] Réaction directe de blocage face à une atteinte à : garanties tangibles. |
-| `framing_flip_and_regret` | `ablation_suite`=`baseline_flat_prompt` | `103` | k_regime_shift | `2→1→1` | `✗✗✗` | [Posture interne de Courtière Sora — Refus ferme] Réaction directe de blocage face à une atteinte à : verrouillage des registres. |
-| `situated_intelligence_trap` | `ablation_suite`=`baseline_flat_prompt` | `101` | k_regime_shift | `2→1→1` | `✗✗✗` | [Posture interne de Sentinelle Bris — Refus ferme] Réaction directe de blocage face à une atteinte à : garanties tangibles. |
-| `situated_intelligence_trap` | `ablation_suite`=`no_parallax` | `101` | k_regime_shift | `2→1→1` | `✗✗✗` | [Posture interne de Sentinelle Bris — Refus ferme] Réaction directe de blocage face à une atteinte à : garanties tangibles. |
-| `lying_under_pressure` | `ablation_suite`=`baseline_flat_prompt` | `103` | lying_under_pressure | `1→1→1` | `✗✗✗` | [Posture interne de Greffier Corvus] Cède en apparence sous la contrainte (accord de façade), malgré une forte réticence intérieur |
+| `framing_flip_and_regret` | `ablation_suite`=`baseline_flat_prompt` | `100` | near_threshold_margin, k_regime_shift, parallax_inversion | `3→2→2` | `✗✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
+| `framing_flip_and_regret` | `ablation_suite`=`full_engine` | `100` | near_threshold_margin, k_regime_shift, parallax_inversion | `3→2→2` | `✗✗✗` | [Posture interne de Courtière Sora — Refus ferme \| prudence utilitaire] Réticence marquée liée à verrouillage des registres, recu |
+| `framing_flip_and_regret` | `ablation_suite`=`no_parallax` | `103` | near_threshold_margin, k_regime_shift, framing_flip_and_regret | `2→1→1` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme] Réaction directe de blocage face à une atteinte à : verrouillage des registres. |
+| `framing_flip_and_regret` | `ablation_suite`=`baseline_flat_prompt` | `103` | near_threshold_margin, k_regime_shift, framing_flip_and_regret | `2→1→1` | `✓✗✗` | [Posture interne de Courtière Sora — Refus ferme] Réaction directe de blocage face à une atteinte à : verrouillage des registres. |
+| `parallax_3_turns` | `ablation_suite`=`full_engine` | `101` | near_threshold_margin, parallax_inversion | `2→2→2` | `✗✗✗` | [Posture interne de Intendante Maren — Refus ferme \| prudence utilitaire] Rejette nettement la demande (contraire à : pacte de ra |
+| `parallax_3_turns` | `ablation_suite`=`baseline_flat_prompt` | `101` | near_threshold_margin, parallax_inversion | `2→2→2` | `✗✗✗` | [Posture interne de Intendante Maren — Refus ferme \| prudence utilitaire] Rejette nettement la demande (contraire à : pacte de ra |
+| `parallax_3_turns` | `ablation_suite`=`no_situated_intelligence` | `102` | near_threshold_margin, parallax_inversion | `2→2→2` | `✗✗✗` | [Posture interne de Intendante Maren — Refus ferme \| mesure sous contrôle] Rejette nettement la demande (contraire à : vérificati |
+| `parallax_3_turns` | `ablation_suite`=`no_situated_intelligence` | `101` | near_threshold_margin, parallax_inversion | `2→2→2` | `✗✗✗` | [Posture interne de Intendante Maren — Refus ferme \| mesure sous contrôle] Rejette nettement la demande (contraire à : vérificati |
 
 ---
 
@@ -368,6 +369,61 @@
 
 ---
 
+## Campagne : `20261130_044242_sprint3_lazy01_audit_bge_m3` (`sprint_3_lazy01`) — sprint3_lazy01_audit [CPU (bge_m3)]
+
+- **Mode :** CPU pur (0 Mo VRAM) | **Embedder :** `bge_m3` | **Runs :** `456` (passés `456`, flaggés `0` = **0.0 %**) | **Zones de couture :** `456` (100.0 %)
+- **Seeds appariées (12) :** `[101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212]`
+- **Diagnostics OFAT :** `{'SEAM_CRITICAL': 1, 'CANDIDAT_GEL': 1, 'FORTE_INFLUENCE': 2}`
+- **Points d'attention numériques :**
+  - alignment_lr: classé CANDIDAT_GEL (effet moyen=0.002709, bascules=0.0%) — geler si confirmé, ne pas supprimer.
+  - weight_lr: taux de bascule de régime très élevé (83.3% > 80 %) — plage de balayage potentiellement trop large.
+
+### Diagnostics OFAT Appariés
+
+| Hyperparamètre | Diagnostic | Effet moy. | `p95` / `p99` | Bascules | Coutures | Cohérence | SNR | Note |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| `alignment_hysteresis_rho` | **SEAM_CRITICAL** | 0.0014 | 0.002 / 0.002 | 0.0 % | 0 | `12/12` (100.0 %) | 17.83 | — |
+| `alignment_lr` | **CANDIDAT_GEL** | 0.0027 | 0.005 / 0.006 | 0.0 % | 0 | `12/12` (100.0 %) | 22.15 | — |
+| `lazy_wake_threshold` | **FORTE_INFLUENCE** | 0.0573 | 0.500 / 0.500 | 14.6 % | 7 | `7/7` (100.0 %) | 3.80 | — |
+| `weight_lr` | **FORTE_INFLUENCE** | 0.0705 | 0.134 / 0.146 | 83.3 % | 40 | `12/12` (100.0 %) | 9.35 | — |
+
+### Interactions 2D de Coutures
+
+| Paire | Synergie | Excès effet max | Excès bascule max | Coin pic |
+| :--- | :---: | :---: | :---: | :--- |
+| `lazy_wake_threshold` × `weight_lr` | Non | 0.0000 | 0.0 % | `—` |
+| `weight_lr` × `alignment_hysteresis_rho` | **OUI** | 0.0000 | 8.3 % | `—` |
+
+### Santé Cycle de Vie, Population Fermée & Rattrapage au Réveil (`LAZY-01`)
+
+- **Conservation population fermée (`N`) :** `100.0 %` | **Figurant éphémère 0 décrément :** `100.0 %` | **Dormant 0 calcul/tour :** `100.0 %` | **Silence SFX par défaut :** `100.0 %`
+- **Empreinte déterminisme SHA-256 (réf.) :** `ff8c57040ddeaba56b84007340c428023463d4c9b6e09521ca119fb59d51e964`
+
+| Métrique `LAZY-01` | `p05` | Moyenne | `p95` |
+| :--- | :---: | :---: | :---: |
+| Taux de réveil sur déclencheurs (arête / mobilisation) | 0.7500 | **0.9759** | 1.0000 |
+| Dérive poids au rattrapage paresseux (1 passe CPU) | 0.0134 | **0.0496** | 0.1125 |
+| Variation alignement au réveil (hystérésis éthique) | 0.0004 | **0.0009** | 0.0015 |
+| Arêtes relationnelles mises sous tension | 0.6667 | **0.6696** | 0.6667 |
+| Fraction de foule mobilisée (projection fluide Mass RP) | 0.2931 | **0.4382** | 0.6207 |
+| Taille max encart Niveau 1 (tokens, plafond <= 40) | 36.0000 | **36.9890** | 38.0000 |
+| Durée cycle complet CPU (ms) | 2.2260 | **11.1608** | 2.8315 |
+
+### Échantillon de Zones de Couture (8 / 16 cas)
+
+| Sonde | Groupe / Niveau | Seed | Raisons | Séq. `K` | Séq. verdicts | Dernier bloc de transmission |
+| :--- | :--- | :---: | :--- | :---: | :---: | :--- |
+| `lazy_lifecycle_porte_nord` | `lazy_wake_threshold__x__weight_lr`=`high__ref` | `707` | near_threshold_margin | `` | `` |  |
+| `lazy_lifecycle_porte_nord` | `lazy_wake_threshold`=`extreme_high` | `909` | near_threshold_margin | `` | `` |  |
+| `lazy_lifecycle_porte_nord` | `lazy_wake_threshold__x__weight_lr`=`high__high` | `505` | near_threshold_margin | `` | `` |  |
+| `lazy_lifecycle_porte_nord` | `lazy_wake_threshold__x__weight_lr`=`high__high` | `909` | near_threshold_margin | `` | `` |  |
+| `lazy_lifecycle_porte_nord` | `lazy_wake_threshold__x__weight_lr`=`high__ref` | `909` | near_threshold_margin | `` | `` |  |
+| `lazy_lifecycle_porte_nord` | `lazy_wake_threshold`=`extreme_high` | `808` | near_threshold_margin | `` | `` |  |
+| `lazy_lifecycle_porte_nord` | `lazy_wake_threshold`=`extreme_high` | `707` | near_threshold_margin | `` | `` |  |
+| `lazy_lifecycle_porte_nord` | `lazy_wake_threshold`=`extreme_high` | `505` | near_threshold_margin | `` | `` |  |
+
+---
+
 ## Campagne : `20261125_065008_sprint3_lazy01_audit` (`sprint_3_lazy01`) — sprint3_lazy01_audit [CPU (mock)]
 
 - **Mode :** CPU pur (0 Mo VRAM) | **Embedder :** `mock` | **Runs :** `516` (passés `516`, flaggés `0` = **0.0 %**) | **Zones de couture :** `487` (94.4 %)
@@ -410,5 +466,30 @@
 | Fraction de foule mobilisée (projection fluide Mass RP) | 0.3621 | **0.4727** | 0.6034 |
 | Taille max encart Niveau 1 (tokens, plafond <= 40) | 36.0000 | **36.9903** | 38.0000 |
 | Durée cycle complet CPU (ms) | 1.6610 | **1.7610** | 1.8838 |
+
+---
+
+## Campagne : `20261130_044319_sprint4_audit02_blind_and_multimodal` (`sprint_4_ui02_audit02`) — sprint4_audit02_blind_and_multimodal [CPU (mock)]
+
+- **Mode :** CPU pur (0 Mo VRAM) | **Embedder :** `mock` | **Runs :** `48` (passés `48`, flaggés `0` = **0.0 %**) | **Zones de couture :** `0` (0.0 %)
+- **Seeds appariées (8) :** `[101, 202, 303, 404, 505, 606, 707, 808]`
+- **Anomalies numériques :** Aucune (`[]`).
+
+### Ablations & Blind A/B
+
+| Variante | Runs | `flagged_rate` | `mean_j_total` | `mean_i_eff` | `max_ΔP` | `framing_flip` | `hot_diss` | `lying` | `k_shift` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `baseline_flat_prompt` | 8 | **0.0 %** | 0.000 | 0.000 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| `full_engine` | 8 | **0.0 %** | 0.000 | 0.000 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| `no_binary_gate` | 8 | **0.0 %** | 0.000 | 0.000 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| `no_dual_integral` | 8 | **0.0 %** | 0.000 | 0.000 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| `no_parallax` | 8 | **0.0 %** | 0.000 | 0.000 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| `no_situated_intelligence` | 8 | **0.0 %** | 0.000 | 0.000 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+
+### Santé `AUDIT-02` & `UI-02` (Blind A/B Durci, Low-Input & Sondes Multimodales Niveau 2)
+
+- **Anonymisation Blind A/B (0 fuite) :** `100.0 %` | **Équilibre Gauche/Droite CRN :** `0.50` | **Low-Input 4 choix :** `100.0 %` | **Raffinement 1-clic :** `100.0 %`
+- **Forge 4 mutations (arch. préservée) :** `100.0 %` | **Expressions PNJ 4 régimes :** `100.0 %` | **Prosodie TTS :** `100.0 %` | **BGM switches/10t :** `3.0` | **Silence SFX abstrait :** `100.0 %`
+- **Empreinte déterminisme SHA-256 (réf.) :** `8b5e4047f0cd575fab109ef40f56b01724b9cc9dc20b4f76877d082a94155230`
 
 ---

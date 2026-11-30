@@ -88,14 +88,31 @@ class AdapterBundle:
 
 
 def build_adapter_bundle(vn_switches: Any) -> AdapterBundle:
-    """Instancie les adaptateurs demandés. En Sprint 1, tout adaptateur inactif reste un NullAdapter."""
-    if getattr(vn_switches, "any_enabled", lambda: False)():
-        raise NotImplementedError(
-            "Les adaptateurs VN réels (ComfyUI / TTS / BGM / SFX) sont réservés au Niveau 2 (Sprint 4, AUDIT-02)."
-        )
-    return AdapterBundle(
-        scene=NullSceneVisualAdapter(),
-        npc=NullNpcVisualAdapter(),
-        tts=NullTtsAdapter(),
-        audio=NullAudioTimelineAdapter(),
-    )
+    """Instancie les adaptateurs demandés. Tout adaptateur inactif reste un NullAdapter (coût zéro)."""
+    comfy_scene = bool(getattr(vn_switches, "comfyui_scene", False))
+    comfy_npc = bool(getattr(vn_switches, "comfyui_npc", False))
+    tts_on = bool(getattr(vn_switches, "tts_voice", False))
+    audio_on = bool(getattr(vn_switches, "bgm_music", False)) or bool(getattr(vn_switches, "sfx_triggers", False))
+
+    scene: SceneVisualAdapter = NullSceneVisualAdapter()
+    npc: NpcVisualAdapter = NullNpcVisualAdapter()
+    tts: TtsAdapter = NullTtsAdapter()
+    audio: AudioTimelineAdapter = NullAudioTimelineAdapter()
+
+    if comfy_scene or comfy_npc:
+        from backend.audit.adapters.comfyui_adapter import ComfyNpcAdapter, ComfySceneAdapter
+
+        if comfy_scene:
+            scene = ComfySceneAdapter(dry_run_payload=True)
+        if comfy_npc:
+            npc = ComfyNpcAdapter(dry_run_payload=True)
+
+    if tts_on or audio_on:
+        from backend.audit.adapters.audio_adapter import BgmSfxTimelineAdapter, KokoroTtsAuditAdapter
+
+        if tts_on:
+            tts = KokoroTtsAuditAdapter()
+        if audio_on:
+            audio = BgmSfxTimelineAdapter()
+
+    return AdapterBundle(scene=scene, npc=npc, tts=tts, audio=audio)

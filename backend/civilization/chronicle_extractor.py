@@ -53,12 +53,18 @@ class ChronicleExtractor:
             seen: set[str] = set()
             unique_links = [w for w in wikilinks if not (w in seen or seen.add(w))]
 
+            def _cap(s: str) -> str:
+                s_clean = s.strip()
+                return (s_clean[0].upper() + s_clean[1:]) if s_clean else s_clean
+
+            pa_interp = _cap(ev.pole_a_narrative)
+            pb_interp = _cap(ev.pole_b_narrative)
             fr_noun = EVENT_KIND_LABELS_FR.get(ev.event_kind, (ev.event_kind, ev.event_kind, f"de {ev.event_kind}"))[0]
             title = f"Chronique G{ev.generation}·C{ev.cycle} — {fr_noun.capitalize()} à {ev.territory_name}"
             summary_text = (
                 f"{title} : {ev.objective_summary} "
-                f"Lecture {pole_a_name} : {ev.pole_a_narrative} "
-                f"Lecture {pole_b_name} : {ev.pole_b_narrative} "
+                f"Lecture {_cap(pole_a_name)} : {pa_interp} "
+                f"Lecture {_cap(pole_b_name)} : {pb_interp} "
                 f"Liens : {' '.join(unique_links)}."
             )
             chronicles.append(
@@ -70,8 +76,8 @@ class ChronicleExtractor:
                     territory_name=ev.territory_name,
                     title=title,
                     summary_text=summary_text,
-                    pole_a_interpretation=ev.pole_a_narrative,
-                    pole_b_interpretation=ev.pole_b_narrative,
+                    pole_a_interpretation=pa_interp,
+                    pole_b_interpretation=pb_interp,
                     divergence_gap=ev.divergence_gap,
                     delta_magnitude=ev.delta_magnitude,
                     wikilinks=unique_links,

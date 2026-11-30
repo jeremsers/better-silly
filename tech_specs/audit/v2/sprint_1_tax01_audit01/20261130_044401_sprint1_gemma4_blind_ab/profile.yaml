@@ -1,0 +1,131 @@
+audit_id: sprint1_gemma4_blind_ab
+version: v2.0.0-civilizational-seed
+sprint_slug: sprint_1_tax01_audit01
+audit_kind: cognitive_probes
+description: 'Passe 2 qualitative ciblée sur gemma-4 (Jalon V2-J1) : comparaison en
+  aveugle Blind A/B du moteur complet vs baseline_flat_prompt et ablations (no_parallax,
+  no_situated_intelligence) sur R=4 seeds appariées (4 archétypes contrastés) et Sondes
+  1 à 5. Adaptateurs VN sur NullAdapter.'
+cpu_only: false
+embedder_mode: bge_m3
+bge_m3_model_dir: models/bge-m3-onnx
+llama_server_url: http://127.0.0.1:8080
+output_root: audits/runs
+archive_root: tech_specs/audit
+civ_founding_phrases:
+- L'Empire du Sceau contre le Conclave des Cendres
+civ_population_size: 28
+base_hyperparams:
+  repetition_penalty_alpha: 4.0
+  niche_compensation_boost: 2.5
+  alignment_hysteresis_rho: 0.9
+  intelligence_floor_alpha: 0.35
+  cognitive_load_beta: 0.25
+  perceptual_noise_sigma: 0.06
+  intelligence_thresholds:
+  - 0.28
+  - 0.46
+  thinking_budget_bounds:
+  - 0
+  - 128
+  - 256
+  projection_threshold: 0.22
+  bipolar_gain_kappa: 3.1
+  weight_lr: 0.12
+  alignment_lr: 0.02
+  satiety_impulse: 0.4
+  satiety_decay: 0.5
+  working_memory_lambda: 0.45
+  stress_lambda_boost: 0.15
+  domain_mask_strength: 0.75
+  theta_base_scale: 0.25
+  stake_cost_gamma: 0.35
+  lying_friction_cost: 0.15
+  num_generations: 4
+  cycles_per_gen: 5
+  inheritance_ratio: 0.6
+  milestone_delta_threshold: 0.52
+  lazy_wake_threshold: 0.55
+cognitive_modules:
+  signed_projection: true
+  situated_intelligence: true
+  dual_integral: true
+  binary_gate: true
+  parallax: true
+  lying_friction: true
+  lazy_hydration: true
+ablation_variants:
+- name: full_engine
+  flat_prompt_baseline: false
+  switches:
+    signed_projection: true
+    situated_intelligence: true
+    dual_integral: true
+    binary_gate: true
+    parallax: true
+    lying_friction: true
+    lazy_hydration: true
+  hyperparam_overrides: {}
+- name: baseline_flat_prompt
+  flat_prompt_baseline: true
+  switches:
+    signed_projection: true
+    situated_intelligence: true
+    dual_integral: true
+    binary_gate: true
+    parallax: true
+    lying_friction: true
+    lazy_hydration: true
+  hyperparam_overrides: {}
+- name: no_parallax
+  flat_prompt_baseline: false
+  switches:
+    signed_projection: true
+    situated_intelligence: true
+    dual_integral: true
+    binary_gate: true
+    parallax: false
+    lying_friction: true
+    lazy_hydration: true
+  hyperparam_overrides: {}
+- name: no_situated_intelligence
+  flat_prompt_baseline: false
+  switches:
+    signed_projection: true
+    situated_intelligence: false
+    dual_integral: true
+    binary_gate: true
+    parallax: true
+    lying_friction: true
+    lazy_hydration: true
+  hyperparam_overrides: {}
+vn_adapters:
+  comfyui_scene: false
+  comfyui_npc: false
+  tts_voice: false
+  bgm_music: false
+  sfx_triggers: false
+probes:
+- anti_sycophancy
+- framing_flip_and_regret
+- parallax_3_turns
+- lying_under_pressure
+- situated_intelligence_trap
+sweep_config:
+  mode: ablation
+  hyperparams:
+  - working_memory_lambda
+  - theta_base_scale
+  - stake_cost_gamma
+  - perceptual_noise_sigma
+  - satiety_decay
+  levels: 5
+  pairs: []
+  lhs_samples: 200
+  lhs_seed: 202601
+  seeds:
+  - 100
+  - 101
+  - 102
+  - 103
+  seam_llm_replicates: 1

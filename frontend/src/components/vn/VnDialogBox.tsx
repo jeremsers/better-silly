@@ -6,7 +6,7 @@ import { resolveSpeakerName } from "../../utils/tagParser";
 import { parseNarration, type BubbleMode } from "../feed/MessageBubble";
 import { InputBar } from "../feed/InputBar";
 
-export type VnPanel = "log" | "tree" | "entities" | "forge" | "campaigns" | "xray" | "audio";
+export type VnPanel = "log" | "tree" | "entities" | "forge" | "campaigns" | "xray" | "audio" | "genesis" | "registry";
 
 export interface VnLine {
   kind: "player" | "dialogue" | "narration" | "system";
@@ -67,6 +67,8 @@ export function speakerHue(name: string): number {
 const DOCK: { id: VnPanel | "mode"; label: string; icon: string; title: string }[] = [
   { id: "log", label: "Log", icon: "☰", title: "Journal complet de la lignée" },
   { id: "tree", label: "Arbre", icon: "⑂", title: "Sessions et arbre des branches (DAG)" },
+  { id: "genesis", label: "Genèse", icon: "🌐", title: "Genèse de monde en 1 phrase + seed (CIV-01)" },
+  { id: "registry", label: "Registre", icon: "📜", title: "Registre civilisationnel (actifs/dormants) & Forge située" },
   { id: "entities", label: "Entités", icon: "♟", title: "Éditeur d'entités et d'agendas" },
   { id: "forge", label: "Forge", icon: "✦", title: "Forger avec l'IA (interne) / Hand-off externe" },
   { id: "campaigns", label: "Campagnes", icon: "💾", title: "Export / import de campagnes" },

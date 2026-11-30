@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useSession } from "../../store/sessionStore";
 import { nodeLabel } from "../../utils/nodes";
+import { CivilizationGenesisModal } from "../CivilizationGenesisModal";
+import { CivilizationRegistryPanel } from "../CivilizationRegistryPanel";
 import { ThemeSwitcher } from "../ThemeSwitcher";
 import { CampaignManagerModal } from "../dag/CampaignManagerModal";
 import { NavigationPanel } from "../dag/NavigationPanel";
@@ -133,6 +135,8 @@ export function VnViewport() {
       {panel === "entities" && <EntityEditorModal onClose={close} />}
       {panel === "forge" && <PromptPackageModal onClose={close} />}
       {panel === "campaigns" && <CampaignManagerModal onClose={close} />}
+      {panel === "genesis" && <CivilizationGenesisModal onClose={close} />}
+      {panel === "registry" && <CivilizationRegistryPanel onClose={close} />}
     </div>
   );
 }

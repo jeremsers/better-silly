@@ -467,3 +467,135 @@ export interface NodeChoices {
   items: SuggestedChoice[];
   node_id?: string;
 }
+
+// --- v2.0.0-civilizational-seed (UI-02 / TAX-01 / CIV-01 / LAZY-01 / SFX-01) ---
+
+export interface CognitiveAxisView {
+  coord_id: string;
+  grid: "narrative" | "social" | "alignment";
+  row: number;
+  col: number;
+  anchor_phrase: string;
+  short_label?: string;
+  weight: number;
+  density: number;
+  satiety: number;
+}
+
+export interface CognitiveEntityView {
+  entity_id: string;
+  name: string;
+  faction: string;
+  lineage: string;
+  ecological_role: string;
+  base_intelligence: number;
+  historical_scars: string[];
+  is_materialized: boolean;
+  axes: CognitiveAxisView[];
+}
+
+export interface TurnCognitiveTraceView {
+  entity_id: string;
+  entity_name: string;
+  turn_index: number;
+  relative_color_label?: string;
+  polarity_pattern?: string;
+  regime: {
+    band: "low" | "medium" | "high";
+    i_eff: number;
+    cognitive_charge: number;
+    k: 1 | 2 | 3;
+    thinking_budget: number;
+    noise_sigma: number;
+  };
+  base_intelligence?: number;
+  active_subspace: {
+    coord_id: string;
+    short_label?: string;
+    anchor_phrase: string;
+    raw_projection: number;
+    perceived_projection: number;
+    noise_delta: number;
+    weight: number;
+    density: number;
+  }[];
+  dual_integral: {
+    j_global: number;
+    j_active: number;
+    j_total: number;
+    lambda_eff: number;
+    hot_dissonance: boolean;
+  };
+  binary_gate: {
+    theta_eff: number;
+    delta_theta: number;
+    internal_verdict: boolean;
+    public_verdict: boolean;
+    hesitation: boolean;
+    is_lying: boolean;
+  };
+  parallax: {
+    delta_parallax: number;
+    polarity_inverted: boolean;
+    previous_coords?: string[];
+  };
+  lying_friction?: number;
+  axes?: CognitiveAxisView[];
+}
+
+export interface CivilizationGenerateResponse {
+  session_id: string;
+  node_id: string;
+  seed: number;
+  determinism_sha256: string;
+  total_llm_calls: number;
+  pass_progress: { pass: number; name: string; status: string }[];
+  landing_territory: { territory_id: string; territory_name: string; opening_scene_summary: string };
+  opening_entities_count: number;
+  dormant_registry_count: number;
+  chronicles_count: number;
+  location_seeds_count: number;
+  metrics: Record<string, number>;
+}
+
+export interface MaterializeNpcResponse {
+  session_id: string;
+  node_id: string;
+  entity: CognitiveEntityView;
+  physical_description: string;
+  elapsed_ms: number;
+  active_cast: string[];
+}
+
+export interface SituatedForgeResponse {
+  session_id: string;
+  alias: string;
+  comfyui_payload: {
+    alias: string;
+    positive_prompt: string;
+    negative_prompt: string;
+    applied_mutations: string[];
+  };
+}
+
+export interface WeightedLowInputChoice {
+  axis: "raison" | "empathie" | "audace" | "detour";
+  label: string;
+  text: string;
+  priority_weight: number;
+  dominant_theme: string;
+}
+
+export interface RefineInputResponse {
+  session_id: string;
+  original_text: string;
+  refined_text: string;
+  changed: boolean;
+}
+
+export interface StrictSfxResponse {
+  session_id: string;
+  played: boolean;
+  event: { tag: string; label: string; filename: string; procedural_preset: string; gain: number; lowpass_hz: number } | null;
+  suppressed_reason: string | null;
+}

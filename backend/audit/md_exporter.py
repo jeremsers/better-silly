@@ -317,8 +317,29 @@ def _render_campaign_section(
             )
         lines.append("")
 
+    audit02_health = summary.get("audit02_macro_health")
+    if audit02_health:
+        lines.append("### Santé `AUDIT-02` & `UI-02` (Blind A/B Durci, Low-Input & Sondes Multimodales Niveau 2)")
+        lines.append("")
+        lines.append(
+            f"- **Anonymisation Blind A/B (0 fuite) :** `{_pct(audit02_health.get('blind_anonymization_rate'))}` | "
+            f"**Équilibre Gauche/Droite CRN :** `{_fmt(audit02_health.get('blind_position_balance_mean'), 2)}` | "
+            f"**Low-Input 4 choix :** `{_pct(audit02_health.get('ui02_choices_ok_rate'))}` | "
+            f"**Raffinement 1-clic :** `{_pct(audit02_health.get('ui02_refine_ok_rate'))}`"
+        )
+        lines.append(
+            f"- **Forge 4 mutations (arch. préservée) :** `{_pct(audit02_health.get('comfy_scene_arch_rate'))}` | "
+            f"**Expressions PNJ 4 régimes :** `{_pct(audit02_health.get('comfy_npc_expr_rate'))}` | "
+            f"**Prosodie TTS :** `{_pct(audit02_health.get('tts_prosody_rate'))}` | "
+            f"**BGM switches/10t :** `{_fmt(audit02_health.get('bgm_switches_10t_mean'), 1)}` | "
+            f"**Silence SFX abstrait :** `{_pct(audit02_health.get('sfx_abstract_silence_rate'))}`"
+        )
+        if audit02_health.get("reference_sha256"):
+            lines.append(f"- **Empreinte déterminisme SHA-256 (réf.) :** `{audit02_health['reference_sha256']}`")
+        lines.append("")
+
     probes = summary.get("probe_health") or {}
-    if probes and not civ_health and not lazy_health:
+    if probes and not civ_health and not lazy_health and not audit02_health:
         lines.append("### Santé Numérique par Sonde")
         lines.append("")
         lines.append("| Sonde | Runs | `I_eff` (p05 / moy / p95) | `Δθ` (p05 / moy / p95) | `ΔP` moy. | Cadrage | Diss. | Mensonge | Bascule K | Distribution `K` |")
@@ -624,8 +645,12 @@ def export_sprint_transmission_bundle(
             ph = summ.get("probe_health", {})
             civ = summ.get("civ_macro_health")
             lazy = summ.get("lazy_macro_health")
+            a02 = summ.get("audit02_macro_health")
             anom_n = len(summ.get("numeric_anomalies") or [])
-            if lazy:
+            if a02:
+                key_metric = f"anon={_pct(a02['blind_anonymization_rate'])}"
+                second_metric = f"L/R={_fmt(a02['blind_position_balance_mean'], 2)}"
+            elif lazy:
                 key_metric = f"wake={_pct(lazy['wake_rate']['mean'])}"
                 second_metric = f"catch={_fmt(lazy['catchup_mean_weight_drift']['mean'], 3)}"
             elif civ:

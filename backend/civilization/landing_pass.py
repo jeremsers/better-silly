@@ -21,7 +21,6 @@ from backend.civilization.models import (
 )
 from backend.civilization.silent_simulator import SilentCivilizationSimulator
 from backend.cognitive.models import EntityCognitiveState, SimulationHyperparams
-from backend.forge.location_seeder import LocationSeeder
 
 LANDING_PASS_GBNF = r'''
 root ::= "{" ws "\"opening_scene_summary\"" ws ":" ws string "," ws "\"anchors\"" ws ":" ws anchor-map ws "}"
@@ -195,6 +194,8 @@ async def run_full_civilization_genesis(
     progress.append({"pass": 3, "name": "landing_and_registry", "status": "done", "llm_calls": landing.llm_calls_used})
 
     # CIV-01.4 : Pré-seeding procédural des archétypes de décors
+    from backend.forge.location_seeder import LocationSeeder
+
     seeder = LocationSeeder()
     location_seeds = [card.model_dump(mode="json") for card in seeder.seed_world_locations(macro, sim, landing)]
 

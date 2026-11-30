@@ -556,14 +556,24 @@ class LatentPopulationRegistry(BaseModel):
         event_salience: float = 0.5,
         mentioned_entity_ids: set[str] | list[str] | None = None,
         mobilized_cells: set[str] | list[str] | None = None,
+        semantic_resonance_by_entity: dict[str, float] | None = None,
         wake_threshold: float = 0.55,
     ) -> list[WakeCandidate]:
-        """Détecte quels PNJ `dormant` doivent se réveiller (`dormant -> active`)."""
+        """Détecte quels PNJ `dormant` doivent se réveiller (`dormant -> active`).
+
+        Couvre 4 déclencheurs complémentaires :
+        1. Mention explicite (`explicit_mention`),
+        2. Croisement d'une arête relationnelle (`relational_edge_trigger`),
+        3. Mobilisation de la strate avec arête / lien fort (`stratum_mobilization`),
+        4. Résonance pure / mobilisation de strate SANS arête directe (`stratum_resonance_no_edge`) —
+           exerce directement `lazy_wake_threshold` en OFAT.
+        """
         norm_tags = {_normalize_tag(t) for t in (event_tags or []) if t.strip()}
         if zone_id:
             norm_tags.add(_normalize_tag(zone_id))
         mentioned = set(mentioned_entity_ids or ())
         mob_cells = set(mobilized_cells or ())
+        sem_res = semantic_resonance_by_entity or {}
         candidates: list[WakeCandidate] = []
 
         for rec in sorted(self.dormant_records(), key=lambda r: r.entity_id):
@@ -588,14 +598,29 @@ class LatentPopulationRegistry(BaseModel):
             if matched_edges:
                 reasons.append("relational_edge_trigger")
 
-            # 3. Mobilisation de la strate de sa cellule `(zone, faction, stratum)` avec lien fort/arête
+            # 3. Mobilisation de la strate de sa cellule `(zone, faction, stratum)`
             cid = f"{rec.zone_id}::{rec.faction_id}::{rec.stratum}"
-            if cid in mob_cells or (zone_id == rec.zone_id and event_salience >= 0.55):
+            in_mob_zone = (cid in mob_cells) or (zone_id == rec.zone_id)
+            if in_mob_zone:
                 if matched_edges or strongest_edge >= 0.45:
                     mob_score = float(np.clip(0.42 + 0.35 * event_salience + 0.25 * strongest_edge, 0.0, 1.0))
                     if mob_score >= wake_threshold or matched_edges:
                         reasons.append("stratum_mobilization")
                         score = max(score, mob_score)
+                else:
+                    # 4. Réveil sans arête relationnelle directe : résonance pure / mobilisation de strate
+                    mean_w = sum(a.weight for a in rec.entity.axes) / max(1, len(rec.entity.axes))
+                    sem_bonus = float(np.clip(sem_res.get(rec.entity_id, 0.0), 0.0, 1.0))
+                    pure_score = float(
+                        np.clip(
+                            0.22 + 0.48 * event_salience + 0.18 * mean_w + 0.22 * sem_bonus,
+                            0.0,
+                            1.0,
+                        )
+                    )
+                    if pure_score >= wake_threshold:
+                        reasons.append("stratum_resonance_no_edge")
+                        score = max(score, pure_score)
 
             if reasons and score >= wake_threshold:
                 candidates.append(
@@ -705,6 +730,9 @@ class LatentPopulationRegistry(BaseModel):
             e_tags = {_normalize_tag(t) for t in edge.tags}
             extra_tension = 0.0
             for sh in relevant_shocks:
+                # Seuls les chocs notables (intensity >= 0.40) tendent une arête ; un choc mineur la laisse détendue
+                if sh.intensity < 0.40:
+                    continue
                 sh_tags = {_normalize_tag(t) for t in sh.tags} | {_normalize_tag(sh.zone_id)}
                 if e_tags & sh_tags:
                     extra_tension += 0.25 * sh.intensity

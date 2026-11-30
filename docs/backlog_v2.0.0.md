@@ -36,8 +36,8 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **Sprint 1** | `TAX-01` + `AUDIT-01` | Noyau cognitif pur ($7$ étages CPU), Transmission différentielle & Banc d'audit Niveau 1 (VN sur `NullAdapter`) | $10$ | **Validé (`V2-J1`, tag `v2.0.0-V2-J1`)** | **`V2-J1`** — Validation Blind A/B du noyau pur (Sondes 1 à 5) |
 | **Sprint 2** | `CIV-01` | Genèse en $1$ phrase, simulation silencieuse multi-générationnelle, bifurcations épistémiques, LanceDB & pré-seeding décors | $5$ | **Validé (`V2-J2`, tag `v2.0.0-V2-J2`)** | **`V2-J2`** — Audit de dérive générationnelle (CPU + 2D Coutures) |
-| **Sprint 3** | `LAZY-01` + `SFX-01` | Population latente fermée ($N$), Mass RP fluide/particule, réveil & rattrapage paresseux, hydratation `[[wikilinks]]`, RAG $I_{\text{eff}}$ & garde-fous SFX | $5$ | **Implémenté (prêt pour revue `V2-J3`)** | **`V2-J3`** — Validation `LAZY-01` (Sonde 6 + audit CPU) & conformité silence SFX |
-| **Sprint 4** | `UI-02` + `AUDIT-02` | Modale Genèse, Registre, bouton *Forge* situé, X-Ray géométrique, Audits multimodaux « Fancy » & E2E | $5$ | À faire | **`V2-J4`** — Release Candidate `v2.0.0-civilizational-seed` |
+| **Sprint 3** | `LAZY-01` + `SFX-01` | Population latente fermée ($N$), Mass RP fluide/particule, réveil & rattrapage paresseux, hydratation `[[wikilinks]]`, RAG $I_{\text{eff}}$ & garde-fous SFX | $5$ | **Validé (`V2-J3`, tag `v2.0.0-V2-J3`)** | **`V2-J3`** — Validation `LAZY-01` (Sonde 6 + audit CPU) & conformité silence SFX |
+| **Sprint 4** | `UI-02` + `AUDIT-02` | Modale Genèse, Registre, bouton *Forge* situé, X-Ray géométrique, Audits multimodaux « Fancy » & E2E | $5$ | **Implémenté (prêt pour revue `V2-J4`)** | **`V2-J4`** — Release Candidate `v2.0.0-civilizational-seed` |
 
 ---
 
@@ -451,7 +451,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `UI-02.1` — Modale « Genèse de Monde (1 Phrase + Seed) » (`CivilizationGenesisModal.tsx`)
+### [x] `UI-02.1` — Modale « Genèse de Monde (1 Phrase + Seed) » (`CivilizationGenesisModal.tsx`)
 * **Priorité :** Haute | **Complexité :** M | **Dépendances :** `V2-J3`, `CIV-01.3` | **Budget VRAM :** $0\text{ Mo}$
 * **Objectif fonctionnel :** Permettre au joueur de générer une campagne complète en une seule phrase et d'inspecter les grandes lignes de la civilisation avant d'entrer en jeu.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -466,7 +466,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `UI-02.2` — Registre Civilisationnel (`civilization_registry`) & Bouton *Forge* Situé
+### [x] `UI-02.2` — Registre Civilisationnel (`civilization_registry`) & Bouton *Forge* Situé
 * **Priorité :** Haute | **Complexité :** M | **Dépendances :** `CIV-01.4`, `LAZY-01.3`, `UI-02.1` | **Budget VRAM :** $0\text{ Mo}$ supp.
 * **Objectif fonctionnel :** Offrir un accès direct aux PNJ actifs et dormants de la simulation, et permettre l'actualisation manuelle et située des décors aliasés via le bouton *Forge*.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -484,7 +484,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `UI-02.3` — Cartographie Géométrique X-Ray (`EpistemicMemoryPanel.tsx`)
+### [x] `UI-02.3` — Cartographie Géométrique X-Ray (`EpistemicMemoryPanel.tsx`)
 * **Priorité :** Haute | **Complexité :** L | **Dépendances :** `TAX-01.5`, `UI-02.1` | **Budget VRAM :** $0\text{ Mo}$
 * **Objectif fonctionnel :** Rendre intégralement inspectable la géométrie interne du pipeline CPU en $7$ étages pour chaque PNJ actif, tour par tour, en cohérence avec la phénoménologie de la coupe.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -504,7 +504,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `AUDIT-02.1` — Audits « Fancy » Visuels ComfyUI (`probe_comfy_scene`, `probe_comfy_npc`) & Onglet 5 HTML (Visuel)
+### [x] `AUDIT-02.1` — Audits « Fancy » Visuels ComfyUI (`probe_comfy_scene`, `probe_comfy_npc`) & Onglet 5 HTML (Visuel)
 * **Priorité :** Moyenne | **Complexité :** M | **Dépendances :** `CIV-01.4`, `AUDIT-01.5`, `UI-02.2` | **Budget VRAM :** Piloté séquentiellement (hors charge `gemma-4` simultanée si contraint)
 * **Objectif fonctionnel :** Brancher les adaptateurs ComfyUI réels en remplacement de `NullAdapter` pour auditer la fidélité visuelle de la Forge et des portraits face aux mutations d'état.
 * **Spécifications détaillées & Fichiers cibles :**
@@ -520,7 +520,7 @@ Aucun ticket de ce backlog ne peut être basculé en statut **DONE** (`[x]`) s'i
 
 ---
 
-### [ ] `AUDIT-02.2` — Audits « Fancy » Audio (`probe_tts_voice`, `probe_bgm_sfx`), Onglet 5 HTML (Audio) & Suite E2E Playwright (`UI-02.4`)
+### [x] `AUDIT-02.2` — Audits « Fancy » Audio (`probe_tts_voice`, `probe_bgm_sfx`), Onglet 5 HTML (Audio) & Suite E2E Playwright (`UI-02.4`)
 * **Priorité :** Moyenne | **Complexité :** M | **Dépendances :** `SFX-01.1`, `AUDIT-02.1`, `UI-02.3` | **Budget VRAM :** $0\text{ Mo}$ supp.
 * **Objectif fonctionnel :** Auditer la cohérence prosodique TTS et la discipline BGM/SFX sur séquence multi-tours, puis valider l'ensemble de la release `v2.0.0` via des tests E2E Playwright.
 * **Spécifications détaillées & Fichiers cibles :**

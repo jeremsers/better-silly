@@ -2,6 +2,7 @@ import type {
   AudioSegment,
   BgmCatalog,
   CampaignImport,
+  CivilizationGenerateResponse,
   ExternalTheme,
   DagNode,
   Entity,
@@ -12,17 +13,22 @@ import type {
   ForgeRequest,
   ForgeStatus,
   JsonObject,
+  MaterializeNpcResponse,
   MetaPin,
   ModuleControlPatch,
   ModulesConfig,
   MultiRollResult,
   NodeDetail,
   NodeDiff,
+  RefineInputResponse,
   Session,
   SessionBootstrap,
   SessionTree,
+  SituatedForgeResponse,
+  StrictSfxResponse,
   Sublimation,
   TurnEvent,
+  WeightedLowInputChoice,
 } from "./types";
 
 const BASE = "/api";
@@ -158,6 +164,46 @@ export const api = {
     request<CampaignImport>("/sessions/import", { method: "POST", body: archive, headers: { "Content-Type": "application/zip" } }),
   getThemes: () => request<{ themes: ExternalTheme[]; rejected: { file: string; reason: string }[] }>("/config/themes"),
   getModules: () => request<ModulesConfig>("/config/modules"),
+  // --- Endpoints v2.0.0 (CIV-01 / LAZY-01 / UI-02 / SFX-01) ---
+  generateCivilization: (
+    sessionId: string,
+    payload: { founding_phrase: string; seed: number; population_size?: number; hyperparams?: Record<string, unknown> },
+  ) =>
+    request<CivilizationGenerateResponse>(`/sessions/${sessionId}/civilization/generate`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  materializeNpc: (sessionId: string, payload: { entity_id: string; parent_node_id?: string | null; seed?: number }) =>
+    request<MaterializeNpcResponse>(`/sessions/${sessionId}/civilization/materialize`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  resolveSituatedForge: (
+    sessionId: string,
+    payload: { alias: string; node_id?: string | null; active_npcs?: string[]; siege_active?: boolean; damage_level?: number },
+  ) =>
+    request<SituatedForgeResponse>(`/sessions/${sessionId}/forge/resolve`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  fetchWeightedChoices: (
+    sessionId: string,
+    payload: { node_id?: string | null; entity_id?: string | null; scene_context?: string; seed?: number },
+  ) =>
+    request<{ session_id: string; source: string; items: WeightedLowInputChoice[] }>(
+      `/sessions/${sessionId}/ui/low-input-choices`,
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  refinePlayerInput: (sessionId: string, payload: { text: string; scene_cue?: string; active_npc_name?: string }) =>
+    request<RefineInputResponse>(`/sessions/${sessionId}/ui/refine`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  dispatchStrictSfx: (sessionId: string, payload: { cue: string; distance?: number; intensity?: number }) =>
+    request<StrictSfxResponse>(`/sessions/${sessionId}/ui/sfx-dispatch`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   patchModules: (modules: Record<string, ModuleControlPatch>, reset = false) =>
     request<ModulesConfig>("/config/modules", { method: "PATCH", body: JSON.stringify({ modules, reset }) }),
   resetBreakers: () => request<ModulesConfig>("/config/breakers/reset", { method: "POST" }),

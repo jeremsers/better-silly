@@ -105,14 +105,31 @@ class LazyHydrator:
             ent = by_id.get(m.entity_id)
             if ent is None:
                 continue
-            raw_encart = self.projector.format_dormant_resonance(ent)
-            # Garantit strictement <= 40 tokens et zéro fuite technique / décimale brute
+            # Tronque proprement nom/faction/cicatrice avant formatage pour garantir <= 40 tokens
+            # même avec des noms de factions ou lieux très longs.
+            short_name = " ".join(ent.name.split()[:4])
+            short_faction = " ".join(ent.faction.split()[:3])
+            short_scars = [" ".join(s.split()[:7]) for s in ent.historical_scars[:1]]
+            compact_ent = ent.model_copy(
+                update={
+                    "name": short_name or ent.name[:28],
+                    "faction": short_faction or ent.faction[:24],
+                    "historical_scars": short_scars,
+                }
+            )
+            raw_encart = self.projector.format_dormant_resonance(compact_ent)
             words = raw_encart.split()
-            while estimate_tokens(" ".join(words)) > 40 and len(words) > 6:
+            while estimate_tokens(" ".join(words)) > 39 and len(words) > 4:
                 words.pop()
-            final_text = sanitize_no_leaks(" ".join(words).rstrip(" ;,") + ("" if words[-1].endswith(".") else "."))
+            candidate = " ".join(words).rstrip(" ;,:-")
+            if not candidate.endswith("."):
+                candidate += "."
+            final_text = sanitize_no_leaks(candidate)
+            while estimate_tokens(final_text) > 40 and len(final_text.split()) > 3:
+                w = final_text.split()[:-1]
+                final_text = " ".join(w).rstrip(" ;,:-") + "."
             if contains_technical_leak(final_text):
-                final_text = f"[ENTITÉ DU MONDE — {ent.name} ({ent.faction})] Marqué par les tensions de sa faction."
+                final_text = f"[ENTITÉ DU MONDE — {short_name}] Marqué par sa faction."
 
             encarts.append(
                 IndirectMentionEncart(

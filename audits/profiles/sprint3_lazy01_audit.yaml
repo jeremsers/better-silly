@@ -27,7 +27,6 @@ sweep_config:
     - weight_lr
     - alignment_lr
     - alignment_hysteresis_rho
-    - repetition_penalty_alpha
   pairs:
     - [lazy_wake_threshold, weight_lr]
     - [weight_lr, alignment_hysteresis_rho]

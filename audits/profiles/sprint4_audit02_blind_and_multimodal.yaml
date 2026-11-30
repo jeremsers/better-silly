@@ -1,0 +1,24 @@
+audit_id: sprint4_audit02_blind_and_multimodal
+version: v2.0.0-civilizational-seed
+sprint_slug: sprint_4_ui02_audit02
+audit_kind: audit02_suite
+archive_root: tech_specs/audit
+description: >-
+  Campagne d'audit Sprint 4 (UI-02 + AUDIT-02 -> V2-J4) : validation du durcissement Blind A/B
+  (anti-biais de position CRN, anonymisation stricte), contrats UI-02 Low-Input & raffinement 1-clic,
+  et sondes multimodales Niveau 2 en mode dry-run CPU (0 Mo VRAM, adaptateurs VN sur NullAdapter par défaut).
+cpu_only: true
+embedder_mode: mock
+output_root: audits/runs
+vn_adapters:
+  comfyui_scene: false
+  comfyui_npc: false
+  tts_voice: false
+  bgm_music: false
+  sfx_triggers: false
+probes:
+  - audit02_blind_and_multimodal
+sweep_config:
+  mode: ablation
+  seeds: [101, 202, 303, 404, 505, 606, 707, 808]
+  seam_llm_replicates: 1

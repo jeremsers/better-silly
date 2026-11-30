@@ -28,6 +28,7 @@ En fin de sprint ou de boucle de correction, **`EXPORT_AUDIT_MD.bat`** (ou `RUN_
 | **Correction 1 (`κ=4.5`)** | [20261125_052736_sprint1_gemma4_blind_ab/](v2/sprint_1_tax01_audit01/20261125_052736_sprint1_gemma4_blind_ab/) | `gemma-4` + `bge-m3` réel (Blind A/B) | 80 runs (240 tours) | **`0,0 %` flagged (`80/80 passed`)** · `V2-J1` validé à l'aveugle (`full_engine` vainqueur 7/12 tours, 3/4 duels) |
 | **Prélude S2 (`κ=3.1`)** | [20261125_061803_sprint1_cpu_calibration_bge_m3/](v2/sprint_1_tax01_audit01/20261125_061803_sprint1_cpu_calibration_bge_m3/) | CPU contrôle réel `bge-m3` (`κ=3.1`, `high=0.58`) | 5 220 runs | **`0,0 %` flagged** · Sonde 1 `Δθ = -0,68`, Sonde 2 `framing_flip = 97,3 %`, `K=3 : 5` tours |
 | **Apurement S3 (`κ=3.1, K3=0.46`)** | [20261125_064859_sprint1_cpu_calibration_bge_m3/](v2/sprint_1_tax01_audit01/20261125_064859_sprint1_cpu_calibration_bge_m3/) | CPU contrôle réel `bge-m3` (`κ=3.1`, `intelligence_thresholds=(0.28, 0.46)`) | 5 220 runs | **`0,0 %` flagged** · **`K=3` rouvert (`1 615` tours)** sur les 5 sondes · Sonde 1 `Δθ = -0,67` · Daran `K=1` `56,0 %` préservé |
+| **Apurement S4 (`gemma-4`, `K3=0.46`)** | [20261130_044401_sprint1_gemma4_blind_ab/](v2/sprint_1_tax01_audit01/20261130_044401_sprint1_gemma4_blind_ab/) | `gemma-4` + `bge-m3` réel (Blind A/B, `K=3` rouvert) | 80 runs (240 tours) | **`0,0 %` flagged (`80/80 passed`)** · `0` fuite `<|channel>thought` · `K=1: 69`, `K=2: 165`, **`K=3: 6`** (`think=130..140`) · Sonde 2 `framing_flip = 81,25 %` · `1,47 s/tour` |
 
 ### `sprint_2_civ01` (Jalon `V2-J2` — Genèse Civilisationnelle `CIV-01` & Pré-Seeding Décors)
 
@@ -41,9 +42,13 @@ En fin de sprint ou de boucle de correction, **`EXPORT_AUDIT_MD.bat`** (ou `RUN_
 | Passe | Dossier archivé (`v2/sprint_3_lazy01/`) | Type | Volume | Résumé |
 | :--- | :--- | :--- | :---: | :--- |
 | **Sprint 3 (`LAZY-01`)** | [20261125_065008_sprint3_lazy01_audit/](v2/sprint_3_lazy01/20261125_065008_sprint3_lazy01_audit/) | CPU cycle de vie `LAZY-01` (`5 HPs OFAT + 2 grilles 2D`) | 516 runs | **`0,0 %` flagged** · conservation `N` `100 %`, 0 calcul dormant `100 %`, silence SFX `100 %`, `lazy_wake_threshold` `SEAM_CRITICAL`, `1,76 ms` moy. |
+| **Apurement S4 (`LAZY-01`, `bge-m3`)** | [20261130_044242_sprint3_lazy01_audit_bge_m3/](v2/sprint_3_lazy01/20261130_044242_sprint3_lazy01_audit_bge_m3/) | CPU `LAZY-01` sous **`bge-m3` réel** (`4 HPs OFAT + 2 grilles 2D`, choc mineur & réveil sans arête) | 456 runs | **`0,0 %` flagged** · **`lazy_wake_threshold` → `FORTE_INFLUENCE`** (`SNR=3,80`) · `strained_edge_rate = 0,6696` · `epistemic_rag_diff = 100 %` · `max_encart_tokens = 37,0` (`<= 40`) |
 
-### Emplacements réservés (`Sprint 4` — DoD clause 8)
-* `v2/sprint_4_ui02_audit02/` — Interface `UI-02`, Audits multimodaux « Fancy » & E2E Playwright (`V2-J4`).
+### `sprint_4_ui02_audit02` (Jalon `V2-J4` — Interfaces `UI-02`, Blind A/B Durci & Sondes Multimodales `AUDIT-02`)
+
+| Passe | Dossier archivé (`v2/sprint_4_ui02_audit02/`) | Type | Volume | Résumé |
+| :--- | :--- | :--- | :---: | :--- |
+| **Sprint 4 (`UI-02` + `AUDIT-02`)** | [20261130_044319_sprint4_audit02_blind_and_multimodal/](v2/sprint_4_ui02_audit02/20261130_044319_sprint4_audit02_blind_and_multimodal/) | CPU Blind A/B durci + Low-Input `UI-02` + Adaptateurs Niveau 2 (`ComfyScene`/`ComfyNpc`/`Kokoro`/`BgmSfx`) | 48 runs | **`0,0 %` flagged** · anonymisation Blind `100 %` (`L/R = 0,50`) · Low-Input `100 %` · Forge `4x` `100 %` · BGM anti-yo-yo (`3` switches/10t) · silence SFX abstrait `100 %` |
 
 ---
 

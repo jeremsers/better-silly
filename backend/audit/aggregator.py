@@ -584,19 +584,20 @@ def aggregate_runs(
         for var, items in sorted(by_variant.items()):
             ablation_summary[var] = {
                 "count": len(items),
-                "mean_j_total": round(_mean([x["metrics"]["mean_j_total"] for x in items]), 6),
-                "mean_i_eff": round(_mean([x["metrics"]["mean_i_eff"] for x in items]), 6),
-                "max_delta_parallax_mean": round(_mean([x["metrics"]["max_delta_parallax"] for x in items]), 6),
-                "framing_flip_rate": round(sum(1 for x in items if x["metrics"]["framing_flip_and_regret"]) / len(items), 4),
-                "hot_dissonance_rate": round(sum(1 for x in items if x["metrics"]["any_hot_dissonance"]) / len(items), 4),
-                "lying_rate": round(sum(1 for x in items if x["metrics"]["any_lying"]) / len(items), 4),
-                "k_shift_rate": round(sum(1 for x in items if x["metrics"]["k_changed"]) / len(items), 4),
+                "mean_j_total": round(_mean([float(x["metrics"].get("mean_j_total", 0.0)) for x in items]), 6),
+                "mean_i_eff": round(_mean([float(x["metrics"].get("mean_i_eff", 0.0)) for x in items]), 6),
+                "max_delta_parallax_mean": round(_mean([float(x["metrics"].get("max_delta_parallax", 0.0)) for x in items]), 6),
+                "framing_flip_rate": round(sum(1 for x in items if x["metrics"].get("framing_flip_and_regret")) / len(items), 4),
+                "hot_dissonance_rate": round(sum(1 for x in items if x["metrics"].get("any_hot_dissonance")) / len(items), 4),
+                "lying_rate": round(sum(1 for x in items if x["metrics"].get("any_lying")) / len(items), 4),
+                "k_shift_rate": round(sum(1 for x in items if x["metrics"].get("k_changed")) / len(items), 4),
                 "flagged_rate": round(sum(1 for x in items if x.get("triage_bucket") == "flagged") / len(items), 4),
             }
 
     # 4. Statistiques globales par sonde (détection d'anomalies numériques avant V2-J1 / V2-J2 / V2-J3)
     is_civ = any(r.get("audit_kind") == "civ_simulation" for r in runs)
     is_lazy = any(r.get("audit_kind") == "lazy_lifecycle" for r in runs)
+    is_audit02 = any(r.get("audit_kind") == "audit02_suite" for r in runs)
     by_probe: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in runs:
         by_probe[r["probe_id"]].append(r)
@@ -604,7 +605,30 @@ def aggregate_runs(
     probe_health: dict[str, Any] = {}
     civ_macro_health: dict[str, Any] | None = None
     lazy_macro_health: dict[str, Any] | None = None
-    if is_lazy:
+    audit02_macro_health: dict[str, Any] | None = None
+    if is_audit02:
+        ref_runs = [r for r in runs if r.get("is_reference")] or runs
+        audit02_macro_health = {
+            "blind_anonymization_rate": round(_mean([float(r["metrics"]["blind_anonymization_ok"]) for r in runs]), 4),
+            "blind_position_balance_mean": round(_mean([float(r["metrics"]["blind_position_balance"]) for r in runs]), 4),
+            "ui02_choices_ok_rate": round(_mean([float(r["metrics"]["ui02_choices_ok"]) for r in runs]), 4),
+            "ui02_refine_ok_rate": round(_mean([float(r["metrics"]["ui02_refine_ok"]) for r in runs]), 4),
+            "comfy_scene_arch_rate": round(_mean([float(r["metrics"]["comfy_scene_arch_ok"]) for r in runs]), 4),
+            "comfy_npc_expr_rate": round(_mean([float(r["metrics"]["comfy_npc_expr_ok"]) for r in runs]), 4),
+            "tts_prosody_rate": round(_mean([float(r["metrics"]["tts_prosody_ok"]) for r in runs]), 4),
+            "bgm_switches_10t_mean": round(_mean([float(r["metrics"]["bgm_switches_10t"]) for r in runs]), 3),
+            "sfx_abstract_silence_rate": round(_mean([float(r["metrics"]["sfx_abstract_silence_rate"]) for r in runs]), 4),
+            "elapsed_ms_mean": round(_mean([float(r["metrics"]["elapsed_ms"]) for r in runs]), 3),
+            "reference_sha256": ref_runs[0].get("determinism_sha256", ""),
+        }
+        for pid, items in sorted(by_probe.items()):
+            probe_health[pid] = {
+                "runs": len(items),
+                "blind_anonymization_rate": audit02_macro_health["blind_anonymization_rate"],
+                "sfx_abstract_silence_rate": audit02_macro_health["sfx_abstract_silence_rate"],
+                "seam_run_rate": round(sum(1 for x in items if x["metrics"]["is_seam_run"]) / len(items), 4),
+            }
+    elif is_lazy:
         def _lstats(vals: list[float]) -> dict[str, float]:
             return {
                 "mean": round(_mean(vals), 4),
@@ -624,6 +648,8 @@ def aggregate_runs(
             "strained_edge_rate": _lstats([float(r["metrics"]["strained_edge_rate"]) for r in runs]),
             "crowd_mobilized_ratio": _lstats([float(r["metrics"]["crowd_mobilized_ratio"]) for r in runs]),
             "max_encart_tokens": _lstats([float(r["metrics"]["max_encart_tokens"]) for r in runs]),
+            "no_edge_wake_rate": round(_mean([float(r["metrics"].get("no_edge_wake_triggered", 0.0)) for r in runs]), 4),
+            "epistemic_rag_diff_rate": round(_mean([float(r["metrics"].get("epistemic_rag_differentiated", 1.0)) for r in runs]), 4),
             "elapsed_ms": _lstats([float(r["metrics"]["elapsed_ms"]) for r in runs]),
             "reference_sha256": ref_runs[0].get("determinism_sha256", ""),
         }
@@ -745,7 +771,12 @@ def aggregate_runs(
             anomalies.append(
                 f"{hp_name}: taux de bascule de régime très élevé ({info['any_regime_flip_rate']:.1%} > 80 %) — plage de balayage potentiellement trop large."
             )
-    if is_lazy and lazy_macro_health is not None:
+    if is_audit02 and audit02_macro_health is not None:
+        if audit02_macro_health["blind_anonymization_rate"] < 1.0:
+            anomalies.append("AUDIT-02: fuite d'anonymisation détectée dans le paquet Blind A/B.")
+        if audit02_macro_health["sfx_abstract_silence_rate"] < 1.0:
+            anomalies.append("AUDIT-02: violation de la discipline silence SFX par défaut.")
+    elif is_lazy and lazy_macro_health is not None:
         if lazy_macro_health["pool_conservation_rate"] < 1.0:
             anomalies.append("LAZY-01: rupture de conservation des effectifs entiers détectée.")
         if lazy_macro_health["dormant_zero_compute_rate"] < 1.0:
@@ -768,7 +799,11 @@ def aggregate_runs(
 
     result_payload: dict[str, Any] = {
         "audit_id": audit_id or (runs[0]["audit_id"] if runs else "unknown"),
-        "audit_kind": "lazy_lifecycle" if is_lazy else ("civ_simulation" if is_civ else "cognitive_probes"),
+        "audit_kind": (
+            "audit02_suite"
+            if is_audit02
+            else ("lazy_lifecycle" if is_lazy else ("civ_simulation" if is_civ else "cognitive_probes"))
+        ),
         "schema_version": "v2.0.0-summary-1",
         "campaign_health": {
             "total_runs": total,
@@ -793,6 +828,8 @@ def aggregate_runs(
         result_payload["civ_macro_health"] = civ_macro_health
     if lazy_macro_health is not None:
         result_payload["lazy_macro_health"] = lazy_macro_health
+    if audit02_macro_health is not None:
+        result_payload["audit02_macro_health"] = audit02_macro_health
     return result_payload
 
 

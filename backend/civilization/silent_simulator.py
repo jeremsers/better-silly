@@ -599,6 +599,10 @@ class SilentCivilizationSimulator:
                         if scar_label not in lin.notable_scars:
                             lin.notable_scars.append(scar_label)
 
+                def _cap(s: str) -> str:
+                    s_clean = s.strip()
+                    return (s_clean[0].upper() + s_clean[1:]) if s_clean else s_clean
+
                 ev = EpistemicBifurcation(
                     event_id=f"ev_g{gen}_c{cyc}_{ev_kind}",
                     generation=gen,
@@ -611,8 +615,8 @@ class SilentCivilizationSimulator:
                     pole_b_mean_j=round(mean_b, 4),
                     divergence_gap=round(div_gap, 4),
                     is_bifurcation=is_bif,
-                    pole_a_narrative=f"{pole_a.name} lit {fr_indef} à {terr.name} comme {'une nécessité légitime' if mean_a >= 0 else 'une menace subversive'}.",
-                    pole_b_narrative=f"{pole_b.name} lit {fr_indef} à {terr.name} comme {'une avancée juste' if mean_b >= 0 else 'une oppression intolérable'}.",
+                    pole_a_narrative=f"{_cap(pole_a.name)} lit {fr_indef} à {terr.name} comme {'une nécessité légitime' if mean_a >= 0 else 'une menace subversive'}.",
+                    pole_b_narrative=f"{_cap(pole_b.name)} lit {fr_indef} à {terr.name} comme {'une avancée juste' if mean_b >= 0 else 'une oppression intolérable'}.",
                     affected_factions=sorted(affected_factions),
                     affected_entity_ids=affected_ids,
                     delta_magnitude=delta_mag,
