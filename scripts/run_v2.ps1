@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Orchestrateur One-Click v2.0.0 (serveurs, tests, campagnes d'audit, rapports HTML).
 
@@ -26,7 +26,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("", "pytest", "boundaries", "exocortex", "e2e", "audit-cpu", "audit-gemma4", "audit-civ01", "audit-lazy01", "audit-sprint4", "audit-v21-s2", "audit-v21-s3", "all", "dry-run", "export-md", "handoff", "self-check")]
+    [ValidateSet("", "pytest", "boundaries", "exocortex", "e2e", "audit-cpu", "audit-gemma4", "audit-civ01", "audit-lazy01", "audit-sprint4", "audit-v21-s2", "audit-v21-s3", "audit-v21-s4", "all", "dry-run", "export-md", "handoff", "self-check")]
     [string]$Mode = "",
 
     [ValidateSet("mock", "bge_m3")]
@@ -569,6 +569,11 @@ function Invoke-AuditV21S3Mode {
     Invoke-AuditCampaign "v21_sprint3_exocortex_audit.yaml" @("--cpu-only")
 }
 
+function Invoke-AuditV21S4Mode([hashtable]$Registry) {
+    [void](Ensure-Service "llama_server" $Registry)
+    Invoke-AuditCampaign "v21_sprint4_steering_blind_ab.yaml" @("--llm")
+}
+
 function Invoke-ExocortexMode {
     Assert-Venv
     Invoke-BoundariesMode
@@ -742,11 +747,12 @@ function Show-InteractiveMenu {
     Write-Host "  [10] e2e          - Scénario E2E Playwright réel (serveurs gérés + arrêt propre)"
     Write-Host "  [11] audit-v21-s2 - Audit CPU v2.1 Sprint 2 (Sondes 7 & 8 sous bge-m3 réel, 0 Mo VRAM)"
     Write-Host "  [12] audit-v21-s3 - Audit CPU v2.1 Sprint 3 (Sonde 10 Exocortex vs RAG plat, bge-m3 réel)"
-    Write-Host "  [13] exocortex    - Tests dédiés apps/exocortex/ & ContextCompiler AMPLIFICATION (0 Mo VRAM)"
-    Write-Host "  [14] handoff      - Handoff universel audits/LATEST_HANDOFF.md (<= 150 Ko, 0 Mo VRAM)"
+    Write-Host "  [13] audit-v21-s4 - Audit LLM v2.1 Sprint 4 (Blind A/B unifié gemma-4 + bge-m3, arrêt propre)"
+    Write-Host "  [14] exocortex    - Tests dédiés apps/exocortex/ & ContextCompiler AMPLIFICATION (0 Mo VRAM)"
+    Write-Host "  [15] handoff      - Handoff universel audits/LATEST_HANDOFF.md (<= 150 Ko, 0 Mo VRAM)"
     Write-Host "  [Q] Quitter"
     Write-Host "------------------------------------------------------------" -ForegroundColor DarkGray
-    $choice = Read-Host "Votre choix [1-14 / Q]"
+    $choice = Read-Host "Votre choix [1-15 / Q]"
     switch ($choice.Trim().ToUpperInvariant()) {
         "1" { return "pytest" }
         "2" { return "audit-cpu" }
@@ -760,8 +766,9 @@ function Show-InteractiveMenu {
         "10" { return "e2e" }
         "11" { return "audit-v21-s2" }
         "12" { return "audit-v21-s3" }
-        "13" { return "exocortex" }
-        "14" { return "handoff" }
+        "13" { return "audit-v21-s4" }
+        "14" { return "exocortex" }
+        "15" { return "handoff" }
         "Q" { return "" }
         default {
             Write-Err "Choix invalide : $choice"
@@ -796,6 +803,7 @@ try {
         "audit-sprint4" { Invoke-AuditSprint4Mode }
         "audit-v21-s2"  { Invoke-AuditV21S2Mode }
         "audit-v21-s3"  { Invoke-AuditV21S3Mode }
+        "audit-v21-s4"  { Invoke-AuditV21S4Mode $Registry }
         "export-md"    { Invoke-ExportMdMode }
         "handoff"      { Invoke-HandoffMode }
         "self-check"   { Invoke-SelfCheckMode $Registry }

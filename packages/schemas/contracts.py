@@ -28,6 +28,8 @@ class ModuleRequest(BaseModel):
     stop: list[str] | None = None
     # Multi-Roll (DAG-03) : omet id_slot pour laisser llama-server répartir les requêtes sur ses slots.
     dynamic_slot: bool = False
+    # v2.1 Sprint 4 (STEER-01.1) : payload de contrôle sub-linguistique optionnel (`None` = NullSteerer, 0 champ injecté).
+    steering_payload: dict[str, Any] | None = None
 
 
 class CriticVerdict(BaseModel):

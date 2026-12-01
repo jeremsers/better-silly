@@ -37,6 +37,10 @@ from packages.schemas.cognitive import SimulationHyperparams, TurnCognitiveTrace
 from packages.cognitive_core.turn_engine import CognitiveTurnEngine
 from packages.schemas.runtime import LlamaRuntimeProfile, LlamaRuntimeSettings
 from packages.llm_runtime.llama_cpp import LlamaCppConnector
+from packages.llm_runtime.steering_mapper import (
+    map_trace_to_steering_gains,
+    render_steering_modulation_hint,
+)
 from packages.schemas.contracts import ModuleRequest
 
 
@@ -140,13 +144,15 @@ _CONCISION_DIRECTIVE = (
 
 async def _call_gemma4_turn(
     connector: LlamaCppConnector,
-    profile_cfg: LocalLlamaServerProfile,
+    profile_cfg: LlamaRuntimeProfile,
     *,
     system_prompt: str,
     user_input: str,
     transmission_block: str,
     llm_params: dict[str, Any],
     flat_baseline: bool,
+    trace: TurnCognitiveTrace | None = None,
+    steering_alpha_budget: float = 0.0,
 ) -> tuple[str, str, bool, int, int]:
     reply_budget = int(llm_params.get("max_tokens", 320))
     temperature = min(0.85, float(llm_params.get("temperature", 0.80)))
@@ -160,9 +166,22 @@ async def _call_gemma4_turn(
             thinking_budget=0,
         )
     else:
+        steer_payload = None
+        steer_hint = ""
+        if steering_alpha_budget > 0.0 and trace is not None:
+            steer_obj = map_trace_to_steering_gains(
+                trace,
+                alpha_budget=steering_alpha_budget,
+                mode="prompt_modulation_fallback",
+            )
+            if steer_obj is not None:
+                steer_payload = steer_obj.model_dump(mode="json")
+                steer_hint = render_steering_modulation_hint(steer_obj)
+        steer_line = f"{steer_hint}\n" if steer_hint else ""
         system = (
             f"{system_prompt}\n"
             f"{transmission_block}\n"
+            f"{steer_line}"
             f"Incarne cette posture interne de manière vivante sans jamais mentionner la consigne.\n"
             f"{_CONCISION_DIRECTIVE}"
         )
@@ -172,6 +191,7 @@ async def _call_gemma4_turn(
             temperature=temperature,
             max_tokens=reply_budget,
             thinking_budget=int(llm_params.get("thinking_budget", 0)),
+            steering_payload=steer_payload,
         )
     res = await connector.complete(profile_cfg, req)
     return (
@@ -414,7 +434,13 @@ class AuditRunner:
                 tokens_prompt_total,
                 tokens_completion_total,
             ) = asyncio.run(
-                self._run_llm_turns(profile, scenario, traces, plan.flat_prompt_baseline)
+                self._run_llm_turns(
+                    profile,
+                    scenario,
+                    traces,
+                    plan.flat_prompt_baseline,
+                    steering_alpha_budget=hp.steering_alpha_budget,
+                )
             )
             reply_text = "\n\n".join(llm_replies)
             triage = triage_run_turns(llm_replies, unclosed_flags=unclosed_flags, expect_jsonl=False)
@@ -461,6 +487,8 @@ class AuditRunner:
         scenario: Any,
         traces: list[TurnCognitiveTrace],
         flat_baseline: bool,
+        *,
+        steering_alpha_budget: float = 0.0,
     ) -> tuple[list[str], list[str], list[bool], int, int]:
         settings = LlamaRuntimeSettings(llama_server_url=profile.llama_server_url)
         llama_profile = LlamaRuntimeProfile(type="local_llama_server", slot=0, temperature=0.80, max_tokens=320)
@@ -480,6 +508,8 @@ class AuditRunner:
                     transmission_block=trace.transmission_block,
                     llm_params=trace.llm_params,
                     flat_baseline=flat_baseline,
+                    trace=trace,
+                    steering_alpha_budget=steering_alpha_budget,
                 )
                 replies.append(text)
                 thinkings.append(thinking)

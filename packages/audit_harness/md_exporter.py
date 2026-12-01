@@ -157,10 +157,37 @@ def _render_campaign_section(
         lines.append("- **Anomalies numériques :** Aucune (`[]`).")
     lines.append("")
 
-    # 1. Ablations (si présentes)
+    # 1. Ablations (si présentes — masquées en mode ANTI-SPOIL si une revue humaine Blind A/B est en attente)
     ablations = summary.get("ablations") or {}
     is_ui_multimodal_only = summary.get("audit_kind") == "audit02_suite" or bool(summary.get("audit02_macro_health"))
-    if ablations:
+    blind_pending = bool(summary.get("blind_human_review_pending"))
+    if blind_pending:
+        bi = summary.get("blind_deck_integrity") or {}
+        hyg = bi.get("llm_hygiene") or {}
+        lines.append("### Revue Humaine Blind A/B (Rideau Fermé — Anti-Spoil Actif)")
+        lines.append("")
+        lines.append(
+            "_Les étiquettes de variantes, scores comparatifs et extraits appariés sont strictement masqués "
+            "jusqu'à la fin de la revue humaine sur `BLIND_AB_HUMAN_REVIEW.md` et `report.html` (Onglet 3)._"
+        )
+        lines.append("")
+        lines.append("| Contrôle Blind A/B & Hygiène LLM | Valeur |")
+        lines.append("| :--- | :--- |")
+        lines.append(
+            f"| **Duels aveugles générés** | `{bi.get('total_duels', 0)}` (`{bi.get('volet_a_duels', 0)}` Volet A + `{bi.get('volet_b_duels', 0)}` Volet B) |"
+        )
+        lines.append(
+            f"| **Équilibre Gauche/Droite (`L/R`)** | `{_fmt(bi.get('left_is_a_ratio'), 2)}` (`Volet A={_fmt(bi.get('volet_a_lr'), 2)}`, `Volet B={_fmt(bi.get('volet_b_lr'), 2)}`) |"
+        )
+        lines.append(f"| **Fuites d'anonymisation (`verify_blind_anonymization`)** | **`{bi.get('anonymization_leaks', 0)}`** |")
+        lines.append(f"| **Empreinte SHA-256 paquet aveugle** | `{str(bi.get('deck_sha256') or '')[:16]}` |")
+        lines.append(
+            f"| **Hygiène LLM (`{hyg.get('total_turns', 0)}` tours)** | Fuites thought: **`{hyg.get('thought_leaks', 0)}`** · Vides: **`{hyg.get('empty_replies', 0)}`** · Non clos: **`{hyg.get('unclosed_turns', 0)}`** · Troncatures: **`{hyg.get('mid_word_truncations', 0)}`** · GBNF: **`{hyg.get('gbnf_violations', 0)}`** |"
+        )
+        lines.append("| **Artefact Humain (100 % aveugle)** | `BLIND_AB_HUMAN_REVIEW.md` & `report.html` (Onglet 3) |")
+        lines.append("| **Clé Scellée Séparée** | `blind_ab_sealed_key.json` |")
+        lines.append("")
+    elif ablations:
         lines.append("### Ablations & Blind A/B")
         lines.append("")
         if is_ui_multimodal_only:
@@ -371,7 +398,7 @@ def _render_campaign_section(
         lines.append("")
 
     probes = summary.get("probe_health") or {}
-    if probes and not civ_health and not lazy_health and not audit02_health and not exo_health:
+    if probes and not civ_health and not lazy_health and not audit02_health and not exo_health and not blind_pending:
         lines.append("### Santé Numérique par Sonde")
         lines.append("")
         lines.append("| Sonde | Runs | `I_eff` (p05 / moy / p95) | `Δθ` (p05 / moy / p95) | `ΔP` moy. | Cadrage | Diss. | Mensonge | Bascule K | Distribution `K` |")
@@ -388,9 +415,9 @@ def _render_campaign_section(
             )
         lines.append("")
 
-    # 5. Extraits réels de dialogues LLM (comparaison appariée full_engine vs baseline_flat_prompt)
+    # 5. Extraits réels de dialogues LLM (strictement désactivés si `blind_pending` pour règle anti-spoil)
     raw_runs_path = _find_matching_raw_runs(cdir, runs_root)
-    if not cpu_only and raw_runs_path is not None:
+    if not cpu_only and not blind_pending and raw_runs_path is not None:
         runs = load_runs_jsonl(raw_runs_path)
         if runs:
             thought_leaks = 0
@@ -470,8 +497,8 @@ def _render_campaign_section(
                         lines.append(f"  - *`baseline_flat_prompt` :* {bl_rep}")
                 lines.append("")
 
-    # 6. Échantillon compact des zones de couture
-    if seam_cases:
+    # 6. Échantillon compact des zones de couture (masqué si `blind_pending` pour ne jamais révéler les variantes)
+    if seam_cases and not blind_pending:
         lines.append(f"### Échantillon de Zones de Couture ({min(len(seam_cases), max_seam_cases)} / {len(seam_cases)} cas)")
         lines.append("")
         lines.append("| Sonde | Groupe / Niveau | Seed | Raisons | Séq. `K` | Séq. verdicts | Dernier bloc de transmission |")

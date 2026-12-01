@@ -18,6 +18,7 @@ import httpx
 from typing import Any
 from packages.schemas.runtime import LlamaRuntimeProfile, LlamaRuntimeSettings
 from packages.llm_runtime.base import CompletionResult, ConnectorError, StreamChunk, post_json, stream_sse_json
+from packages.llm_runtime.steering import SteeringPayload
 from packages.schemas.contracts import ModuleRequest
 
 _ROOT_RULE = re.compile(r"^\s*root\s*::=", re.MULTILINE)
@@ -154,6 +155,16 @@ class LlamaCppConnector:
             body["reasoning_budget"] = request.thinking_budget
         if request.stop:
             body["stop"] = request.stop
+        if request.steering_payload is not None:
+            # Validation stricte du budget L1 (rejet déterministe si sum(|alpha_i|) > alpha_budget)
+            validated = SteeringPayload.model_validate(request.steering_payload)
+            if validated.alpha_budget > 0.0:
+                # Garde-fou température strict (<= 0.85) et préservation intégrale de la grammaire GBNF
+                body["temperature"] = min(float(body["temperature"]), 0.85)
+                if validated.mode == "control_vector" and validated.active_gains():
+                    body["control_vectors"] = validated.to_llama_server_entries()
+                    if validated.layer_range is not None:
+                        body["control_vector_layer_range"] = list(validated.layer_range)
         return body
 
     def build_chat_body(self, profile: Any, request: ModuleRequest) -> dict:
@@ -193,6 +204,16 @@ class LlamaCppConnector:
             body["grammar"] = self.load_grammar(grammar_ref)
         if request.stop:
             body["stop"] = request.stop
+        if request.steering_payload is not None:
+            # Validation stricte du budget L1 (rejet déterministe si sum(|alpha_i|) > alpha_budget)
+            validated = SteeringPayload.model_validate(request.steering_payload)
+            if validated.alpha_budget > 0.0:
+                # Garde-fou température strict (<= 0.85) et préservation intégrale de la grammaire GBNF
+                body["temperature"] = min(float(body["temperature"]), 0.85)
+                if validated.mode == "control_vector" and validated.active_gains():
+                    body["control_vectors"] = validated.to_llama_server_entries()
+                    if validated.layer_range is not None:
+                        body["control_vector_layer_range"] = list(validated.layer_range)
         return body
 
     async def complete_chat(self, profile: Any, request: ModuleRequest) -> CompletionResult:

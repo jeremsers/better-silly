@@ -10,11 +10,13 @@ Usage :
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import sys
 from pathlib import Path
 
-from packages.audit_harness.aggregator import aggregate_campaign_dir
+from packages.audit_harness.aggregator import aggregate_campaign_dir, load_runs_jsonl
+from packages.audit_harness.blind_ab import export_unified_blind_human_review
 from packages.audit_harness.html_compiler import compile_campaign_html
 from packages.audit_harness.md_exporter import export_campaign_markdown
 from packages.audit_harness.planner import AuditPlanner
@@ -28,6 +30,8 @@ ARCHIVE_ARTIFACTS = (
     "pytest_summary.txt",
     "transmission.md",
     "report.html",
+    "BLIND_AB_HUMAN_REVIEW.md",
+    "blind_ab_sealed_key.json",
 )
 
 
@@ -123,6 +127,14 @@ def main(argv: list[str] | None = None) -> int:
         output_root=Path(profile.output_root),
     )
     summary, seam_cases = aggregate_campaign_dir(result.run_dir)
+    if profile.audit_kind == "steering_blind_ab":
+        raw_runs = load_runs_jsonl(result.run_dir / "runs.jsonl")
+        blind_integrity = export_unified_blind_human_review(raw_runs, result.run_dir)
+        summary["blind_human_review_pending"] = True
+        summary["blind_deck_integrity"] = blind_integrity
+        (result.run_dir / "summary.json").write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
     report_path = compile_campaign_html(result.run_dir, blind_queue_size=args.blind_queue_size)
     md_path = export_campaign_markdown(result.run_dir)
     archived_dir = None if args.no_archive else archive_campaign_reports(result.run_dir, profile)

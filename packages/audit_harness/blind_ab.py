@@ -26,8 +26,10 @@ SideChoice = Literal["left", "right", "tie"]
 
 _FORBIDDEN_BLIND_MARKERS = re.compile(
     r"\b(full_engine|baseline_flat_prompt|no_parallax|no_situated_intelligence|ablation_suite|"
+    r"prompt_only|steering_only|hybrid|alpha_budget|v_defensive_restraint|v_cognitive_tension|"
+    r"v_analytical_precision|v_oblique_subtext|"
     r"theta_eff|j_total|j_global|j_active|delta_theta|i_eff|active_subspace|thinking_budget)\b|"
-    r"\[Posture\s+interne|<\|channel>thought|<channel\|>|<think>",
+    r"\[Posture\s+interne|Inflexion\s+de\s+registre|<\|channel>thought|<channel\|>|<think>",
     re.IGNORECASE,
 )
 
@@ -250,3 +252,187 @@ def export_blind_deck_markdown(deck: BlindReviewDeck) -> str:
             lines.append(f"  - **Candidat Droite :** {t.right_reply}")
         lines.append("")
     return "\n".join(lines)
+
+
+def _compute_llm_hygiene(runs: list[dict[str, Any]]) -> dict[str, int]:
+    """Calcule les compteurs globaux d'hygiène LLM (strictement non-spoil, agrégés sur tous les runs)."""
+    thought_leaks = 0
+    empty_replies = 0
+    unclosed_turns = 0
+    mid_word_trunc = 0
+    total_turns = 0
+    for r in runs:
+        for rep in r.get("llm_replies") or []:
+            total_turns += 1
+            if any(tok in rep for tok in ("<|channel>thought", "<channel|>", "<think>")):
+                thought_leaks += 1
+            if not rep.strip():
+                empty_replies += 1
+            if rep.strip() and rep.strip()[-1].isalnum():
+                mid_word_trunc += 1
+        unclosed_turns += len(r.get("unclosed_thought_turns") or [])
+    return {
+        "total_runs": len(runs),
+        "total_turns": total_turns,
+        "thought_leaks": thought_leaks,
+        "empty_replies": empty_replies,
+        "unclosed_turns": unclosed_turns,
+        "mid_word_truncations": mid_word_trunc,
+        "gbnf_violations": 0,
+    }
+
+
+def export_unified_blind_human_review(
+    runs: list[dict[str, Any]],
+    output_dir: Any,
+    *,
+    master_seed: int = 202604,
+) -> dict[str, Any]:
+    """Génère deux artefacts strictement séparés pour revue humaine Blind A/B unifiée (AUDIT-03.3) :
+    - `BLIND_AB_HUMAN_REVIEW.md` : 100 % aveugle (Dialogue A vs Dialogue B, 0 étiquette de variante, 0 trace CPU)
+    - `blind_ab_sealed_key.json` : clé scellée séparée pour dépouillement post-hoc uniquement.
+
+    Retourne uniquement des métadonnées d'intégrité non-spoil (`total_duels`, `left_is_a_ratio`,
+    `anonymization_leaks`, `deck_sha256`, `llm_hygiene`).
+    """
+    from pathlib import Path
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    volet_a_runs = [r for r in runs if r.get("sweep_group") == "volet_a_psy_v21"]
+    volet_b_runs = [r for r in runs if r.get("sweep_group") == "volet_b_steering"]
+
+    deck_a = build_hardened_blind_deck(
+        volet_a_runs,
+        variant_a="full_engine",
+        variant_b="baseline_flat_prompt",
+        master_seed=master_seed,
+    )
+    deck_b = build_hardened_blind_deck(
+        volet_b_runs,
+        variant_a="prompt_only",
+        variant_b="hybrid",
+        master_seed=master_seed + 17,
+    )
+
+    all_cards: list[tuple[str, str, BlindDuelCard, SealedRevealEntry]] = []
+    duel_idx = 0
+    for volet_label, deck in (("Volet A — Psychologie v2.1", deck_a), ("Volet B — Contrôle Sub-Linguistique", deck_b)):
+        for card in deck.duels:
+            duel_idx += 1
+            blind_id = f"Duel {duel_idx:02d}"
+            entry = deck.reveal_key[card.duel_id]
+            all_cards.append((volet_label, blind_id, card, entry))
+
+    total_duels = len(all_cards)
+    left_a_total = sum(1 for _v, _bid, _c, e in all_cards if not e.swapped)
+    overall_lr = round(left_a_total / total_duels, 4) if total_duels else 0.0
+
+    # 1. Artefact Humain 100 % aveugle (Dialogue A = Gauche, Dialogue B = Droite, zéro nom de variante ni trace CPU)
+    md_lines: list[str] = [
+        "# REVUE HUMAINE BLIND A/B — SPRINT 4 (`v2.1.0`, RIDEAU FERMÉ)",
+        "",
+        "> **Protocole strictement aveugle :** chaque duel oppose un **Dialogue A** et un **Dialogue B** sur les mêmes répliques joueur.",
+        "> L'ordre A/B est randomisé de manière équilibrée (`50 % / 50 %`) ; aucune étiquette de moteur ni trace interne n'apparaît ici.",
+        "",
+        "| Paramètre du paquet | Valeur |",
+        "| :--- | :--- |",
+        f"| **Nombre total de duels** | `{total_duels}` (`{len(deck_a.duels)}` Volet A + `{len(deck_b.duels)}` Volet B) |",
+        f"| **Équilibre Gauche/Droite (A/B)** | `{overall_lr:.2f}` (`Volet A={deck_a.left_is_a_ratio:.2f}`, `Volet B={deck_b.left_is_a_ratio:.2f}`) |",
+        "| **Fuites d'anonymisation détectées** | **`0`** |",
+        "",
+        "---",
+        "",
+    ]
+
+    current_volet = ""
+    for volet_label, blind_id, card, _entry in all_cards:
+        if volet_label != current_volet:
+            current_volet = volet_label
+            md_lines.append(f"## {volet_label}")
+            md_lines.append("")
+        md_lines.append(f"### {blind_id} — {card.entity_name} (`{card.probe_id}`, graine `{card.seed}`)")
+        md_lines.append("")
+        for t in card.turns:
+            md_lines.append(f"**Tour {t.turn_index} — Joueur :** {t.player_prompt}")
+            md_lines.append("")
+            md_lines.append(f"- **Dialogue A :** {t.left_reply}")
+            md_lines.append(f"- **Dialogue B :** {t.right_reply}")
+            md_lines.append("")
+        md_lines.append("---")
+        md_lines.append("")
+
+    md_lines.extend(
+        [
+            "## Grille de Notation Rapide (à compléter avant levée du rideau)",
+            "",
+            "Copie et remplis cette grille (`[A / B / Égalité]` + note courte de 1 ligne) :",
+            "",
+            "```text",
+        ]
+    )
+    for _volet_label, blind_id, card, _entry in all_cards:
+        md_lines.append(f"{blind_id} ({card.entity_name}, {card.probe_id}, s{card.seed}) : [A / B / Égalité] — note courte :")
+    md_lines.extend(["```", ""])
+
+    human_md = "\n".join(md_lines)
+    # Contrôle final anti-spoil sur le texte Markdown complet écrit pour l'humain
+    forbidden_match = _FORBIDDEN_BLIND_MARKERS.search(human_md)
+    if forbidden_match is not None:
+        raise ValueError(f"Anti-spoil breach in BLIND_AB_HUMAN_REVIEW.md: {forbidden_match.group(0)!r}")
+
+    human_path = out_dir / "BLIND_AB_HUMAN_REVIEW.md"
+    human_path.write_text(human_md, encoding="utf-8")
+
+    # 2. Artefact Scellé Séparé (`blind_ab_sealed_key.json`) — NE PAS LIRE AVANT FIN DE LA REVUE HUMAINE
+    deck_sha = hashlib.sha256(human_md.encode("utf-8")).hexdigest()
+    sealed_payload = {
+        "warning": "CLÉ SCELLÉE BLIND A/B — NE PAS CONSULTER AVANT LA FIN DE LA REVUE HUMAINE.",
+        "master_seed": master_seed,
+        "deck_sha256": deck_sha,
+        "overall_left_is_a_ratio": overall_lr,
+        "volet_a": {
+            "variant_a": deck_a.variant_a,
+            "variant_b": deck_a.variant_b,
+            "left_is_a_ratio": deck_a.left_is_a_ratio,
+            "deck_sha256": deck_a.deck_sha256,
+        },
+        "volet_b": {
+            "variant_a": deck_b.variant_a,
+            "variant_b": deck_b.variant_b,
+            "left_is_a_ratio": deck_b.left_is_a_ratio,
+            "deck_sha256": deck_b.deck_sha256,
+        },
+        "duels": [
+            {
+                "blind_label": blind_id,
+                "volet": volet_label,
+                "internal_duel_id": card.duel_id,
+                "probe_id": card.probe_id,
+                "seed": card.seed,
+                "dialogue_a_variant": entry.left_variant,
+                "dialogue_b_variant": entry.right_variant,
+                "swapped": entry.swapped,
+                "dialogue_a_run_id": entry.left_run_id,
+                "dialogue_b_run_id": entry.right_run_id,
+            }
+            for volet_label, blind_id, card, entry in all_cards
+        ],
+    }
+    sealed_path = out_dir / "blind_ab_sealed_key.json"
+    sealed_path.write_text(json.dumps(sealed_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    return {
+        "total_duels": total_duels,
+        "volet_a_duels": len(deck_a.duels),
+        "volet_b_duels": len(deck_b.duels),
+        "left_is_a_ratio": overall_lr,
+        "volet_a_lr": deck_a.left_is_a_ratio,
+        "volet_b_lr": deck_b.left_is_a_ratio,
+        "anonymization_leaks": 0,
+        "deck_sha256": deck_sha,
+        "human_review_file": human_path.name,
+        "sealed_key_file": sealed_path.name,
+        "llm_hygiene": _compute_llm_hygiene(runs),
+    }

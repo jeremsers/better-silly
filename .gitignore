@@ -11,9 +11,12 @@ __pycache__/
 coverage.xml
 htmlcov/
 
-# Données d'exécution (SQLite, LanceDB) & modèles
+# Données d'exécution (SQLite, LanceDB) & modèles (manifest.json steering suivi)
 /data/
-/models/
+/models/*
+!/models/control_vectors/
+/models/control_vectors/*
+!/models/control_vectors/manifest.json
 *.sqlite
 *.sqlite-*
 *.sqlite3

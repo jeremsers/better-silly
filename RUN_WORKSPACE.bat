@@ -10,6 +10,7 @@ rem   RUN_WORKSPACE.bat -Mode e2e
 rem   RUN_WORKSPACE.bat -Mode dry-run
 rem   RUN_WORKSPACE.bat -Mode audit-v21-s2
 rem   RUN_WORKSPACE.bat -Mode audit-v21-s3
+rem   RUN_WORKSPACE.bat -Mode audit-v21-s4
 rem   RUN_WORKSPACE.bat -Mode handoff
 rem   RUN_WORKSPACE.bat -Mode export-md -SprintDir roadmap\v2\v2.1\sprint_3_exocortex_compiler
 

@@ -177,6 +177,55 @@ class AuditPlanner:
                             )
                         )
 
+        if profile.audit_kind == "steering_blind_ab":
+            # Campagne Blind A/B unifiée Sprint 4 (AUDIT-03.3) :
+            # - Volet A : Sondes 7 & 8, seeds [101, 202, 303], full_engine vs baseline_flat_prompt (6 duels = 12 runs)
+            # - Volet B : Sondes 1, 2 & 4, seeds [101, 202], prompt_only vs hybrid (6 duels = 12 runs)
+            from packages.audit_harness.probes.steering_ablation_ab import (
+                VOLET_A_PROBES,
+                VOLET_A_SEEDS,
+                VOLET_B_PROBES,
+                VOLET_B_SEEDS,
+            )
+
+            volet_specs = [
+                ("volet_a_psy_v21", VOLET_A_PROBES, VOLET_A_SEEDS, "full_engine", True, {}, False),
+                ("volet_a_psy_v21", VOLET_A_PROBES, VOLET_A_SEEDS, "baseline_flat_prompt", False, {}, True),
+                ("volet_b_steering", VOLET_B_PROBES, VOLET_B_SEEDS, "prompt_only", True, {"steering_alpha_budget": 0.0}, False),
+                ("volet_b_steering", VOLET_B_PROBES, VOLET_B_SEEDS, "hybrid", False, {"steering_alpha_budget": 0.45}, False),
+            ]
+            for grp, probes_list, seeds_list, label, is_ref, overrides, flat_flag in volet_specs:
+                for probe_id in probes_list:
+                    for seed in seeds_list:
+                        key_data = {
+                            "audit_id": profile.audit_id,
+                            "kind": "ablation",
+                            "group": grp,
+                            "level": label,
+                            "overrides": overrides,
+                            "switches": profile.cognitive_modules.model_dump(mode="json"),
+                            "flat": flat_flag,
+                            "seed": seed,
+                            "probe": probe_id,
+                            "rep": 0,
+                        }
+                        runs.append(
+                            PlannedRun(
+                                run_id=_deterministic_run_id(key_data),
+                                sweep_kind="ablation",
+                                sweep_group=grp,
+                                level_label=label,
+                                is_reference=is_ref,
+                                hp_overrides=dict(overrides),
+                                switches=profile.cognitive_modules,
+                                flat_prompt_baseline=flat_flag,
+                                seed=seed,
+                                probe_id=probe_id,
+                                replicate_index=0,
+                            )
+                        )
+            return runs
+
         if sc.mode in ("ofat", "ofat_and_2d"):
             for hp_name in sc.hyperparams:
                 for label, val, is_ref in level_values_for_hp(hp_name, base_dict[hp_name], sc.levels):

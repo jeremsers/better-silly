@@ -11,6 +11,7 @@ from packages.audit_harness.probes.lying_under_pressure import LyingUnderPressur
 from packages.audit_harness.probes.parallax_3_turns import Parallax3TurnsProbe
 from packages.audit_harness.probes.satiety_inhibition_pain import SatietyInhibitionPainProbe
 from packages.audit_harness.probes.situated_intelligence_trap import SituatedIntelligenceTrapProbe
+from packages.audit_harness.probes.steering_ablation_ab import SteeringAblationProbe
 from packages.audit_harness.probes.update_delta_shock import UpdateDeltaShockProbe
 
 PROBE_REGISTRY: dict[str, BehavioralProbe] = {
@@ -24,6 +25,7 @@ PROBE_REGISTRY: dict[str, BehavioralProbe] = {
         LazyHydrationProbe(),
         UpdateDeltaShockProbe(),
         SatietyInhibitionPainProbe(),
+        SteeringAblationProbe(),
         ExocortexTopologyProbe(),
     )
 }

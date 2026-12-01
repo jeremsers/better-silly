@@ -68,6 +68,8 @@ HYPERPARAM_RANGES: dict[str, tuple[float, float]] = {
     "update_shock_threshold": (0.15, 0.45),
     "epistemic_pain_threshold": (0.25, 0.65),
     "satiety_pain_inhibition": (0.20, 0.95),
+    # --- v2.1 Sprint 4 : Contrôle Sub-Linguistique (Activation Steering) ---
+    "steering_alpha_budget": (0.0, 1.0),
 }
 
 
@@ -122,6 +124,8 @@ class SimulationHyperparams(BaseModel):
     update_shock_threshold: float = Field(default=0.25, ge=0.05, le=0.75)
     epistemic_pain_threshold: float = Field(default=0.45, ge=0.10, le=0.85)
     satiety_pain_inhibition: float = Field(default=0.85, ge=0.0, le=1.0)
+    # --- Groupe 8 (v2.1 Sprint 4) : Activation Steering (0.0 = NullSteerer / inactif par défaut) ---
+    steering_alpha_budget: float = Field(default=0.0, ge=0.0, le=2.0)
 
     @model_validator(mode="after")
     def _validate_tuples(self) -> SimulationHyperparams:

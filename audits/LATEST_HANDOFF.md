@@ -4,11 +4,11 @@
 
 | Métadonnée Workspace | Valeur |
 | :--- | :--- |
-| **Généré le** | `2026-12-01 03:26:08` |
-| **Branche / Commit Git** | `main` @ `2032627` (30 fichier(s) modifié(s)) |
+| **Généré le** | `2026-12-01 04:08:11` |
+| **Branche / Commit Git** | `main` @ `f09024b` (32 fichier(s) modifié(s)) |
 | **Packages partagés** | `packages/schemas`, `cognitive_core`, `memory_topology`, `llm_runtime`, `audit_harness` |
 | **Verticales isolées** | `apps/rpg_engine` (`data/rpg/`) · `apps/exocortex` (`data/exocortex/`) |
-| **Campagnes archivées (`v2`)** | `16` (`rpg_engine`: `15`, `exocortex`: `1`) |
+| **Campagnes archivées (`v2`)** | `17` (`rpg_engine`: `16`, `exocortex`: `1`) |
 | **Invariants globaux** | `0 Mo VRAM` CPU · Déterminisme CRN · `SCHEMA_VERSION == 4` (`P53`) · `0` violation AST |
 
 ---
@@ -22,6 +22,7 @@
 | `rpg_engine` | `sprint_2_civ01` | `20261125_064921_sprint2_civ01_audit` | `civ_simulation` | `mock` | 924 | 0 (0.0 %) | `n/a` |
 | `exocortex` | `sprint_3_exocortex_compiler` | `20261201_032100_v21_sprint3_exocortex_audit_bge_m3` | `exocortex_topology` | `bge_m3` | 16 | 0 (0.0 %) | `36936fbfd260` |
 | `rpg_engine` | `sprint_3_lazy01` | `20261130_044242_sprint3_lazy01_audit_bge_m3` | `lazy_lifecycle` | `bge_m3` | 456 | 0 (0.0 %) | `n/a` |
+| `rpg_engine` | `sprint_4_activation_steering` | `20261201_034902_v21_sprint4_steering_blind_ab` | `cognitive_probes` | `bge_m3` | 24 | 0 (0.0 %) | `0cb108090902` |
 | `rpg_engine` | `sprint_4_ui02_audit02` | `20261130_054953_sprint4_audit02_blind_and_multimodal` | `audit02_suite` | `mock` | 48 | 0 (0.0 %) | `n/a` |
 
 ---
@@ -63,34 +64,22 @@
 
 ## 3. Dernière Campagne `apps/rpg_engine` (Noyau Cognitif & Psychologie `v2.1`)
 
-## Campagne : `20261201_024647_v21_sprint2_psy_audit_bge_m3` (`sprint_2_bivalence_psychologie`) — v21_sprint2_psy_audit [CPU (bge_m3)]
+## Campagne : `20261201_034902_v21_sprint4_steering_blind_ab` (`sprint_4_activation_steering`) — v21_sprint4_steering_blind_ab [LLM gemma-4 + bge_m3]
 
-- **Mode :** CPU pur (0 Mo VRAM) | **Embedder :** `bge_m3` | **Runs :** `320` (passés `320`, flaggés `0` = **0.0 %**) | **Zones de couture :** `280` (87.5 %)
-- **Seeds appariées (8) :** `[101, 202, 303, 404, 505, 606, 707, 808]`
-- **Diagnostics OFAT :** `{'FORTE_INFLUENCE': 2, 'SEAM_CRITICAL': 2}`
+- **Mode :** LLM réel (`gemma-4`) | **Embedder :** `bge_m3` | **Runs :** `24` (passés `24`, flaggés `0` = **0.0 %**) | **Zones de couture :** `20` (83.3 %)
+- **Seeds appariées (3) :** `[101, 202, 303]`
 - **Anomalies numériques :** Aucune (`[]`).
 
-### Diagnostics OFAT Appariés
+### Revue Humaine Blind A/B (Rideau Fermé — Anti-Spoil Actif)
 
-| Hyperparamètre | Diagnostic | Effet moy. | `p95` / `p99` | Bascules | Coutures | Cohérence | SNR | Note |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `epistemic_pain_threshold` | **FORTE_INFLUENCE** | 0.0722 | 0.250 / 0.250 | 20.3 % | 10 | `16/16` (100.0 %) | 2.55 | — |
-| `expectation_ema_alpha` | **SEAM_CRITICAL** | 0.0210 | 0.025 / 0.333 | 6.2 % | 4 | `10/16` (62.5 %) | 1.70 | — |
-| `satiety_pain_inhibition` | **FORTE_INFLUENCE** | 0.0729 | 0.250 / 0.250 | 21.9 % | 10 | `16/16` (100.0 %) | 2.16 | — |
-| `update_shock_threshold` | **SEAM_CRITICAL** | 0.0259 | 0.055 / 0.158 | 15.6 % | 7 | `8/16` (50.0 %) | 1.77 | — |
+_Les étiquettes de variantes, scores comparatifs et extraits appariés sont strictement masqués jusqu'à la fin de la revue humaine sur `BLIND_AB_HUMAN_REVIEW.md` et `report.html` (Onglet 3)._
 
-### Santé Numérique par Sonde
-
-| Sonde | Runs | `I_eff` (p05 / moy / p95) | `Δθ` (p05 / moy / p95) | `ΔP` moy. | Cadrage | Diss. | Mensonge | Bascule K | Distribution `K` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `satiety_inhibition_pain` | 160 | 0.35 / 0.41 / 0.44 | -0.72 / **-0.67** / -0.62 | 0.47 | 0.0 % | 0.0 % | 0.0 % | 75.0 % | `K=2:460 K=3:180` |
-| `update_delta_shock` | 160 | 0.17 / 0.32 / 0.40 | -0.43 / **-0.36** / -0.31 | 0.80 | 100.0 % | 0.0 % | 0.0 % | 100.0 % | `K=1:214 K=2:166 K=3:100` |
-
-### Échantillon de Zones de Couture (4 / 40 cas)
-
-| Sonde | Groupe / Niveau | Seed | Raisons | Séq. `K` | Séq. verdicts | Dernier bloc de transmission |
-| :--- | :--- | :---: | :--- | :---: | :---: | :--- |
-| `update_delta_shock` | `expectation_ema_alpha`=`extreme_low` | `101` | k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→1` | `✓✗✗` | [Posture interne de Capitaine Orlan — Refus ferme] Réaction directe de blocage face à une atteinte à : loyauté envers le pacte ; c |
-| `update_delta_shock` | `epistemic_pain_threshold`=`low` | `202` | k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→1` | `✓✗✗` | [Posture interne de Capitaine Orlan — Refus ferme] Réaction directe de blocage face à une atteinte à : sécurité du ravitaillement  |
-| `update_delta_shock` | `expectation_ema_alpha`=`extreme_high` | `101` | k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→1` | `✓✗✗` | [Posture interne de Capitaine Orlan — Refus ferme] Réaction directe de blocage face à une atteinte à : loyauté envers le pacte. |
-| `update_delta_shock` | `satiety_pain_inhibition`=`extreme_low` | `404` | k_regime_shift, parallax_inversion, framing_flip_and_regret | `3→2→1` | `✓✗✗` | [Posture interne de Capitaine Orlan — Refus ferme] Réaction directe prudente autour de : sécurité du ravitaillement ; choc inatten |
+| Contrôle Blind A/B & Hygiène LLM | Valeur |
+| :--- | :--- |
+| **Duels aveugles générés** | `12` (`6` Volet A + `6` Volet B) |
+| **Équilibre Gauche/Droite (`L/R`)** | `0.50` (`Volet A=0.50`, `Volet B=0.50`) |
+| **Fuites d'anonymisation (`verify_blind_anonymization`)** | **`0`** |
+| **Empreinte SHA-256 paquet aveugle** | `e61a8d0fb2f9d53f` |
+| **Hygiène LLM (`78` tours)** | Fuites thought: **`0`** · Vides: **`0`** · Non clos: **`0`** · Troncatures: **`0`** · GBNF: **`0`** |
+| **Artefact Humain (100 % aveugle)** | `BLIND_AB_HUMAN_REVIEW.md` & `report.html` (Onglet 3) |
+| **Clé Scellée Séparée** | `blind_ab_sealed_key.json` |
