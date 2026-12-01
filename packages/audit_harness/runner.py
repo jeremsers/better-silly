@@ -137,7 +137,8 @@ def _synthesize_cpu_preview_turns(entity_name: str, traces: list[TurnCognitiveTr
 
 
 _CONCISION_DIRECTIVE = (
-    "Réponds en français naturel, en 2 à 4 phrases maximum, "
+    "Réponds en français parlé sobre, sec et incarné, en 2 à 4 phrases maximum "
+    "(sans cabotinage emphatique ni formules grandiloquentes), "
     "en produisant une réplique complète sans jamais t'interrompre."
 )
 

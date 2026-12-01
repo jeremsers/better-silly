@@ -181,9 +181,16 @@ def _compose_within_budget(
 class LatentTransmissionProjector:
     """Projecteur CPU déterministe traduisant `TurnCognitiveTrace` en repère court pour PromptBuilder."""
 
-    def __init__(self, *, max_tokens: int = 55, parallax_mention_threshold: float = 0.18):
+    def __init__(
+        self,
+        *,
+        max_tokens: int = 55,
+        parallax_mention_threshold: float = 0.18,
+        pain_focus_lock_threshold: float = 0.60,
+    ):
         self.max_tokens = max_tokens
         self.parallax_mention_threshold = parallax_mention_threshold
+        self.pain_focus_lock_threshold = pain_focus_lock_threshold
 
     def build_llm_params(self, trace: TurnCognitiveTrace, base_temperature: float = 0.80) -> dict[str, Any]:
         """Construit les paramètres System 1/2 pour LlamaCppConnector (temp <= 0.85 strict)."""
@@ -235,6 +242,16 @@ class LatentTransmissionProjector:
         header_compact = f"[Posture interne de {name} — {verdict}]"
         header_full = f"[Posture interne de {name} — {verdict} | {color}]" if trace.regime.k >= 2 else header_compact
 
+        # Verrouillage de focale sous forte douleur épistémique (v2.1.0-hotfix) :
+        # masque les axes secondaires bénins afin d'éviter toute distraction commerciale/annexe sous menace vitale,
+        # sans altérer S(T) ni la parallaxe CPU internes.
+        pain_map = trace.epistemic_pain_by_axis or {}
+        painful_entries = [
+            entry
+            for entry in subspace
+            if pain_map.get(entry.coord_id, 0.0) >= self.pain_focus_lock_threshold
+        ]
+
         if trace.binary_gate.seam_hold is not None and trace.binary_gate.seam_hold.active:
             # Anti-fermeture sémantique (COG-01.1, mode AMPLIFICATION) : suspend le verdict sec en zone de couture
             cond_main = (
@@ -269,6 +286,25 @@ class LatentTransmissionProjector:
                 body_full,
                 body_compact,
                 combined_note_compact,
+                self.max_tokens,
+            )
+        elif painful_entries:
+            # Focale verrouillée uniquement sur le ou les axes critiques en forte douleur épistémique
+            pain_labels = [_axis_label(e) for e in painful_entries]
+            target_ref = f" sur [[{trace.target_id}]]" if trace.target_id else ""
+            if len(pain_labels) == 1:
+                body_full = f"Focale verrouillée{target_ref} face à une atteinte grave à : {pain_labels[0]}"
+                body_compact = f"Focale verrouillée face à : {pain_labels[0]}"
+            else:
+                joined = " et ".join(pain_labels[:2])
+                body_full = f"Focale verrouillée{target_ref} face à une atteinte grave à : {joined}"
+                body_compact = f"Focale verrouillée face à : {pain_labels[0]}"
+            clean_block = _compose_within_budget(
+                header_compact,
+                header_compact,
+                body_full,
+                body_compact,
+                update_note_compact,
                 self.max_tokens,
             )
         elif trace.regime.k == 1 or len(subspace) <= 1:

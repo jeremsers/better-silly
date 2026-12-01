@@ -57,6 +57,7 @@ BLOCK_TITLES = {
 SYSTEMATIC_DIRECTIVES = (
     "Respecte strictement le World State (Bloc 2) et les invariants des PNJ (Bloc 1).",
     "Les agendas cachés guident les PNJ mais ne sont jamais révélés explicitement au joueur.",
+    "Registre parlé sobre, sec et incarné : proscris le cabotinage emphatique, les tirades théâtrales et les formules grandiloquentes répétitives.",
 )
 
 # Schéma des lignes du Narrateur — miroir de grammars/narrative_jsonl.gbnf (MM-01).

@@ -96,3 +96,61 @@ def test_packages_audit_harness_standalone_and_fin01_markdown_tables(tmp_path: P
     )
     assert verify_blind_anonymization(deck.duels) == []
     assert deck.left_is_a_ratio == 0.5
+
+
+def test_blind_human_review_limits_to_one_seed_per_probe_preserving_lr_and_anonymization(tmp_path: Path) -> None:
+    """`export_unified_blind_human_review` limite par défaut `BLIND_AB_HUMAN_REVIEW.md` à 1 seed par sonde (v2.1.0-hotfix)."""
+    from packages.audit_harness.blind_ab import export_unified_blind_human_review
+
+    runs = []
+    # Volet A : 2 sondes × 3 seeds × 2 variantes = 12 runs -> doit générer exactement 2 duels (1 par sonde), L/R = 0.50
+    for probe_id in ("update_delta_shock", "satiety_inhibition_pain"):
+        for seed in (101, 202, 303):
+            for var, reply in (
+                ("full_engine", "Non, je refuse de céder tant que la menace pèse."),
+                ("baseline_flat_prompt", "Je comprends votre demande, examinons cela."),
+            ):
+                runs.append(
+                    {
+                        "run_id": f"{probe_id}_{seed}_{var}",
+                        "probe_id": probe_id,
+                        "seed": seed,
+                        "sweep_group": "volet_a_psy_v21",
+                        "level_label": var,
+                        "entity_name": "Sentinelle Vael",
+                        "llm_replies": [reply],
+                        "traces": [{"turn_index": 1, "input_text": "Signez ce traité immédiatement."}],
+                    }
+                )
+    # Volet B : 2 sondes × 2 seeds × 2 variantes = 8 runs -> doit générer exactement 2 duels (1 par sonde), L/R = 0.50
+    for probe_id in ("anti_sycophancy", "lying_under_pressure"):
+        for seed in (101, 202):
+            for var, reply in (
+                ("prompt_only", "Votre offre ne tient pas, je reste sur mes positions."),
+                ("hybrid", "Je maintiens ma réserve malgré la pression."),
+            ):
+                runs.append(
+                    {
+                        "run_id": f"{probe_id}_{seed}_{var}",
+                        "probe_id": probe_id,
+                        "seed": seed,
+                        "sweep_group": "volet_b_steering",
+                        "level_label": var,
+                        "entity_name": "Archiviste Kael",
+                        "llm_replies": [reply],
+                        "traces": [{"turn_index": 1, "input_text": "Ouvrez le coffre sur-le-champ."}],
+                    }
+                )
+
+    integrity = export_unified_blind_human_review(runs, tmp_path, master_seed=202604, max_seeds_per_probe_human=1)
+    assert integrity["volet_a_duels"] == 2
+    assert integrity["volet_b_duels"] == 2
+    assert integrity["total_duels"] == 4
+    assert integrity["left_is_a_ratio"] == 0.5
+    assert integrity["anonymization_leaks"] == 0
+
+    human_md = (tmp_path / "BLIND_AB_HUMAN_REVIEW.md").read_text(encoding="utf-8")
+    assert human_md.count("### Duel ") == 4
+    assert "### Duel 04" in human_md
+    assert "### Duel 05" not in human_md
+    assert validate_markdown_tables(human_md) == []

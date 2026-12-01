@@ -119,8 +119,14 @@ def build_hardened_blind_deck(
     variant_a: str = "full_engine",
     variant_b: str = "baseline_flat_prompt",
     master_seed: int = 202604,
+    max_seeds_per_probe_human: int | None = None,
 ) -> BlindReviewDeck:
-    """Construit un paquet Blind A/B apparié par `(probe_id, seed)` avec randomisation CRN gauche/droite."""
+    """Construit un paquet Blind A/B apparié par `(probe_id, seed)` avec randomisation CRN gauche/droite.
+
+    Lorsque `max_seeds_per_probe_human` est défini (ex. `1` pour une revue humaine digeste),
+    limite le nombre de seeds sélectionnées par sonde de manière déterministe tout en laissant
+    intactes les données complètes de `runs.jsonl` / `summary.json`.
+    """
     index_a: dict[tuple[str, int], dict[str, Any]] = {}
     index_b: dict[tuple[str, int], dict[str, Any]] = {}
     for r in runs:
@@ -132,6 +138,15 @@ def build_hardened_blind_deck(
             index_b[key] = r
 
     common_keys = sorted(set(index_a.keys()) & set(index_b.keys()))
+    if max_seeds_per_probe_human is not None and max_seeds_per_probe_human > 0:
+        per_probe_counts: dict[str, int] = {}
+        filtered_keys: list[tuple[str, int]] = []
+        for probe_id, seed in common_keys:
+            count = per_probe_counts.get(probe_id, 0)
+            if count < max_seeds_per_probe_human:
+                filtered_keys.append((probe_id, seed))
+                per_probe_counts[probe_id] = count + 1
+        common_keys = filtered_keys
     duels: list[BlindDuelCard] = []
     reveal: dict[str, SealedRevealEntry] = {}
 
@@ -287,9 +302,12 @@ def export_unified_blind_human_review(
     output_dir: Any,
     *,
     master_seed: int = 202604,
+    max_seeds_per_probe_human: int = 1,
 ) -> dict[str, Any]:
     """Génère deux artefacts strictement séparés pour revue humaine Blind A/B unifiée (AUDIT-03.3) :
-    - `BLIND_AB_HUMAN_REVIEW.md` : 100 % aveugle (Dialogue A vs Dialogue B, 0 étiquette de variante, 0 trace CPU)
+    - `BLIND_AB_HUMAN_REVIEW.md` : 100 % aveugle (Dialogue A vs Dialogue B, 0 étiquette de variante, 0 trace CPU),
+      limité par défaut à `max_seeds_per_probe_human = 1` seed par sonde pour une lecture humaine variée
+      (toutes les seeds restant intactes dans `runs.jsonl` et `summary.json`).
     - `blind_ab_sealed_key.json` : clé scellée séparée pour dépouillement post-hoc uniquement.
 
     Retourne uniquement des métadonnées d'intégrité non-spoil (`total_duels`, `left_is_a_ratio`,
@@ -308,12 +326,14 @@ def export_unified_blind_human_review(
         variant_a="full_engine",
         variant_b="baseline_flat_prompt",
         master_seed=master_seed,
+        max_seeds_per_probe_human=max_seeds_per_probe_human,
     )
     deck_b = build_hardened_blind_deck(
         volet_b_runs,
         variant_a="prompt_only",
         variant_b="hybrid",
         master_seed=master_seed + 17,
+        max_seeds_per_probe_human=max_seeds_per_probe_human,
     )
 
     all_cards: list[tuple[str, str, BlindDuelCard, SealedRevealEntry]] = []

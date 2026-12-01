@@ -148,3 +148,102 @@ def test_hot_dissonance_reinforces_epistemic_pain() -> None:
     pain_hot = compute_epistemic_pain(axis, -0.70, hp, hot_dissonance=True)
     assert pain_calm > 0.0
     assert pain_hot > pain_calm
+
+
+def test_high_epistemic_pain_masks_benign_secondary_axes_in_transmission() -> None:
+    """Sous forte douleur épistémique (D_epist >= 0.60), l'axe commercial secondaire est masqué du bloc de transmission,
+    tout en restant présent dans S(T) et dans la transmission sur un échange bénin (v2.1.0-hotfix)."""
+    from packages.cognitive_core.transmission import (
+        LatentTransmissionProjector,
+        contains_technical_leak,
+        estimate_tokens,
+    )
+
+    entity = EntityCognitiveState(
+        entity_id="sentinel_focus_lock",
+        name="Sentinelle Vael",
+        axes=[
+            AxisState.from_coord(
+                "matiere_sanctuaire",
+                weight=0.88,
+                density=0.90,
+                short_label="défense du sanctuaire",
+            ),
+            AxisState.from_coord(
+                "regle_preuve",
+                weight=0.80,
+                density=0.60,
+                short_label="examen des registres chiffrés",
+            ),
+            AxisState.from_coord("secret_verrou", weight=0.62, density=0.58),
+            AxisState.from_coord("social_masque", weight=0.52, density=0.52),
+            AxisState.from_coord(
+                "social_pacte",
+                weight=0.82,
+                density=0.60,
+                short_label="accord commercial lucratif",
+            ),
+            AxisState.from_coord("social_resonance", weight=0.50, density=0.50),
+            AxisState.from_coord("loyal_bon", weight=0.70, density=0.90),
+        ],
+        base_intelligence=0.68,
+        base_threshold=0.16,
+        base_lambda=0.45,
+        ecological_role="pilier",
+    )
+    hp = SimulationHyperparams(perceptual_noise_sigma=0.0, epistemic_pain_threshold=0.45, satiety_pain_inhibition=0.85)
+    eng = CognitiveTurnEngine(MockEmbeddingProvider(), hyperparams=hp)
+
+    # 1. Menace frontale (D_epist >= 0.60 sur matiere_sanctuaire) + axes commerciaux bénins co-actifs en K >= 2
+    threat_proj = {
+        "matiere_sanctuaire": -0.92,  # raw_pain = 0.828 -> D_epist = 0.687 >= 0.60
+        "regle_preuve": 0.70,
+        "secret_verrou": 0.25,
+        "social_masque": 0.15,
+        "social_pacte": 0.72,
+        "social_resonance": 0.15,
+        "loyal_bon": -0.25,
+    }
+    next_threat, tr_threat = eng.process_turn(
+        entity,
+        "Les troupes incendient les murailles si vous ne signez pas l'accord commercial vérifié.",
+        seed=42,
+        domain="pragmatic",
+        target_id="Émissaire du Siège",
+        precomputed_projections=threat_proj,
+    )
+    assert tr_threat.epistemic_pain_by_axis["matiere_sanctuaire"] >= 0.60
+    # S(T) interne conserve bien K >= 2 axes (dont l'axe commercial) sans altération du pipeline CPU
+    assert len(tr_threat.active_subspace) >= 2
+    # Le bloc transmis verrouille la focale sur l'axe vital et masque les axes commerciaux bénins
+    assert "défense du sanctuaire" in tr_threat.transmission_block
+    assert "accord commercial lucratif" not in tr_threat.transmission_block
+    assert "examen des registres chiffrés" not in tr_threat.transmission_block
+    assert contains_technical_leak(tr_threat.transmission_block) == []
+    # L'encart Niveau 1 reste strictement <= 40 tokens
+    encart = LatentTransmissionProjector().format_dormant_resonance(next_threat)
+    assert estimate_tokens(encart) <= 40
+
+    # 2. Échange bénin (D_epist == 0.0) : l'axe commercial reste pleinement visible dans la transmission
+    benign_proj = {
+        "matiere_sanctuaire": 0.55,
+        "regle_preuve": 0.68,
+        "secret_verrou": 0.20,
+        "social_masque": 0.15,
+        "social_pacte": 0.78,
+        "social_resonance": 0.25,
+        "loyal_bon": 0.30,
+    }
+    _, tr_benign = eng.process_turn(
+        entity,
+        "Proposition sereine d'accord commercial vérifié sur registres.",
+        seed=43,
+        domain="pragmatic",
+        target_id="Marchand",
+        precomputed_projections=benign_proj,
+    )
+    assert tr_benign.epistemic_pain_by_axis["matiere_sanctuaire"] == 0.0
+    assert (
+        "accord commercial lucratif" in tr_benign.transmission_block
+        or "examen des registres chiffrés" in tr_benign.transmission_block
+    )
