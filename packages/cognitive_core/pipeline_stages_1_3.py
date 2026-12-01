@@ -13,7 +13,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from packages.cognitive_core.bipolar_projection import (
+    clamp_precomputed_projection,
+    project_axis_value,
+)
 from packages.cognitive_core.embedding_interface import EmbeddingProvider
+from packages.cognitive_core.isomorphism import enforce_halford_k
 from packages.schemas.cognitive import (
     ActiveAxisEntry,
     CognitiveModuleSwitches,
@@ -58,7 +63,7 @@ def compute_raw_projections(
     """
     if precomputed_projections is not None:
         raw = {
-            axis.coord_id: float(np.clip(precomputed_projections.get(axis.coord_id, 0.0), -1.0, 1.0))
+            axis.coord_id: clamp_precomputed_projection(axis, precomputed_projections.get(axis.coord_id, 0.0))
             for axis in state.axes
         }
     else:
@@ -71,8 +76,12 @@ def compute_raw_projections(
         for idx, axis in enumerate(state.axes):
             cos_pos = float(np.dot(v_x, vectors[1 + idx]))
             cos_neg = float(np.dot(v_x, vectors[1 + n_axes + idx]))
-            diff = bipolar_gain_kappa * (cos_pos - cos_neg)
-            raw[axis.coord_id] = float(np.clip(diff, -1.0, 1.0))
+            raw[axis.coord_id] = project_axis_value(
+                axis,
+                cos_pos,
+                cos_neg,
+                bipolar_gain_kappa=bipolar_gain_kappa,
+            )
 
     if not signed_projection:
         # Mode d'ablation : écrase les oppositions négatives en 0 (reproduit l'ancien max(0, s_k)).
@@ -86,6 +95,7 @@ def compute_situated_intelligence(
     hp: SimulationHyperparams,
     *,
     stake_cost: float = 0.0,
+    extra_cognitive_charge: float = 0.0,
     situated_intelligence_enabled: bool = True,
 ) -> CognitiveRegime:
     """Étage 2 : calcule I_eff(x, T) sur le Top-3 (limite de Halford) et mappe vers CognitiveRegime."""
@@ -102,8 +112,15 @@ def compute_situated_intelligence(
         resolution = 0.0
     resolution = float(np.clip(resolution, 0.0, 1.0))
 
-    # Charge cognitive agrégée : mensonge accumulé + dissonance à chaud + pression de l'enjeu
-    cognitive_charge = max(0.0, state.lying_friction + state.dissonance_load + 0.5 * max(0.0, stake_cost))
+    # Charge cognitive agrégée : mensonge + dissonance + choc d'actualisation + pression de l'enjeu
+    cognitive_charge = max(
+        0.0,
+        state.lying_friction
+        + state.dissonance_load
+        + state.update_shock_load
+        + max(0.0, extra_cognitive_charge)
+        + 0.5 * max(0.0, stake_cost),
+    )
 
     if not situated_intelligence_enabled:
         # Mode d'ablation : régime neutre figé (K=2, bruit nul, budget thinking nominal)
@@ -130,6 +147,7 @@ def compute_situated_intelligence(
 
     low_th, high_th = hp.intelligence_thresholds
     b_low, b_mid, b_high = hp.thinking_budget_bounds
+    amplification = hp.cognitive_mode == "AMPLIFICATION"
 
     if i_eff < low_th:
         # Régime Bas : System 1 réflexe, tunnel mono-axe K=1, parallaxe coupée
@@ -138,11 +156,11 @@ def compute_situated_intelligence(
             i_eff=round(i_eff, 6),
             resolution_integral=round(resolution, 6),
             cognitive_charge=round(cognitive_charge, 6),
-            k=1,
+            k=enforce_halford_k(1),
             parallax_enabled=False,
             rag_top_k=1,
             history_turns=2,
-            noise_sigma=hp.perceptual_noise_sigma,
+            noise_sigma=0.0 if amplification else hp.perceptual_noise_sigma,
             effective_projection_threshold=min(0.95, hp.projection_threshold * 1.35),
             thinking_budget=b_low,
             max_tokens=260,
@@ -158,11 +176,11 @@ def compute_situated_intelligence(
             i_eff=round(i_eff, 6),
             resolution_integral=round(resolution, 6),
             cognitive_charge=round(cognitive_charge, 6),
-            k=2,
+            k=enforce_halford_k(2),
             parallax_enabled=True,
             rag_top_k=3,
             history_turns=5,
-            noise_sigma=round(hp.perceptual_noise_sigma / 3.0, 6),
+            noise_sigma=0.0 if amplification else round(hp.perceptual_noise_sigma / 3.0, 6),
             effective_projection_threshold=hp.projection_threshold,
             thinking_budget=thinking,
             max_tokens=320,
@@ -178,7 +196,7 @@ def compute_situated_intelligence(
         i_eff=round(i_eff, 6),
         resolution_integral=round(resolution, 6),
         cognitive_charge=round(cognitive_charge, 6),
-        k=3,
+        k=enforce_halford_k(3),
         parallax_enabled=True,
         rag_top_k=6,
         history_turns=10,
@@ -206,7 +224,8 @@ def inject_perceptual_noise(
     for axis in state.axes:
         cid = axis.coord_id
         eps = rng.gauss(0.0, noise_sigma)
-        val = float(np.clip(raw_projections[cid] + eps, -1.0, 1.0))
+        low_bound = 0.0 if axis.polarity_mode == "UNIDIRECTIONAL" else -1.0
+        val = float(np.clip(raw_projections[cid] + eps, low_bound, 1.0))
         perceived[cid] = round(val, 6)
         deltas[cid] = round(val - raw_projections[cid], 6)
     return perceived, deltas
@@ -231,9 +250,9 @@ def extract_active_subspace(
         if abs(s_k) < regime.effective_projection_threshold:
             blind_spots.append(cid)
 
-    # Tri déterministe décroissant par activation, départage par coord_id
+    # Tri déterministe décroissant par activation, départage par coord_id (plafond Halford K <= 3)
     ordered = sorted(state.axes, key=lambda a: (-activations[a.coord_id], a.coord_id))
-    selected = ordered[: regime.k]
+    selected = ordered[: enforce_halford_k(regime.k)]
 
     subspace = [
         ActiveAxisEntry(

@@ -42,6 +42,8 @@ def infer_sprint_slug(
     """Déduit le dossier canonique `sprint_X_<slug>` si `sprint_slug` n'est pas explicite dans le profil."""
     aid = (audit_id or "").lower()
     plist = [p.lower() for p in (probes or [])]
+    if "v21_sprint2" in aid or "update_delta_shock" in plist or "satiety_inhibition_pain" in plist:
+        return "sprint_2_bivalence_psychologie"
     if audit_kind == "civ_simulation" or aid.startswith("sprint2") or "civ" in aid:
         return "sprint_2_civ01"
     if audit_kind == "lazy_lifecycle" or aid.startswith("sprint3") or "lazy" in aid or "sfx" in aid or "lazy_hydration" in plist:

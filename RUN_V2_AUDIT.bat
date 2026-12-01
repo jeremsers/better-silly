@@ -6,6 +6,7 @@ rem   RUN_V2_AUDIT.bat
 rem   RUN_V2_AUDIT.bat -Mode dry-run
 rem   RUN_V2_AUDIT.bat -Mode pytest
 rem   RUN_V2_AUDIT.bat -Mode e2e
+rem   RUN_V2_AUDIT.bat -Mode audit-v21-s2
 rem   RUN_V2_AUDIT.bat -Mode audit-cpu -Embedder bge_m3
 rem   RUN_V2_AUDIT.bat -Mode audit-gemma4 -KeepServers
 

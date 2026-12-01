@@ -21,6 +21,8 @@ from packages.schemas.taxonomy import ALL_COORDINATES, GridName, get_coordinate
 EcologicalRole = Literal["pilier", "opportuniste", "dissident", "observateur"]
 CutDomain = Literal["epistemic", "relational", "pragmatic", "moral"]
 RegimeBand = Literal["low", "medium", "high"]
+CognitiveMode = Literal["EMULATION", "AMPLIFICATION"]
+AxisPolarityMode = Literal["BIPOLAR", "UNIDIRECTIONAL"]
 
 
 class CognitiveModuleSwitches(BaseModel):
@@ -60,6 +62,12 @@ HYPERPARAM_RANGES: dict[str, tuple[float, float]] = {
     "inheritance_ratio": (0.40, 0.75),
     "milestone_delta_threshold": (0.38, 0.66),
     "lazy_wake_threshold": (0.35, 0.75),
+    # --- v2.1 : Bivalence, Couture & Psychologie ---
+    "seam_guard_margin": (0.04, 0.16),
+    "expectation_ema_alpha": (0.15, 0.65),
+    "update_shock_threshold": (0.15, 0.45),
+    "epistemic_pain_threshold": (0.25, 0.65),
+    "satiety_pain_inhibition": (0.20, 0.95),
 }
 
 
@@ -105,6 +113,15 @@ class SimulationHyperparams(BaseModel):
     milestone_delta_threshold: float = Field(default=0.52, ge=0.20, le=0.80)
     # --- Groupe 6 : Hydratation Paresseuse & Réveil LAZY-01 ---
     lazy_wake_threshold: float = Field(default=0.55, ge=0.25, le=0.85)
+
+    # --- Groupe 7 (v2.1) : Bivalence Cognitive, Anti-Fermeture & Psychologie PNJ ---
+    cognitive_mode: CognitiveMode = "EMULATION"
+    seam_guard_margin: float = Field(default=0.08, ge=0.01, le=0.25)
+    max_density_ceiling: float = Field(default=0.98, ge=0.90, le=0.99)
+    expectation_ema_alpha: float = Field(default=0.35, ge=0.05, le=0.90)
+    update_shock_threshold: float = Field(default=0.25, ge=0.05, le=0.75)
+    epistemic_pain_threshold: float = Field(default=0.45, ge=0.10, le=0.85)
+    satiety_pain_inhibition: float = Field(default=0.85, ge=0.0, le=1.0)
 
     @model_validator(mode="after")
     def _validate_tuples(self) -> SimulationHyperparams:
@@ -160,6 +177,10 @@ class AxisState(BaseModel):
     density: float = Field(ge=0.0, le=1.0)
     satiety: float = Field(default=0.0, ge=0.0, le=1.0)
     baseline_weight: float = Field(ge=0.0, le=1.0)
+    # v2.1 (COG-01.2) : typage explicite BIPOLAR [-1, +1] vs UNIDIRECTIONAL [0, 1]
+    polarity_mode: AxisPolarityMode = "BIPOLAR"
+    ambient_floor: float = Field(default=0.20, ge=-1.0, le=0.95)
+    kappa_uni: float = Field(default=2.5, ge=0.5, le=10.0)
 
     @model_validator(mode="after")
     def _validate_coord_spec(self) -> AxisState:
@@ -189,6 +210,9 @@ class AxisState(BaseModel):
         short_label: str | None = None,
         satiety: float = 0.0,
         baseline_weight: float | None = None,
+        polarity_mode: AxisPolarityMode = "BIPOLAR",
+        ambient_floor: float = 0.20,
+        kappa_uni: float = 2.5,
     ) -> AxisState:
         spec = get_coordinate(coord_id)
         return cls(
@@ -203,6 +227,9 @@ class AxisState(BaseModel):
             density=density,
             satiety=satiety,
             baseline_weight=weight if baseline_weight is None else baseline_weight,
+            polarity_mode=polarity_mode,
+            ambient_floor=ambient_floor,
+            kappa_uni=kappa_uni,
         )
 
 
@@ -220,8 +247,10 @@ class EntityCognitiveState(BaseModel):
     ecological_role: EcologicalRole = "opportuniste"
     lying_friction: float = Field(default=0.0, ge=0.0, le=2.0)
     dissonance_load: float = Field(default=0.0, ge=0.0, le=2.0)
+    update_shock_load: float = Field(default=0.0, ge=0.0, le=2.0)
     previous_subspace: list[str] = Field(default_factory=list)
     target_projection_history: dict[str, dict[str, float]] = Field(default_factory=dict)
+    target_expectation_ema: dict[str, float] = Field(default_factory=dict)
     faction: str = "neutre"
     lineage: str = ""
     historical_scars: list[str] = Field(default_factory=list)
@@ -335,8 +364,49 @@ class DualIntegralResult(BaseModel):
     domain_mask: dict[str, float]
 
 
+class SeamHoldDirective(BaseModel):
+    """COG-01.1 — Directive d'anti-fermeture sémantique émise en zone de couture (mode AMPLIFICATION)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    active: bool = True
+    margin: float = Field(ge=0.0)
+    seam_guard_margin: float = Field(gt=0.0)
+    blocking_reason: str
+    flip_conditions: list[str] = Field(default_factory=list)
+
+
+class TopologicalSignature(BaseModel):
+    """COG-01.3 — Signature topologique agnostique du vocabulaire métier (plafond Halford K <= 3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    k_active: int = Field(ge=1, le=3)
+    polarities: list[Literal["+", "-", "0"]] = Field(default_factory=list, max_length=3)
+    dissonance_product_sign: Literal[-1, 0, 1] = 0
+    hot_dissonance: bool = False
+    delta_parallax: float = Field(default=0.0, ge=0.0)
+    delta_theta: float = 0.0
+    in_seam_zone: bool = False
+
+
+class UpdateDeltaResult(BaseModel):
+    """PSY-01.1 — Dérivée d'actualisation émotionnelle Delta_act = J_total - J_exp."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    target_key: str
+    j_expected_before: float | None = None
+    j_expected_after: float
+    delta_act: float = 0.0
+    shock_kind: Literal["none", "negative_shock", "positive_surprise"] = "none"
+    charge_spike: float = Field(default=0.0, ge=0.0)
+    theta_relief: float = Field(default=0.0, ge=0.0)
+    lambda_boost: float = Field(default=0.0, ge=0.0)
+
+
 class BinaryGateResult(BaseModel):
-    """Sortie de l'Étage 5 : porte binaire universelle et coût de mensonge."""
+    """Sortie de l'Étage 5 : porte binaire universelle, coût de mensonge & anti-fermeture."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -350,6 +420,7 @@ class BinaryGateResult(BaseModel):
     is_lying: bool
     lying_friction_added: float
     is_seam_zone: bool
+    seam_hold: SeamHoldDirective | None = None
 
 
 class ParallaxResult(BaseModel):
@@ -399,3 +470,9 @@ class TurnCognitiveTrace(BaseModel):
     polarity_pattern: str = ""
     relative_color_label: str = ""
     llm_params: dict[str, Any] = Field(default_factory=dict)
+    # Extensions v2.1 (COG-01 & PSY-01, rétrocompatibles)
+    cognitive_mode: CognitiveMode = "EMULATION"
+    topological_signature: TopologicalSignature | None = None
+    update_delta: UpdateDeltaResult | None = None
+    epistemic_pain_by_axis: dict[str, float] = Field(default_factory=dict)
+    effective_satiety_impulse: float | None = None

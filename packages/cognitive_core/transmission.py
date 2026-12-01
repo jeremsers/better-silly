@@ -121,6 +121,8 @@ def _state_axis_label(axis: Any) -> str:
 
 def _verdict_label(trace: TurnCognitiveTrace) -> str:
     gate = trace.binary_gate
+    if gate.seam_hold is not None and gate.seam_hold.active:
+        return "Suspension de clôture"
     if gate.is_lying:
         return "Accord de façade sous contrainte"
     if gate.internal_verdict:
@@ -217,10 +219,40 @@ class LatentTransmissionProjector:
             else:
                 parallax_note = " ; changement d'angle par rapport à l'échange précédent"
 
+        update_note_full = ""
+        update_note_compact = ""
+        if trace.update_delta is not None:
+            if trace.update_delta.shock_kind == "negative_shock":
+                update_note_full = " ; choc de surprise face à un revirement inattendu"
+                update_note_compact = " ; choc inattendu"
+            elif trace.update_delta.shock_kind == "positive_surprise":
+                update_note_full = " ; surprise favorable qui desserre la garde"
+                update_note_compact = " ; surprise favorable"
+
+        combined_note = f"{parallax_note}{update_note_full}"
+        combined_note_compact = f"{parallax_note}{update_note_compact}" if parallax_note else update_note_compact
+
         header_compact = f"[Posture interne de {name} — {verdict}]"
         header_full = f"[Posture interne de {name} — {verdict} | {color}]" if trace.regime.k >= 2 else header_compact
 
-        if trace.binary_gate.is_lying:
+        if trace.binary_gate.seam_hold is not None and trace.binary_gate.seam_hold.active:
+            # Anti-fermeture sémantique (COG-01.1, mode AMPLIFICATION) : suspend le verdict sec en zone de couture
+            cond_main = (
+                trace.binary_gate.seam_hold.flip_conditions[0]
+                if trace.binary_gate.seam_hold.flip_conditions
+                else "lever l'ambiguïté factuelle avant toute clôture"
+            )
+            body_full = f"Clôture suspendue en zone de couture ; bascule requiert de {cond_main}"
+            body_compact = f"Clôture suspendue ; condition : {cond_main}"
+            clean_block = _compose_within_budget(
+                f"[Suspension de clôture — {name}]",
+                f"[Suspension de clôture — {name}]",
+                body_full,
+                body_compact,
+                combined_note_compact,
+                self.max_tokens,
+            )
+        elif trace.binary_gate.is_lying:
             # Consigne dédiée sans ambiguïté pour le mensonge social sous contrainte
             lbl_pair = ", ".join(labels[:2]) if labels else "ses convictions profondes"
             lbl_one = labels[0] if labels else "ses convictions"
@@ -236,7 +268,7 @@ class LatentTransmissionProjector:
                 f"[Posture interne de {name}]",
                 body_full,
                 body_compact,
-                parallax_note,
+                combined_note_compact,
                 self.max_tokens,
             )
         elif trace.regime.k == 1 or len(subspace) <= 1:
@@ -255,7 +287,7 @@ class LatentTransmissionProjector:
                 header_compact,
                 body_full,
                 body_full,
-                "",
+                update_note_compact,
                 self.max_tokens,
             )
         elif trace.regime.k == 2 or len(subspace) == 2:
@@ -289,7 +321,7 @@ class LatentTransmissionProjector:
                 header_compact,
                 body_full,
                 body_compact,
-                parallax_note,
+                combined_note if estimate_tokens(f"{header_compact} {body_compact}{combined_note}.") <= self.max_tokens else combined_note_compact,
                 self.max_tokens,
             )
         else:
@@ -314,7 +346,7 @@ class LatentTransmissionProjector:
                 header_compact,
                 body_full,
                 body_compact,
-                parallax_note,
+                combined_note if estimate_tokens(f"{header_compact} {body_compact}{combined_note}.") <= self.max_tokens else combined_note_compact,
                 self.max_tokens,
             )
 
@@ -330,10 +362,22 @@ class LatentTransmissionProjector:
             llm_params=self.build_llm_params(trace, base_temperature=base_temperature),
         )
 
-    def format_dormant_resonance(self, state: EntityCognitiveState) -> str:
-        """Encart compact (~35 tokens) pour LAZY-01 Niveau 1 (aucune décimale brute)."""
+    def format_dormant_resonance(self, state: EntityCognitiveState, *, max_tokens: int = 40) -> str:
+        """Encart compact strictement <= 40 tokens pour LAZY-01 Niveau 1 (aucune décimale brute)."""
         top_axes = sorted(state.axes, key=lambda a: (-(a.weight * a.density), a.coord_id))[:2]
-        focus = " et ".join(_state_axis_label(a) for a in top_axes)
-        scar = state.historical_scars[0] if state.historical_scars else "marqué par les tensions de sa faction"
-        raw = f"[ENTITÉ DU MONDE — {state.name} ({state.faction})] Posture : {focus} ; Cicatrice : {scar}."
-        return sanitize_no_leaks(raw)
+        focus_two = " et ".join(_state_axis_label(a) for a in top_axes)
+        focus_one = _state_axis_label(top_axes[0]) if top_axes else "vigilance"
+        scar = state.historical_scars[0] if state.historical_scars else "tensions de sa faction"
+        shock_cue = " ; sur ses gardes après un choc récent" if state.update_shock_load >= 0.15 else ""
+
+        candidates = [
+            f"[ENTITÉ DU MONDE — {state.name} ({state.faction})] Posture : {focus_two} ; Cicatrice : {scar}{shock_cue}.",
+            f"[ENTITÉ — {state.name} ({state.faction})] Posture : {focus_one} ; Cicatrice : {scar}{shock_cue}.",
+            f"[{state.name} ({state.faction})] Posture : {focus_one}{shock_cue}.",
+            f"[{state.name}] {focus_one}{shock_cue}.",
+        ]
+        for cand in candidates:
+            cleaned = sanitize_no_leaks(cand)
+            if estimate_tokens(cleaned) <= max_tokens:
+                return cleaned
+        return sanitize_no_leaks(candidates[-1])

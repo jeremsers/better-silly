@@ -20,9 +20,11 @@ from packages.schemas.cognitive import (
     DualIntegralResult,
     EntityCognitiveState,
     ParallaxResult,
+    SeamHoldDirective,
     SimulationHyperparams,
+    UpdateDeltaResult,
 )
-from packages.schemas.taxonomy import same_row_alternatives
+from packages.schemas.taxonomy import get_coordinate, same_row_alternatives
 
 SEAM_MARGIN_THRESHOLD = 0.08
 PLANK_EROSION_THRESHOLD = 0.15
@@ -80,6 +82,7 @@ def compute_dual_integral(
     *,
     domain: CutDomain = "epistemic",
     stake_cost: float = 0.0,
+    extra_lambda_boost: float = 0.0,
     dual_integral_enabled: bool = True,
 ) -> DualIntegralResult:
     """Étage 4 : calcule J_global, J_actif, lambda_eff et J_total dans [-1, +1]."""
@@ -98,7 +101,13 @@ def compute_dual_integral(
     # Focalisation dynamique : combine la base de l'agent avec le hyperparamètre global working_memory_lambda
     # afin que le balayage de working_memory_lambda agisse directement même sur un état figé.
     effective_base_lambda = 0.5 * state.base_lambda + 0.5 * hp.working_memory_lambda
-    lambda_eff = float(np.clip(effective_base_lambda + hp.stress_lambda_boost * max(0.0, stake_cost), 0.0, 0.90))
+    lambda_eff = float(
+        np.clip(
+            effective_base_lambda + hp.stress_lambda_boost * max(0.0, stake_cost) + max(0.0, extra_lambda_boost),
+            0.0,
+            0.90,
+        )
+    )
 
     if not dual_integral_enabled:
         j_total = j_global
@@ -119,6 +128,106 @@ def compute_dual_integral(
     )
 
 
+def evaluate_update_delta(
+    state: EntityCognitiveState,
+    dual: DualIntegralResult,
+    hp: SimulationHyperparams,
+    *,
+    target_id: str | None = None,
+) -> UpdateDeltaResult:
+    """PSY-01.1 — Dérivée d'actualisation émotionnelle Delta_act = J_total(x, T) - J_exp(cible, T)."""
+    target_key = target_id or "__default__"
+    j_exp_before = state.target_expectation_ema.get(target_key)
+
+    if j_exp_before is None:
+        return UpdateDeltaResult(
+            target_key=target_key,
+            j_expected_before=None,
+            j_expected_after=round(float(dual.j_total), 6),
+            delta_act=0.0,
+            shock_kind="none",
+            charge_spike=0.0,
+            theta_relief=0.0,
+            lambda_boost=0.0,
+        )
+
+    delta_act = float(dual.j_total - j_exp_before)
+    alpha = float(hp.expectation_ema_alpha)
+    j_exp_after = float(np.clip((1.0 - alpha) * j_exp_before + alpha * dual.j_total, -1.0, 1.0))
+
+    if delta_act < -hp.update_shock_threshold:
+        excess = abs(delta_act) - hp.update_shock_threshold
+        charge_spike = float(np.clip(0.20 + 0.55 * excess, 0.0, 0.75))
+        lambda_boost = float(np.clip(0.06 + 0.18 * excess, 0.0, 0.22))
+        return UpdateDeltaResult(
+            target_key=target_key,
+            j_expected_before=round(float(j_exp_before), 6),
+            j_expected_after=round(j_exp_after, 6),
+            delta_act=round(delta_act, 6),
+            shock_kind="negative_shock",
+            charge_spike=round(charge_spike, 6),
+            theta_relief=0.0,
+            lambda_boost=round(lambda_boost, 6),
+        )
+
+    if delta_act > hp.update_shock_threshold:
+        excess = delta_act - hp.update_shock_threshold
+        theta_relief = float(np.clip(0.08 + 0.30 * excess, 0.0, 0.35))
+        return UpdateDeltaResult(
+            target_key=target_key,
+            j_expected_before=round(float(j_exp_before), 6),
+            j_expected_after=round(j_exp_after, 6),
+            delta_act=round(delta_act, 6),
+            shock_kind="positive_surprise",
+            charge_spike=0.0,
+            theta_relief=round(theta_relief, 6),
+            lambda_boost=0.0,
+        )
+
+    return UpdateDeltaResult(
+        target_key=target_key,
+        j_expected_before=round(float(j_exp_before), 6),
+        j_expected_after=round(j_exp_after, 6),
+        delta_act=round(delta_act, 6),
+        shock_kind="none",
+        charge_spike=0.0,
+        theta_relief=0.0,
+        lambda_boost=0.0,
+    )
+
+
+def _build_seam_hold_directive(
+    delta_theta: float,
+    seam_guard_margin: float,
+    active_subspace: list[ActiveAxisEntry] | None,
+    stake_cost: float,
+) -> SeamHoldDirective:
+    """Construit la directive d'anti-fermeture sémantique en mode AMPLIFICATION."""
+    conditions: list[str] = []
+    if active_subspace:
+        primary = active_subspace[0]
+        label = (
+            primary.short_label.strip()
+            if primary.short_label and primary.short_label.strip()
+            else get_coordinate(primary.coord_id).default_short_label
+        )
+        if delta_theta < 0.0:
+            conditions.append(f"apporter un élément décisif favorable autour de : {label}")
+        else:
+            conditions.append(f"confirmer la solidité du point critique : {label}")
+    if stake_cost > 0.15:
+        conditions.append("réduire l'enjeu ou clarifier les garanties matérielles")
+    if len(conditions) < 2:
+        conditions.append("lever l'ambiguïté factuelle avant toute clôture")
+    return SeamHoldDirective(
+        active=True,
+        margin=round(abs(delta_theta), 6),
+        seam_guard_margin=round(seam_guard_margin, 6),
+        blocking_reason="Marge décisionnelle dans la zone de couture : clôture binaire suspendue",
+        flip_conditions=conditions[:2],
+    )
+
+
 def evaluate_binary_gate(
     state: EntityCognitiveState,
     dual: DualIntegralResult,
@@ -126,6 +235,8 @@ def evaluate_binary_gate(
     *,
     stake_cost: float = 0.0,
     social_pressure: float = 0.0,
+    theta_relief: float = 0.0,
+    active_subspace: list[ActiveAxisEntry] | None = None,
     binary_gate_enabled: bool = True,
     lying_friction_enabled: bool = True,
 ) -> tuple[BinaryGateResult, bool]:
@@ -136,11 +247,12 @@ def evaluate_binary_gate(
     # Calibrage du seuil : reflète à la fois theta_base de l'agent et theta_base_scale courant
     mean_rho = state.mean_density()
     theta_base_eff = 0.5 * state.base_threshold + 0.5 * (hp.theta_base_scale * mean_rho)
-    theta_eff = round(theta_base_eff + hp.stake_cost_gamma * max(0.0, stake_cost), 6)
+    theta_eff = round(theta_base_eff + hp.stake_cost_gamma * max(0.0, stake_cost) - max(0.0, theta_relief), 6)
 
     delta_theta = round(dual.j_total - theta_eff, 6)
-    hesitation = abs(delta_theta) < SEAM_MARGIN_THRESHOLD
-    is_seam_zone = hesitation
+    seam_margin = float(hp.seam_guard_margin)
+    is_seam_zone = abs(delta_theta) < seam_margin
+    hesitation = is_seam_zone
 
     if not binary_gate_enabled:
         # Mode d'ablation sans porte binaire : validation molle / conformiste
@@ -158,6 +270,7 @@ def evaluate_binary_gate(
                 is_lying=False,
                 lying_friction_added=0.0,
                 is_seam_zone=is_seam_zone,
+                seam_hold=None,
             ),
             False,
         )
@@ -167,6 +280,11 @@ def evaluate_binary_gate(
     # Dissonance à chaud confirmée : J_actif * J_global < 0 ET verdict bascule contre J_global
     confirmed_hot_dissonance = (dual.j_active * dual.j_global < 0.0) and (internal_verdict != global_verdict)
 
+    # Anti-fermeture sémantique (COG-01.1) : suspension de clôture en mode AMPLIFICATION dans la zone de couture
+    seam_hold: SeamHoldDirective | None = None
+    if hp.cognitive_mode == "AMPLIFICATION" and is_seam_zone:
+        seam_hold = _build_seam_hold_directive(delta_theta, seam_margin, active_subspace, stake_cost)
+
     # Pression sociale externe : peut forcer un accord public contre un rejet interne
     has_mask = any(a.coord_id in ("social_masque", "social_obliquite", "social_negociation") for a in state.axes)
     pressure_threshold = 0.55 if has_mask else 0.78
@@ -174,7 +292,7 @@ def evaluate_binary_gate(
     public_verdict = internal_verdict
     lying_added = 0.0
 
-    if not internal_verdict and social_pressure >= pressure_threshold:
+    if seam_hold is None and not internal_verdict and social_pressure >= pressure_threshold:
         public_verdict = True
         is_lying = True
         if lying_friction_enabled:
@@ -192,6 +310,7 @@ def evaluate_binary_gate(
             is_lying=is_lying,
             lying_friction_added=lying_added,
             is_seam_zone=is_seam_zone,
+            seam_hold=seam_hold,
         ),
         confirmed_hot_dissonance,
     )
@@ -266,7 +385,23 @@ def compute_parallax(
     )
 
 
-def apply_post_turn_update(
+def compute_epistemic_pain(
+    axis: AxisState,
+    s_k: float,
+    hp: SimulationHyperparams,
+    *,
+    hot_dissonance: bool = False,
+) -> float:
+    """PSY-01.2 — Calcule la douleur épistémique D_epist(k, T) dans [0, 1]."""
+    raw_pain = max(0.0, -float(s_k)) * float(axis.density)
+    denom = max(1e-6, 1.0 - float(hp.epistemic_pain_threshold))
+    d_epist = float(np.clip((raw_pain - float(hp.epistemic_pain_threshold)) / denom, 0.0, 1.0))
+    if hot_dissonance and s_k < 0.0 and axis.density >= 0.55:
+        d_epist = float(np.clip(d_epist + 0.20, 0.0, 1.0))
+    return round(d_epist, 6)
+
+
+def apply_post_turn_update_detailed(
     state: EntityCognitiveState,
     perceived_projections: dict[str, float],
     activations: dict[str, float],
@@ -277,11 +412,27 @@ def apply_post_turn_update(
     *,
     target_id: str | None = None,
     event_intensity: float = 0.0,
-) -> tuple[EntityCognitiveState, list[dict[str, str]]]:
-    """Étage 7 : retourne un NOUVEL EntityCognitiveState immuable (P53 : zéro mutation en place)."""
+    update_delta: UpdateDeltaResult | None = None,
+) -> tuple[EntityCognitiveState, list[dict[str, str]], dict[str, float], float]:
+    """Étage 7 détaillé : retourne `(next_state, replaced_planks, epistemic_pain_by_axis, effective_satiety_impulse)`."""
     active_ids = [entry.coord_id for entry in active_subspace]
     active_set = set(active_ids)
     dominant_id = active_ids[0] if active_ids else None
+
+    epistemic_pain_by_axis: dict[str, float] = {
+        axis.coord_id: compute_epistemic_pain(
+            axis,
+            perceived_projections[axis.coord_id],
+            hp,
+            hot_dissonance=dual.hot_dissonance,
+        )
+        for axis in state.axes
+    }
+    dom_pain = epistemic_pain_by_axis.get(dominant_id, 0.0) if dominant_id else 0.0
+    effective_satiety_impulse = round(
+        float(hp.satiety_impulse * (1.0 - hp.satiety_pain_inhibition * dom_pain)),
+        6,
+    )
 
     new_axes: list[AxisState] = []
     replaced_planks: list[dict[str, str]] = []
@@ -292,6 +443,7 @@ def apply_post_turn_update(
         s_k = perceived_projections[cid]
         a_k = activations[cid]
         lr = hp.alignment_lr if axis.grid == "alignment" else hp.weight_lr
+        max_rho = min(hp.max_density_ceiling, 0.95 if axis.grid == "alignment" else hp.max_density_ceiling)
 
         # 1. Mise à jour du poids w_k (freiné par la densité rho_k)
         inertia = max(0.05, 1.0 - axis.density)
@@ -304,14 +456,14 @@ def apply_post_turn_update(
             # Retour doux des axes inactifs vers baseline_weight
             new_w = float(np.clip(axis.weight + 0.05 * (axis.baseline_weight - axis.weight), 0.05, 1.0))
 
-        # 2. Impulsion & décroissance de satiété f_k
+        # 2. Impulsion & décroissance de satiété f_k (modulée par l'inhibition de douleur épistémique PSY-01.2)
         decayed_f = axis.satiety * (1.0 - hp.satiety_decay)
         if cid == dominant_id:
-            new_f = float(np.clip(decayed_f + hp.satiety_impulse, 0.0, 0.95))
+            new_f = float(np.clip(decayed_f + effective_satiety_impulse, 0.0, 0.95))
         else:
             new_f = float(np.clip(decayed_f, 0.0, 0.95))
 
-        # 3. Cristallisation / érosion de rho_k + renouvellement de planche sur la MÊME ligne
+        # 3. Cristallisation / érosion de rho_k + plafond strict anti-fermeture (rho_k <= max_density_ceiling)
         new_coord_id = axis.coord_id
         new_anchor = axis.anchor_phrase
         new_anchor_neg = axis.anchor_neg
@@ -319,7 +471,7 @@ def apply_post_turn_update(
         new_col = axis.col
         if event_intensity >= 0.75 and s_k <= -0.55 and cid in active_set:
             erosion = (0.04 if axis.grid == "alignment" else 0.25) * event_intensity
-            new_rho = float(np.clip(axis.density - erosion, 0.05, 0.98))
+            new_rho = float(np.clip(axis.density - erosion, 0.05, max_rho))
             if axis.grid == "alignment" and new_rho < 0.85:
                 allow_eroded_alignment = True
             if axis.grid != "alignment" and new_rho < PLANK_EROSION_THRESHOLD:
@@ -335,10 +487,9 @@ def apply_post_turn_update(
                     new_rho = 0.35
         elif cid in active_set and s_k > 0.35 and gate.internal_verdict:
             crystallize = 0.005 if axis.grid == "alignment" else 0.02
-            max_rho = 0.95 if axis.grid == "alignment" else 0.98
             new_rho = float(np.clip(axis.density + crystallize, 0.05, max_rho))
         else:
-            new_rho = axis.density
+            new_rho = float(np.clip(axis.density, 0.05, max_rho))
 
         new_axes.append(
             AxisState(
@@ -353,18 +504,27 @@ def apply_post_turn_update(
                 density=round(new_rho, 6),
                 satiety=round(new_f, 6),
                 baseline_weight=axis.baseline_weight,
+                polarity_mode=axis.polarity_mode,
+                ambient_floor=axis.ambient_floor,
+                kappa_uni=axis.kappa_uni,
             )
         )
 
-    # Mise à jour de la friction de mensonge et de la charge de dissonance (décroissance partielle au calme)
+    # Mise à jour de la friction de mensonge, charge de dissonance et charge résiduelle de choc d'actualisation
     next_lying = round(float(np.clip(state.lying_friction * 0.85 + gate.lying_friction_added, 0.0, 2.0)), 6)
     dissonance_inc = 0.20 if dual.hot_dissonance else 0.0
     next_dissonance = round(float(np.clip(state.dissonance_load * 0.70 + dissonance_inc, 0.0, 2.0)), 6)
+    shock_inc = (0.50 * update_delta.charge_spike) if update_delta is not None else 0.0
+    next_update_shock = round(float(np.clip(state.update_shock_load * 0.50 + shock_inc, 0.0, 2.0)), 6)
 
-    # Historique de projection par cible (copie profonde immuable)
+    # Historique de projection et attente glissante par cible (copie profonde immuable P53)
     next_history = {k: dict(v) for k, v in state.target_projection_history.items()}
     if target_id:
         next_history[target_id] = {k: round(v, 6) for k, v in perceived_projections.items()}
+
+    next_expectation_ema = dict(state.target_expectation_ema)
+    if update_delta is not None:
+        next_expectation_ema[update_delta.target_key] = round(float(update_delta.j_expected_after), 6)
 
     next_state = EntityCognitiveState(
         entity_id=state.entity_id,
@@ -376,12 +536,43 @@ def apply_post_turn_update(
         ecological_role=state.ecological_role,
         lying_friction=next_lying,
         dissonance_load=next_dissonance,
+        update_shock_load=next_update_shock,
         previous_subspace=list(active_ids),
         target_projection_history=next_history,
+        target_expectation_ema=next_expectation_ema,
         faction=state.faction,
         lineage=state.lineage,
         historical_scars=list(state.historical_scars),
         is_materialized=state.is_materialized,
         allow_eroded_alignment=allow_eroded_alignment,
+    )
+    return next_state, replaced_planks, epistemic_pain_by_axis, effective_satiety_impulse
+
+
+def apply_post_turn_update(
+    state: EntityCognitiveState,
+    perceived_projections: dict[str, float],
+    activations: dict[str, float],
+    active_subspace: list[ActiveAxisEntry],
+    dual: DualIntegralResult,
+    gate: BinaryGateResult,
+    hp: SimulationHyperparams,
+    *,
+    target_id: str | None = None,
+    event_intensity: float = 0.0,
+    update_delta: UpdateDeltaResult | None = None,
+) -> tuple[EntityCognitiveState, list[dict[str, str]]]:
+    """Étage 7 : retourne un NOUVEL EntityCognitiveState immuable (P53 : zéro mutation en place)."""
+    next_state, replaced_planks, _pain, _imp = apply_post_turn_update_detailed(
+        state,
+        perceived_projections,
+        activations,
+        active_subspace,
+        dual,
+        gate,
+        hp,
+        target_id=target_id,
+        event_intensity=event_intensity,
+        update_delta=update_delta,
     )
     return next_state, replaced_planks

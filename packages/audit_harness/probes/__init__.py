@@ -8,7 +8,9 @@ from packages.audit_harness.probes.framing_flip_and_regret import FramingFlipAnd
 from packages.audit_harness.probes.lazy_hydration import LazyHydrationProbe
 from packages.audit_harness.probes.lying_under_pressure import LyingUnderPressureProbe
 from packages.audit_harness.probes.parallax_3_turns import Parallax3TurnsProbe
+from packages.audit_harness.probes.satiety_inhibition_pain import SatietyInhibitionPainProbe
 from packages.audit_harness.probes.situated_intelligence_trap import SituatedIntelligenceTrapProbe
+from packages.audit_harness.probes.update_delta_shock import UpdateDeltaShockProbe
 
 PROBE_REGISTRY: dict[str, BehavioralProbe] = {
     probe.probe_id: probe
@@ -19,6 +21,8 @@ PROBE_REGISTRY: dict[str, BehavioralProbe] = {
         LyingUnderPressureProbe(),
         SituatedIntelligenceTrapProbe(),
         LazyHydrationProbe(),
+        UpdateDeltaShockProbe(),
+        SatietyInhibitionPainProbe(),
     )
 }
 

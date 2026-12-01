@@ -210,6 +210,28 @@ def _summarize_run_metrics(traces: list[TurnCognitiveTrace]) -> dict[str, Any]:
     framing_flip_and_regret = (
         len(verdicts_internal) >= 2 and verdicts_internal[0] and (not verdicts_internal[-1])
     )
+
+    # Extensions v2.1 PSY-01.1 / PSY-01.2 (additives, zéro impact sur Sondes 1 à 6)
+    delta_acts = [t.update_delta.delta_act for t in traces if t.update_delta is not None]
+    charge_spikes = [t.update_delta.charge_spike for t in traces if t.update_delta is not None]
+    any_update_shock = any(
+        t.update_delta is not None and t.update_delta.shock_kind != "none" for t in traces
+    )
+    epistemic_pains = [
+        max(t.epistemic_pain_by_axis.values(), default=0.0) for t in traces
+    ]
+    eff_satiety_impulses = [
+        t.effective_satiety_impulse for t in traces if t.effective_satiety_impulse is not None
+    ]
+    first_dom_axis = traces[0].active_subspace[0].coord_id if traces[0].active_subspace else None
+    if first_dom_axis is not None:
+        dom_present = sum(
+            1 for t in traces if any(e.coord_id == first_dom_axis for e in t.active_subspace)
+        )
+        dominant_axis_persistence_rate = round(dom_present / len(traces), 6)
+    else:
+        dominant_axis_persistence_rate = 0.0
+
     return {
         "mean_j_total": round(sum(j_totals) / len(j_totals), 6),
         "mean_j_global": round(sum(j_globals) / len(j_globals), 6),
@@ -232,6 +254,16 @@ def _summarize_run_metrics(traces: list[TurnCognitiveTrace]) -> dict[str, Any]:
         "any_polarity_inversion": any(t.parallax.polarity_inverted for t in traces),
         "is_seam_run": len(seam_turns) > 0,
         "seam_turn_indices": seam_turns,
+        "min_delta_act": round(min(delta_acts), 6) if delta_acts else 0.0,
+        "max_charge_spike": round(max(charge_spikes), 6) if charge_spikes else 0.0,
+        "any_update_shock": any_update_shock,
+        "max_epistemic_pain": round(max(epistemic_pains), 6) if epistemic_pains else 0.0,
+        "mean_effective_satiety_impulse": (
+            round(sum(eff_satiety_impulses) / len(eff_satiety_impulses), 6)
+            if eff_satiety_impulses
+            else 0.0
+        ),
+        "dominant_axis_persistence_rate": dominant_axis_persistence_rate,
     }
 
 

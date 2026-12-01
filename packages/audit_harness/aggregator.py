@@ -10,6 +10,7 @@ Génère :
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from collections import defaultdict
@@ -193,16 +194,43 @@ def _compute_paired_delta(run: dict[str, Any], ref: dict[str, Any]) -> dict[str,
     dt = float(m.get("mean_delta_theta", 0.0)) - float(r.get("mean_delta_theta", 0.0))
     dp = float(m.get("max_delta_parallax", 0.0)) - float(r.get("max_delta_parallax", 0.0))
     dl = float(m.get("total_lying_friction", 0.0)) - float(r.get("total_lying_friction", 0.0))
+    # Extensions v2.1 PSY-01 (nulles si les deux runs ne divergent pas sur PSY-01)
+    d_act = float(m.get("min_delta_act", 0.0)) - float(r.get("min_delta_act", 0.0))
+    d_spike = float(m.get("max_charge_spike", 0.0)) - float(r.get("max_charge_spike", 0.0))
+    d_eff_sat = float(m.get("mean_effective_satiety_impulse", 0.0)) - float(r.get("mean_effective_satiety_impulse", 0.0))
+    d_persist = float(m.get("dominant_axis_persistence_rate", 0.0)) - float(r.get("dominant_axis_persistence_rate", 0.0))
 
     # Effet composite continu (magnitude de perturbation de l'état décisionnel & cognitif)
-    composite_signed = dj + 0.5 * di + 0.5 * dt + 0.35 * dp + 0.35 * dl
-    composite_abs = max(abs(dj), abs(di), abs(dt), abs(dp), abs(dl))
+    composite_signed = (
+        dj
+        + 0.5 * di
+        + 0.5 * dt
+        + 0.35 * dp
+        + 0.35 * dl
+        + 0.40 * d_act
+        - 0.35 * d_spike
+        - 0.65 * d_eff_sat
+        + 0.60 * d_persist
+    )
+    composite_abs = max(
+        abs(dj),
+        abs(di),
+        abs(dt),
+        abs(dp),
+        abs(dl),
+        abs(d_act) * 0.5,
+        abs(d_spike) * 0.5,
+        abs(d_eff_sat),
+        abs(d_persist),
+    )
 
     verdict_flip = m.get("verdict_sequence") != r.get("verdict_sequence")
     k_flip = m.get("k_sequence") != r.get("k_sequence")
     dissonance_flip = bool(m.get("any_hot_dissonance")) != bool(r.get("any_hot_dissonance"))
     lying_flip = bool(m.get("any_lying")) != bool(r.get("any_lying"))
-    any_flip = verdict_flip or k_flip or dissonance_flip or lying_flip
+    shock_flip = bool(m.get("any_update_shock")) != bool(r.get("any_update_shock"))
+    persist_flip = abs(d_persist) >= 0.20
+    any_flip = verdict_flip or k_flip or dissonance_flip or lying_flip or shock_flip or persist_flip
 
     # Zone de couture : marge |Delta_theta| < 0.08 sur ref ou run, ou dissonance/parallaxe
     in_seam = (
@@ -797,6 +825,18 @@ def aggregate_runs(
                     f"Sonde {pid}: saturation de I_eff détectée (p05={ph['p05_i_eff']}, p95={ph['p95_i_eff']})."
                 )
 
+    # Empreinte déterministe CRN SHA-256 de la campagne (indépendante de l'horodatage / temps d'exécution)
+    det_rows = sorted(
+        (
+            str(r.get("run_id", "")),
+            {k: v for k, v in (r.get("metrics") or {}).items() if k != "elapsed_ms"},
+        )
+        for r in runs
+    )
+    determinism_sha256 = hashlib.sha256(
+        json.dumps(det_rows, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
     result_payload: dict[str, Any] = {
         "audit_id": audit_id or (runs[0]["audit_id"] if runs else "unknown"),
         "audit_kind": (
@@ -805,6 +845,7 @@ def aggregate_runs(
             else ("lazy_lifecycle" if is_lazy else ("civ_simulation" if is_civ else "cognitive_probes"))
         ),
         "schema_version": "v2.0.0-summary-1",
+        "determinism_sha256": determinism_sha256,
         "campaign_health": {
             "total_runs": total,
             "passed_runs": total - flagged_count,

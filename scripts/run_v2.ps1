@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Orchestrateur One-Click v2.0.0 (serveurs, tests, campagnes d'audit, rapports HTML).
 
@@ -26,7 +26,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("", "pytest", "boundaries", "e2e", "audit-cpu", "audit-gemma4", "audit-civ01", "audit-lazy01", "audit-sprint4", "all", "dry-run", "export-md", "self-check")]
+    [ValidateSet("", "pytest", "boundaries", "e2e", "audit-cpu", "audit-gemma4", "audit-civ01", "audit-lazy01", "audit-sprint4", "audit-v21-s2", "all", "dry-run", "export-md", "self-check")]
     [string]$Mode = "",
 
     [ValidateSet("mock", "bge_m3")]
@@ -465,6 +465,7 @@ function Invoke-PytestMode {
 
     Write-Step "Exécution pytest — Tests v2.0.0 / v2.1 (Sprints 1 à 4) avec couverture (0 Mo VRAM)"
     $v2Tests = @(
+        "tests/packages/",
         "tests/test_v2_tax01_taxonomy_and_solver.py",
         "tests/test_v2_tax01_pipeline_and_transmission.py",
         "tests/test_v2_audit01_harness.py"
@@ -558,6 +559,10 @@ function Invoke-AuditLazy01Mode {
 
 function Invoke-AuditSprint4Mode {
     Invoke-AuditCampaign "sprint4_audit02_blind_and_multimodal.yaml" @("--cpu-only")
+}
+
+function Invoke-AuditV21S2Mode {
+    Invoke-AuditCampaign "v21_sprint2_psy_audit.yaml" @("--cpu-only")
 }
 
 function Invoke-ExportMdMode {
@@ -710,9 +715,10 @@ function Show-InteractiveMenu {
     Write-Host "  [8] dry-run       - Devis de tous les profils d'audit (< 1 s, 0 serveur)"
     Write-Host "  [9] export-md     - Pack unique de transmission Markdown (0 Mo VRAM)"
     Write-Host "  [10] e2e          - Scénario E2E Playwright réel (serveurs gérés + arrêt propre)"
+    Write-Host "  [11] audit-v21-s2 - Audit CPU v2.1 Sprint 2 (Sondes 7 & 8 sous bge-m3 réel, 0 Mo VRAM)"
     Write-Host "  [Q] Quitter"
     Write-Host "------------------------------------------------------------" -ForegroundColor DarkGray
-    $choice = Read-Host "Votre choix [1-10 / Q]"
+    $choice = Read-Host "Votre choix [1-11 / Q]"
     switch ($choice.Trim().ToUpperInvariant()) {
         "1" { return "pytest" }
         "2" { return "audit-cpu" }
@@ -724,6 +730,7 @@ function Show-InteractiveMenu {
         "8" { return "dry-run" }
         "9" { return "export-md" }
         "10" { return "e2e" }
+        "11" { return "audit-v21-s2" }
         "Q" { return "" }
         default {
             Write-Err "Choix invalide : $choice"
@@ -755,6 +762,7 @@ try {
         "audit-civ01"  { Invoke-AuditCiv01Mode }
         "audit-lazy01" { Invoke-AuditLazy01Mode }
         "audit-sprint4" { Invoke-AuditSprint4Mode }
+        "audit-v21-s2"  { Invoke-AuditV21S2Mode }
         "export-md"    { Invoke-ExportMdMode }
         "self-check"   { Invoke-SelfCheckMode $Registry }
         "all" {
