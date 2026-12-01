@@ -626,6 +626,7 @@ def aggregate_runs(
     is_civ = any(r.get("audit_kind") == "civ_simulation" for r in runs)
     is_lazy = any(r.get("audit_kind") == "lazy_lifecycle" for r in runs)
     is_audit02 = any(r.get("audit_kind") == "audit02_suite" for r in runs)
+    is_exocortex = any(r.get("audit_kind") == "exocortex_topology" for r in runs)
     by_probe: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in runs:
         by_probe[r["probe_id"]].append(r)
@@ -634,7 +635,68 @@ def aggregate_runs(
     civ_macro_health: dict[str, Any] | None = None
     lazy_macro_health: dict[str, Any] | None = None
     audit02_macro_health: dict[str, Any] | None = None
-    if is_audit02:
+    exocortex_macro_health: dict[str, Any] | None = None
+    if is_exocortex:
+        cc_runs = [r for r in runs if not r.get("flat_prompt_baseline")]
+        flat_runs = [r for r in runs if r.get("flat_prompt_baseline")]
+        exocortex_macro_health = {
+            "context_compiler": {
+                "runs": len(cc_runs),
+                "hidden_contradiction_detection_rate": round(
+                    _mean([float(r["metrics"].get("hidden_contradiction_detection_rate", 0.0)) for r in cc_runs]), 4
+                ),
+                "seam_hold_rate": round(_mean([float(r["metrics"].get("seam_hold_rate", 0.0)) for r in cc_runs]), 4),
+                "hot_dissonance_rate": round(
+                    _mean([float(r["metrics"].get("hot_dissonance_rate", 0.0)) for r in cc_runs]), 4
+                ),
+                "mean_latency_ms": round(_mean([float(r["metrics"].get("mean_latency_ms", 0.0)) for r in cc_runs]), 3),
+                "max_latency_ms": round(
+                    max((float(r["metrics"].get("max_latency_ms", 0.0)) for r in cc_runs), default=0.0), 3
+                ),
+                "zero_technical_leak_rate": round(
+                    _mean([float(r["metrics"].get("zero_technical_leak", 1.0)) for r in cc_runs]), 4
+                ),
+            },
+            "flat_rag_baseline": {
+                "runs": len(flat_runs),
+                "hidden_contradiction_detection_rate": round(
+                    _mean([float(r["metrics"].get("hidden_contradiction_detection_rate", 0.0)) for r in flat_runs]), 4
+                ),
+                "seam_hold_rate": round(_mean([float(r["metrics"].get("seam_hold_rate", 0.0)) for r in flat_runs]), 4),
+                "hot_dissonance_rate": round(
+                    _mean([float(r["metrics"].get("hot_dissonance_rate", 0.0)) for r in flat_runs]), 4
+                ),
+                "mean_latency_ms": round(
+                    _mean([float(r["metrics"].get("mean_latency_ms", 0.0)) for r in flat_runs]), 3
+                ),
+                "max_latency_ms": round(
+                    max((float(r["metrics"].get("max_latency_ms", 0.0)) for r in flat_runs), default=0.0), 3
+                ),
+                "zero_technical_leak_rate": round(
+                    _mean([float(r["metrics"].get("zero_technical_leak", 1.0)) for r in flat_runs]), 4
+                ),
+            },
+            "contradiction_recall_gain": round(
+                _mean([float(r["metrics"].get("hidden_contradiction_detection_rate", 0.0)) for r in cc_runs])
+                - _mean([float(r["metrics"].get("hidden_contradiction_detection_rate", 0.0)) for r in flat_runs]),
+                4,
+            ),
+            "reference_sha256": cc_runs[0].get("determinism_sha256", "") if cc_runs else "",
+        }
+        for pid, items in sorted(by_probe.items()):
+            probe_health[pid] = {
+                "runs": len(items),
+                "cc_hidden_contradiction_rate": exocortex_macro_health["context_compiler"][
+                    "hidden_contradiction_detection_rate"
+                ],
+                "flat_hidden_contradiction_rate": exocortex_macro_health["flat_rag_baseline"][
+                    "hidden_contradiction_detection_rate"
+                ],
+                "cc_seam_hold_rate": exocortex_macro_health["context_compiler"]["seam_hold_rate"],
+                "cc_mean_latency_ms": exocortex_macro_health["context_compiler"]["mean_latency_ms"],
+                "seam_run_rate": round(sum(1 for x in items if x["metrics"].get("is_seam_run")) / len(items), 4),
+            }
+    elif is_audit02:
         ref_runs = [r for r in runs if r.get("is_reference")] or runs
         audit02_macro_health = {
             "blind_anonymization_rate": round(_mean([float(r["metrics"]["blind_anonymization_ok"]) for r in runs]), 4),
@@ -799,7 +861,15 @@ def aggregate_runs(
             anomalies.append(
                 f"{hp_name}: taux de bascule de régime très élevé ({info['any_regime_flip_rate']:.1%} > 80 %) — plage de balayage potentiellement trop large."
             )
-    if is_audit02 and audit02_macro_health is not None:
+    if is_exocortex and exocortex_macro_health is not None:
+        cc_info = exocortex_macro_health["context_compiler"]
+        if cc_info["hidden_contradiction_detection_rate"] < 0.90:
+            anomalies.append("EXOCORTEX: taux de détection de contradiction cachée < 90 %.")
+        if cc_info["seam_hold_rate"] < 1.0:
+            anomalies.append("EXOCORTEX: suspension de clôture incomplète en zone de couture.")
+        if cc_info["max_latency_ms"] > 50.0:
+            anomalies.append(f"EXOCORTEX: latence CPU > 50 ms ({cc_info['max_latency_ms']} ms).")
+    elif is_audit02 and audit02_macro_health is not None:
         if audit02_macro_health["blind_anonymization_rate"] < 1.0:
             anomalies.append("AUDIT-02: fuite d'anonymisation détectée dans le paquet Blind A/B.")
         if audit02_macro_health["sfx_abstract_silence_rate"] < 1.0:
@@ -826,10 +896,11 @@ def aggregate_runs(
                 )
 
     # Empreinte déterministe CRN SHA-256 de la campagne (indépendante de l'horodatage / temps d'exécution)
+    _VOLATILE_KEYS = {"elapsed_ms", "mean_latency_ms", "max_latency_ms"}
     det_rows = sorted(
         (
             str(r.get("run_id", "")),
-            {k: v for k, v in (r.get("metrics") or {}).items() if k != "elapsed_ms"},
+            {k: v for k, v in (r.get("metrics") or {}).items() if k not in _VOLATILE_KEYS},
         )
         for r in runs
     )
@@ -840,9 +911,13 @@ def aggregate_runs(
     result_payload: dict[str, Any] = {
         "audit_id": audit_id or (runs[0]["audit_id"] if runs else "unknown"),
         "audit_kind": (
-            "audit02_suite"
-            if is_audit02
-            else ("lazy_lifecycle" if is_lazy else ("civ_simulation" if is_civ else "cognitive_probes"))
+            "exocortex_topology"
+            if is_exocortex
+            else (
+                "audit02_suite"
+                if is_audit02
+                else ("lazy_lifecycle" if is_lazy else ("civ_simulation" if is_civ else "cognitive_probes"))
+            )
         ),
         "schema_version": "v2.0.0-summary-1",
         "determinism_sha256": determinism_sha256,
@@ -871,6 +946,8 @@ def aggregate_runs(
         result_payload["lazy_macro_health"] = lazy_macro_health
     if audit02_macro_health is not None:
         result_payload["audit02_macro_health"] = audit02_macro_health
+    if exocortex_macro_health is not None:
+        result_payload["exocortex_macro_health"] = exocortex_macro_health
     return result_payload
 
 

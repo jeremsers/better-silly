@@ -1,0 +1,43 @@
+audit_id: v21_sprint3_exocortex_audit
+version: v2.1.0-unified-cognition
+sprint_slug: sprint_3_exocortex_compiler
+audit_kind: exocortex_topology
+archive_root: roadmap/audit
+description: >-
+  Campagne d'audit CPU Sprint 3 v2.1.0 (AUDIT-03.2) sous bge-m3 ONNX CPU réel (0 Mo VRAM) :
+  Sonde 10 (exocortex_topology_probe) en ablation appariée CRN ContextCompiler (AMPLIFICATION +
+  contre-arêtes SQLite à 2 sauts + SeamHoldDirective) vs RAG plat (cosinus LanceDB seul).
+cpu_only: true
+embedder_mode: bge_m3
+bge_m3_model_dir: models/bge-m3-onnx
+llama_server_url: http://127.0.0.1:8080
+output_root: audits/runs
+base_hyperparams:
+  cognitive_mode: AMPLIFICATION
+  perceptual_noise_sigma: 0.0
+  seam_guard_margin: 0.08
+cognitive_modules:
+  signed_projection: true
+  situated_intelligence: true
+  dual_integral: true
+  binary_gate: true
+  parallax: true
+  lying_friction: true
+  lazy_hydration: true
+ablation_variants:
+  - name: context_compiler_amplification
+    flat_prompt_baseline: false
+  - name: flat_rag_baseline
+    flat_prompt_baseline: true
+vn_adapters:
+  comfyui_scene: false
+  comfyui_npc: false
+  tts_voice: false
+  bgm_music: false
+  sfx_triggers: false
+probes:
+  - exocortex_topology_probe
+sweep_config:
+  mode: ablation
+  seeds: [101, 202, 303, 404, 505, 606, 707, 808]
+  seam_llm_replicates: 1

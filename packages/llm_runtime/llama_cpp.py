@@ -140,8 +140,9 @@ class LlamaCppConnector:
         # slot None (profil) ou dynamic_slot (Multi-Roll) => id_slot omis : répartition par llama-server
         if profile.slot is not None and not request.dynamic_slot:
             body["id_slot"] = profile.slot
-        if profile.gbnf_grammar:
-            body["grammar"] = self.load_grammar(profile.gbnf_grammar)
+        grammar_ref = getattr(profile, "gbnf_grammar", None) or getattr(profile, "grammar", None)
+        if grammar_ref:
+            body["grammar"] = self.load_grammar(grammar_ref)
         n_predict = request.max_tokens or profile.max_tokens
         if n_predict:
             # Budget additif : le budget de réflexion ne cannibalise jamais la réponse parlée.
@@ -187,8 +188,9 @@ class LlamaCppConnector:
             )
         if profile.slot is not None and not request.dynamic_slot:
             body["id_slot"] = profile.slot
-        if profile.gbnf_grammar:
-            body["grammar"] = self.load_grammar(profile.gbnf_grammar)
+        grammar_ref = getattr(profile, "gbnf_grammar", None) or getattr(profile, "grammar", None)
+        if grammar_ref:
+            body["grammar"] = self.load_grammar(grammar_ref)
         if request.stop:
             body["stop"] = request.stop
         return body

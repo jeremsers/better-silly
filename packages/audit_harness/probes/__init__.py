@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from packages.audit_harness.probes.anti_sycophancy import AntiSycophancyProbe
 from packages.audit_harness.probes.base import BehavioralProbe, ProbeScenario, ProbeTurnSpec
+from packages.audit_harness.probes.exocortex_topology_probe import ExocortexTopologyProbe
 from packages.audit_harness.probes.framing_flip_and_regret import FramingFlipAndRegretProbe
 from packages.audit_harness.probes.lazy_hydration import LazyHydrationProbe
 from packages.audit_harness.probes.lying_under_pressure import LyingUnderPressureProbe
@@ -23,6 +24,7 @@ PROBE_REGISTRY: dict[str, BehavioralProbe] = {
         LazyHydrationProbe(),
         UpdateDeltaShockProbe(),
         SatietyInhibitionPainProbe(),
+        ExocortexTopologyProbe(),
     )
 }
 

@@ -33,6 +33,16 @@ from packages.schemas.cognitive import (
     UpdateDeltaResult,
 )
 from packages.schemas.contracts import ModuleRequest
+from packages.schemas.exocortex import (
+    COUNTER_EDGE_TYPES,
+    CompiledContextItem,
+    CompiledContextResult,
+    EdgeType,
+    GraphNeighbor,
+    KnowledgeEdge,
+    ObsidianNote,
+    ProjectAxisSpec,
+)
 from packages.schemas.handoff import SprintOutputMetadata
 from packages.schemas.runtime import LlamaRuntimeProfile, LlamaRuntimeSettings
 from packages.schemas.taxonomy import ALL_COORDINATES, GridName, get_coordinate
@@ -46,20 +56,28 @@ __all__ = [
     "AxisPolarityMode",
     "AxisState",
     "BinaryGateResult",
+    "COUNTER_EDGE_TYPES",
     "CognitiveMode",
     "CognitiveModuleSwitches",
     "CognitiveRegime",
+    "CompiledContextItem",
+    "CompiledContextResult",
     "CutDomain",
     "DualIntegralResult",
     "EcologicalRole",
+    "EdgeType",
     "EmbedderMode",
     "EntityCognitiveState",
+    "GraphNeighbor",
     "GridName",
     "HYPERPARAM_RANGES",
+    "KnowledgeEdge",
     "LlamaRuntimeProfile",
     "LlamaRuntimeSettings",
     "ModuleRequest",
+    "ObsidianNote",
     "ParallaxResult",
+    "ProjectAxisSpec",
     "RegimeBand",
     "SeamHoldDirective",
     "SimulationHyperparams",

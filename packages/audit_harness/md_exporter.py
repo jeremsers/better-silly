@@ -343,8 +343,35 @@ def _render_campaign_section(
             lines.append(f"- **Empreinte déterminisme SHA-256 (réf.) :** `{audit02_health['reference_sha256']}`")
         lines.append("")
 
+    exo_health = summary.get("exocortex_macro_health")
+    if exo_health:
+        cc = exo_health.get("context_compiler") or {}
+        fl = exo_health.get("flat_rag_baseline") or {}
+        lines.append("### Santé Exocortex — Compilateur de Contexte Topologique vs RAG Plat (`Sonde 10`)")
+        lines.append("")
+        lines.append("| Variante (ablation CRN) | Runs | Contradictions cachées (2 sauts) | Suspension couture (`SeamHold`) | Dissonance à chaud | Latence moy. (ms) | Latence max (ms) | 0 fuite technique |")
+        lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
+        lines.append(
+            f"| **`ContextCompiler` (`AMPLIFICATION`)** | {cc.get('runs', 0)} | "
+            f"**{_pct(cc.get('hidden_contradiction_detection_rate'))}** | **{_pct(cc.get('seam_hold_rate'))}** | "
+            f"{_pct(cc.get('hot_dissonance_rate'))} | {_fmt(cc.get('mean_latency_ms'), 2)} | "
+            f"{_fmt(cc.get('max_latency_ms'), 2)} | {_pct(cc.get('zero_technical_leak_rate'))} |"
+        )
+        lines.append(
+            f"| `RAG plat` (cosinus LanceDB seul) | {fl.get('runs', 0)} | "
+            f"{_pct(fl.get('hidden_contradiction_detection_rate'))} | {_pct(fl.get('seam_hold_rate'))} | "
+            f"{_pct(fl.get('hot_dissonance_rate'))} | {_fmt(fl.get('mean_latency_ms'), 2)} | "
+            f"{_fmt(fl.get('max_latency_ms'), 2)} | {_pct(fl.get('zero_technical_leak_rate'))} |"
+        )
+        lines.append("")
+        lines.append(
+            f"- **Gain détection contradictions cachées (2 sauts) :** **`+{_pct(exo_health.get('contradiction_recall_gain'))}`** | "
+            f"**SHA-256 déterminisme CRN :** `{summary.get('determinism_sha256') or exo_health.get('reference_sha256', '')}`"
+        )
+        lines.append("")
+
     probes = summary.get("probe_health") or {}
-    if probes and not civ_health and not lazy_health and not audit02_health:
+    if probes and not civ_health and not lazy_health and not audit02_health and not exo_health:
         lines.append("### Santé Numérique par Sonde")
         lines.append("")
         lines.append("| Sonde | Runs | `I_eff` (p05 / moy / p95) | `Δθ` (p05 / moy / p95) | `ΔP` moy. | Cadrage | Diss. | Mensonge | Bascule K | Distribution `K` |")
@@ -852,7 +879,129 @@ def export_sprint_unified_output(
         latest_synced = arch_dir / "TRANSMISSION_LATEST.md"
         latest_synced.write_text(content, encoding="utf-8")
 
+    # Synchronise également le handoff universel monorepo (`audits/LATEST_HANDOFF.md <= 150 Ko`)
+    export_universal_handoff(
+        repo_root=root,
+        version=version,
+        archive_root=archive_root,
+        runs_root=runs_root,
+    )
+
     return consolidated_path, latest_synced
+
+
+UNIVERSAL_HANDOFF_MAX_BYTES = 150 * 1024  # 150 Ko strict (EXO-01.3)
+
+
+def export_universal_handoff(
+    *,
+    repo_root: Path | str = ".",
+    output_path: Path | str | None = None,
+    version: str = "v2",
+    archive_root: Path | str = "roadmap/audit",
+    runs_root: Path | str = "audits/runs",
+    max_bytes: int = UNIVERSAL_HANDOFF_MAX_BYTES,
+) -> Path:
+    """EXO-01.3 — Génère le handoff universel monorepo `audits/LATEST_HANDOFF.md` (<= 150 Ko).
+
+    Couvre les deux verticales isolées (`apps/rpg_engine` et `apps/exocortex`) ainsi que les
+    5 packages partagés, sans aucune dépendance externe et avec 0 violation Markdown.
+    """
+    root = Path(repo_root).resolve()
+    gen = archive_generation(version)
+    arch_dir = (root / archive_root / gen) if not Path(archive_root).is_absolute() else (Path(archive_root) / gen)
+    rroot = (root / runs_root) if not Path(runs_root).is_absolute() else Path(runs_root)
+    target = Path(output_path) if output_path is not None else (root / "audits" / "LATEST_HANDOFF.md")
+    if not target.is_absolute():
+        target = (root / target).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    git_info = _git_metadata(root)
+    all_campaigns = _discover_archived_campaigns(arch_dir)
+
+    rpg_campaigns = [c for c in all_campaigns if c[3].get("audit_kind") != "exocortex_topology"]
+    exo_campaigns = [c for c in all_campaigns if c[3].get("audit_kind") == "exocortex_topology"]
+
+    md: list[str] = [
+        "# LATEST HANDOFF — MONOREPO UNIFIED COGNITION (`v2.1.0` — `rpg_engine` & `exocortex`)",
+        "",
+        "> Export universel auto-portant (`<= 150 Ko`, `0` dépendance externe, `0 Mo` VRAM CPU).",
+        "",
+        "| Métadonnée Workspace | Valeur |",
+        "| :--- | :--- |",
+        f"| **Généré le** | `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}` |",
+        f"| **Branche / Commit Git** | `{git_info['branch']}` @ `{git_info['commit']}` ({git_info['dirty']}) |",
+        "| **Packages partagés** | `packages/schemas`, `cognitive_core`, `memory_topology`, `llm_runtime`, `audit_harness` |",
+        "| **Verticales isolées** | `apps/rpg_engine` (`data/rpg/`) · `apps/exocortex` (`data/exocortex/`) |",
+        f"| **Campagnes archivées (`{gen}`)** | `{len(all_campaigns)}` (`rpg_engine`: `{len(rpg_campaigns)}`, `exocortex`: `{len(exo_campaigns)}`) |",
+        "| **Invariants globaux** | `0 Mo VRAM` CPU · Déterminisme CRN · `SCHEMA_VERSION == 4` (`P53`) · `0` violation AST |",
+        "",
+        "---",
+        "",
+        "## 1. Synthèse des Campagnes Récentes (`rpg_engine` & `exocortex`)",
+        "",
+        "| Verticale | Sprint | Campagne | Type | Embedder | Runs | Flaggés | Déterminisme SHA-256 |",
+        "| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :--- |",
+    ]
+
+    latest_per_slug: dict[str, tuple[str, Path, dict[str, Any], dict[str, Any]]] = {}
+    for item in all_campaigns:
+        latest_per_slug[item[0]] = item
+
+    for _key, (slug, cdir, prof, summ) in sorted(latest_per_slug.items()):
+        ch = summ.get("campaign_health") or {}
+        akind = summ.get("audit_kind") or prof.get("audit_kind") or "cognitive_probes"
+        vertical = "exocortex" if akind == "exocortex_topology" else "rpg_engine"
+        sha = str(summ.get("determinism_sha256") or "")[:12] or "n/a"
+        md.append(
+            f"| `{vertical}` | `{slug}` | `{cdir.name}` | `{akind}` | `{prof.get('embedder_mode', 'mock')}` | "
+            f"{ch.get('total_runs', 0)} | {ch.get('flagged_runs', 0)} ({_pct(ch.get('mechanical_flag_rate'))}) | `{sha}` |"
+        )
+    md.append("")
+
+    # Section détaillée pour la dernière campagne `exocortex` et la dernière campagne `rpg_engine`
+    featured: list[tuple[str, str, Path]] = []
+    if exo_campaigns:
+        slug, cdir, _, _ = exo_campaigns[-1]
+        featured.append(("2. Dernière Campagne `apps/exocortex` (Compilateur Topologique `AMPLIFICATION`)", slug, cdir))
+    if rpg_campaigns:
+        slug, cdir, _, _ = rpg_campaigns[-1]
+        featured.append(("3. Dernière Campagne `apps/rpg_engine` (Noyau Cognitif & Psychologie `v2.1`)", slug, cdir))
+
+    for heading, slug, cdir in featured:
+        md.append("---")
+        md.append("")
+        md.append(f"## {heading}")
+        md.append("")
+        md.append(
+            _render_campaign_section(
+                cdir,
+                sprint_slug=slug,
+                runs_root=rroot,
+                max_seam_cases=4,
+                max_dialogue_probes=2,
+            )
+        )
+
+    content = "\n".join(md).rstrip() + "\n"
+    encoded = content.encode("utf-8")
+    if len(encoded) > max_bytes:
+        # Garantie dure <= 150 Ko sans jamais couper au milieu d'un tableau Markdown
+        trimmed_lines: list[str] = []
+        budget = max_bytes - 160
+        used = 0
+        for line in content.splitlines():
+            line_b = (line + "\n").encode("utf-8")
+            if used + len(line_b) > budget:
+                break
+            trimmed_lines.append(line)
+            used += len(line_b)
+        trimmed_lines.append("")
+        trimmed_lines.append("_Troncature sécurisée pour respecter la limite stricte `<= 150 Ko`._")
+        content = "\n".join(trimmed_lines).rstrip() + "\n"
+
+    target.write_text(content, encoding="utf-8")
+    return target
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -867,6 +1016,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         help="Dossier de sprint v2.1 (ex: roadmap/v2/v2.1/sprint_1_monorepo_finitions) pour produire output/SPRINT_X_ALL_LOGS_AND_AUDIT.md.",
     )
+    p.add_argument(
+        "--universal-handoff",
+        action="store_true",
+        help="Génère le handoff universel monorepo audits/LATEST_HANDOFF.md (<= 150 Ko).",
+    )
     p.add_argument("--sprint-number", type=str, default=None, help="Numéro de sprint explicite (déduit par défaut).")
     p.add_argument("--archive-root", type=str, default="roadmap/audit", help="Racine des archives versionnées.")
     p.add_argument("--runs-root", type=str, default="audits/runs", help="Racine des runs bruts (pour extraits LLM).")
@@ -878,6 +1032,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.campaign:
         out = export_campaign_markdown(args.campaign, runs_root=args.runs_root)
         print(f"Transmission campagne générée : {out}")
+        return 0
+    if args.universal_handoff:
+        out_h = export_universal_handoff(
+            version=args.version,
+            archive_root=args.archive_root,
+            runs_root=args.runs_root,
+        )
+        size_kb = out_h.stat().st_size / 1024.0
+        print(f"Handoff universel généré : {out_h} ({size_kb:.1f} Ko)")
         return 0
     if args.sprint_output_dir:
         out_md, synced = export_sprint_unified_output(

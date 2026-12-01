@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Orchestrateur One-Click v2.0.0 (serveurs, tests, campagnes d'audit, rapports HTML).
 
@@ -26,7 +26,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("", "pytest", "boundaries", "e2e", "audit-cpu", "audit-gemma4", "audit-civ01", "audit-lazy01", "audit-sprint4", "audit-v21-s2", "all", "dry-run", "export-md", "self-check")]
+    [ValidateSet("", "pytest", "boundaries", "exocortex", "e2e", "audit-cpu", "audit-gemma4", "audit-civ01", "audit-lazy01", "audit-sprint4", "audit-v21-s2", "audit-v21-s3", "all", "dry-run", "export-md", "handoff", "self-check")]
     [string]$Mode = "",
 
     [ValidateSet("mock", "bge_m3")]
@@ -565,6 +565,31 @@ function Invoke-AuditV21S2Mode {
     Invoke-AuditCampaign "v21_sprint2_psy_audit.yaml" @("--cpu-only")
 }
 
+function Invoke-AuditV21S3Mode {
+    Invoke-AuditCampaign "v21_sprint3_exocortex_audit.yaml" @("--cpu-only")
+}
+
+function Invoke-ExocortexMode {
+    Assert-Venv
+    Invoke-BoundariesMode
+    Write-Step "Exécution pytest — Verticale apps/exocortex/ (ContextCompiler AMPLIFICATION & runtime, 0 Mo VRAM)"
+    & $Python -m pytest tests/apps/test_exocortex_runtime.py tests/apps/test_context_compiler.py tests/packages/test_handoff_export.py -v
+    if ($LASTEXITCODE -ne 0) { throw "Échec des tests Exocortex (code $LASTEXITCODE)." }
+    Write-Ok "Verticale Exocortex 100 % verte."
+}
+
+function Invoke-HandoffMode {
+    Assert-Venv
+    $gen = if ($Version.StartsWith("v2")) { "v2" } elseif ($Version.StartsWith("v1")) { "v1" } else { $Version }
+    Write-Step "Génération du handoff universel monorepo audits/LATEST_HANDOFF.md (<= 150 Ko, 0 Mo VRAM)"
+    & $Python -m backend.audit.md_exporter --version $gen --universal-handoff
+    if ($LASTEXITCODE -ne 0) { throw "Échec de la génération du handoff universel (code $LASTEXITCODE)." }
+    $handoff = Join-Path $Root "audits\LATEST_HANDOFF.md"
+    if (Test-Path $handoff) {
+        Write-Ok "Handoff universel prêt : $handoff"
+    }
+}
+
 function Invoke-ExportMdMode {
     Assert-Venv
     $gen = if ($Version.StartsWith("v2")) { "v2" } elseif ($Version.StartsWith("v1")) { "v1" } else { $Version }
@@ -716,9 +741,12 @@ function Show-InteractiveMenu {
     Write-Host "  [9] export-md     - Pack unique de transmission Markdown (0 Mo VRAM)"
     Write-Host "  [10] e2e          - Scénario E2E Playwright réel (serveurs gérés + arrêt propre)"
     Write-Host "  [11] audit-v21-s2 - Audit CPU v2.1 Sprint 2 (Sondes 7 & 8 sous bge-m3 réel, 0 Mo VRAM)"
+    Write-Host "  [12] audit-v21-s3 - Audit CPU v2.1 Sprint 3 (Sonde 10 Exocortex vs RAG plat, bge-m3 réel)"
+    Write-Host "  [13] exocortex    - Tests dédiés apps/exocortex/ & ContextCompiler AMPLIFICATION (0 Mo VRAM)"
+    Write-Host "  [14] handoff      - Handoff universel audits/LATEST_HANDOFF.md (<= 150 Ko, 0 Mo VRAM)"
     Write-Host "  [Q] Quitter"
     Write-Host "------------------------------------------------------------" -ForegroundColor DarkGray
-    $choice = Read-Host "Votre choix [1-11 / Q]"
+    $choice = Read-Host "Votre choix [1-14 / Q]"
     switch ($choice.Trim().ToUpperInvariant()) {
         "1" { return "pytest" }
         "2" { return "audit-cpu" }
@@ -731,6 +759,9 @@ function Show-InteractiveMenu {
         "9" { return "export-md" }
         "10" { return "e2e" }
         "11" { return "audit-v21-s2" }
+        "12" { return "audit-v21-s3" }
+        "13" { return "exocortex" }
+        "14" { return "handoff" }
         "Q" { return "" }
         default {
             Write-Err "Choix invalide : $choice"
@@ -755,6 +786,7 @@ try {
     switch ($Mode) {
         "pytest"        { Invoke-PytestMode }
         "boundaries"    { Invoke-BoundariesMode }
+        "exocortex"     { Invoke-ExocortexMode }
         "e2e"           { Invoke-E2eMode $Registry }
         "dry-run"       { Invoke-DryRunMode }
         "audit-cpu"    { Invoke-AuditCpuMode }
@@ -763,7 +795,9 @@ try {
         "audit-lazy01" { Invoke-AuditLazy01Mode }
         "audit-sprint4" { Invoke-AuditSprint4Mode }
         "audit-v21-s2"  { Invoke-AuditV21S2Mode }
+        "audit-v21-s3"  { Invoke-AuditV21S3Mode }
         "export-md"    { Invoke-ExportMdMode }
+        "handoff"      { Invoke-HandoffMode }
         "self-check"   { Invoke-SelfCheckMode $Registry }
         "all" {
             Invoke-PytestMode

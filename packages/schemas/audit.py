@@ -21,7 +21,7 @@ from packages.schemas.cognitive import (
 
 SweepMode = Literal["ofat", "pairwise_2d", "latin_hypercube", "ablation", "ofat_and_2d"]
 EmbedderMode = Literal["mock", "bge_m3"]
-AuditKind = Literal["cognitive_probes", "civ_simulation", "lazy_lifecycle", "audit02_suite"]
+AuditKind = Literal["cognitive_probes", "civ_simulation", "lazy_lifecycle", "audit02_suite", "exocortex_topology"]
 
 
 def archive_generation(version: str) -> str:
@@ -42,6 +42,8 @@ def infer_sprint_slug(
     """Déduit le dossier canonique `sprint_X_<slug>` si `sprint_slug` n'est pas explicite dans le profil."""
     aid = (audit_id or "").lower()
     plist = [p.lower() for p in (probes or [])]
+    if audit_kind == "exocortex_topology" or "v21_sprint3" in aid or "exocortex" in aid or "exocortex_topology_probe" in plist:
+        return "sprint_3_exocortex_compiler"
     if "v21_sprint2" in aid or "update_delta_shock" in plist or "satiety_inhibition_pain" in plist:
         return "sprint_2_bivalence_psychologie"
     if audit_kind == "civ_simulation" or aid.startswith("sprint2") or "civ" in aid:
