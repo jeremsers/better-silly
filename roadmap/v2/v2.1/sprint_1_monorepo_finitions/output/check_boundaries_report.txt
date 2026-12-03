@@ -1,1 +1,0 @@
-﻿[BOUNDARY CHECK OK] 0 violation (56 fichiers packages/, 18 fichiers apps/).

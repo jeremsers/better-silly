@@ -1,0 +1,26 @@
+# Fichiers suivis par Git mais exclus de Repomix pour garder un snapshot
+# digeste et centré sur l'architecture réelle de la codebase.
+# (Les rapports d'audit et archives roadmap sont déjà exclus via .gitignore.)
+
+# Lockfiles & scripts d'installation verbeux
+frontend/package-lock.json
+install.ps1
+install.bat
+
+# Backlogs & checklists de sprints déjà livrés (on conserve README.md,
+# audits/LATEST_HANDOFF.md, docs/specs_v2.0.0_civilizational_seed.md
+# et roadmap/v2/v2.1/specs_and_backlog_v2.1.0_unified_cognition.md)
+docs/backlog_v2.0.0.md
+roadmap/v2/v2.1/sprint_*/TICKETS.md
+
+# Suites de tests & E2E (décommenter si besoin d'auditer les tests)
+tests/
+frontend/src/__tests__/
+frontend/e2e/
+
+# Shims de rétro-compatibilité 1-ligne (le vrai code vit dans packages/ et apps/)
+backend/audit/
+backend/cognitive/
+backend/civilization/
+backend/forge/
+backend/models/
